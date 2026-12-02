@@ -24,6 +24,287 @@
 
   --radius-card: 12px;
   --radius-control: 8px;
+
+  /* Motion tokens mirrored from v18.16.9 (keyframes below). Every
+     slice reuses these; no new timings are invented. */
+  --animate-screen-enter: screen-enter 0.2s ease;
+  --animate-tb-bounce: tb-bounce 0.35s ease;
+  --animate-csel-in: csel-in 0.14s ease;
+  --animate-cdp-modal-in: cdp-modal-in 0.16s cubic-bezier(0.34, 1.26, 0.64, 1);
+  --animate-order-filter-pop: order-filter-pop 0.18s cubic-bezier(0.34, 1.18, 0.64, 1);
+  --animate-mx-in: mx-in 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-mx-out: mx-out 0.22s ease forwards;
+  --animate-imp-spin: imp-spin 0.7s linear infinite;
+  --animate-lb-fade: lb-fade 0.25s ease;
+}
+
+/* Keyframes from v18.16.9, verbatim values. */
+@keyframes screen-enter {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes tb-bounce {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.18); }
+  70% { transform: scale(0.94); }
+  100% { transform: scale(1); }
+}
+@keyframes csel-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes cdp-bg-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cdp-bg-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes cdp-modal-in {
+  from { opacity: 0; transform: scale(0.93) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes cdp-modal-out {
+  from { opacity: 1; transform: scale(1) translateY(0); }
+  to { opacity: 0; transform: scale(0.95) translateY(8px); }
+}
+@keyframes order-filter-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes order-filter-pop {
+  from { opacity: 0; transform: translateY(8px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes mx-in {
+  from { opacity: 0; transform: translateY(28px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes mx-bg-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mx-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(16px) scale(0.98); }
+}
+@keyframes mx-bg-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes lb-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes imp-spin { to { transform: rotate(360deg); } }
+
+/* Native <dialog> modals: enter with mx-in, exit with mx-out (the
+   Modal component adds .closing and closes after 220ms). Backdrop
+   fades with mx-bg-in/out. Scroll behind the modal is contained by
+   overscroll-behavior, never by locking html/body. */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgb(0 0 0 / 0.45);
+  animation: mx-bg-in 0.2s ease;
+}
+dialog[open] {
+  animation: mx-in 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+dialog.closing {
+  animation: mx-out 0.22s ease forwards;
+}
+dialog.closing::backdrop {
+  animation: mx-bg-out 0.2s ease forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog[open],
+  dialog.closing,
+  dialog::backdrop,
+  dialog.closing::backdrop {
+    animation: none !important;
+  }
+}
+
+/* ── Floating pill bottom nav (v18.16.9 geometry + motion) ── */
+/* The nav floats with 12px margins on all sides; it is NOT a
+   full-width bottom bar. Gradients from the old file are replaced
+   with solid colors (anti-slop); the motion and the color states
+   (teal FAB, maroon when open) are kept verbatim. */
+.bottom-nav {
+  position: fixed;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+  left: 12px;
+  right: 12px;
+  z-index: 400;
+  background: var(--color-cream);
+  border: 1.5px solid var(--color-line);
+  border-radius: 24px;
+  display: flex;
+  align-items: center;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  height: 60px;
+}
+.bottom-nav.menu-open { z-index: 499; }
+.nav-item {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0.3rem 0.1rem;
+  gap: 0.08rem;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 0.58rem;
+  /* Tailwind preflight sets line-height 1.5; the old app's normal
+     (~1.2) is what makes the 38px chip + label + padding fit the
+     60px pill without shrinking the chip. */
+  line-height: 1.2;
+  font-weight: 700;
+  color: var(--color-muted);
+  transition: color 0.18s, transform 0.18s;
+  height: 100%;
+}
+.nav-item .ni {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  width: 30px;
+  height: 30px;
+  border-radius: 11px;
+  /* The 38px active chip must never shrink: the column's content is
+     ~2px taller than the 60px pill under Tailwind preflight, and the
+     chip was the item absorbing it (38x33 instead of 38x38). */
+  flex-shrink: 0;
+  transition: background 0.18s, color 0.18s, transform 0.18s;
+}
+.nav-item.active { color: var(--color-maroon); font-weight: 800; transform: translateY(-12px); }
+.nav-item.active .ni {
+  width: 38px;
+  height: 38px;
+  border-radius: 14px;
+  background: var(--color-maroon);
+  color: #fff;
+  box-shadow: 0 6px 14px rgb(124 45 18 / 0.35), 0 2px 5px rgb(0 0 0 / 0.16);
+}
+.nav-fab-slot {
+  flex: 1;
+  position: relative;
+  min-width: 0;
+  transition: flex-grow 0.35s ease;
+}
+.bottom-nav.menu-open .nav-fab-slot { flex-grow: 0; }
+
+.fab {
+  position: fixed;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+  left: 50%;
+  z-index: 500;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--color-teal-brand);
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  color: #fff;
+  box-shadow: 0 6px 18px rgb(13 148 136 / 0.35), 0 2px 6px rgb(0 0 0 / 0.16);
+  transition: transform 0.35s cubic-bezier(0.34, 1.45, 0.64, 1), box-shadow 0.2s;
+  will-change: transform;
+  transform: translateX(-50%) translateZ(0);
+}
+.fab:active {
+  transform: translateX(-50%) translateZ(0) scale(0.92);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.3);
+}
+.fab.fab-open {
+  transform: translateX(-50%) translateY(-30px);
+  box-shadow: 0 6px 18px rgb(124 45 18 / 0.34), 0 2px 6px rgb(0 0 0 / 0.16);
+}
+.fab::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--color-maroon);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.fab.fab-open::before { opacity: 1; }
+.fab svg { position: relative; z-index: 1; }
+
+.fab-menu {
+  position: fixed;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 98px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 499;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s, bottom 0.25s;
+}
+.fab-menu.open {
+  pointer-events: auto;
+  opacity: 1;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 140px);
+}
+.fab-opt {
+  background: var(--color-cream);
+  border-radius: 20px;
+  padding: 0.45rem 1rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--color-maroon-deep);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.1);
+  cursor: pointer;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1.5px solid var(--color-amber-brand);
+  transition: background 0.14s;
+}
+.fab-opt:active { background: var(--color-amber-pale); }
+.fab-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 498;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s, visibility 0.2s;
+}
+.fab-backdrop.open {
+  opacity: 1;
+  visibility: visible;
+  background: rgb(17 24 39 / 0.5);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-item,
+  .nav-item .ni,
+  .fab,
+  .nav-fab-slot,
+  .fab-menu,
+  .fab-backdrop {
+    transition: none !important;
+  }
+}
+
+/* Item removal: the old .item-removing collapse (height .28s,
+   opacity .22s, transform .22s, margin/padding/border .28s). */
+.item-removing {
+  overflow: hidden;
+  transition:
+    height 0.28s ease,
+    opacity 0.22s ease,
+    transform 0.22s ease,
+    margin 0.28s ease,
+    padding 0.28s ease,
+    border-width 0.28s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .item-removing {
+    transition: none !important;
+  }
 }
 
 @layer base {

@@ -1,0 +1,555 @@
+// Business logic for the Beranda slice: loading (with the old app's
+// seed + trim-to-recent rules), saveOrder, payments, delete-to-trash,
+// bulk status, and legacy ZIP export. Pure orchestration over the
+// repositories — no DOM, no React — so it is unit-testable with
+// fake-indexeddb.
+
+import type { JastipDatabase } from "../db/index";
+import {
+  DexieBuyerRepository,
+  DexieImageRepository,
+  DexieInvoiceRepository,
+  DexieMetaRepository,
+  DexieOrderRepository,
+  DexieProductRepository,
+  DexieTrashRepository,
+  proofKey,
+  type BuyerRepository,
+  type ImageRepository,
+  type InvoiceRepository,
+  type MetaRepository,
+  type OrderRepository,
+  type ProductRepository,
+  type TrashRepository,
+} from "../db/repositories";
+import type { LegacyBackupData, LegacyTrashEntry } from "../db/types";
+import { buildLegacyBackup } from "../backup/legacy";
+import type {
+  Buyer,
+  InvoiceRef,
+  MetaRecord,
+  Order,
+  OrderStatus,
+  Payment,
+  Product,
+} from "./types";
+import { DEFAULT_META } from "./types";
+import { SEED } from "./seed";
+import { recentCutoff, todayLocal } from "./money";
+import { trimToRecent } from "./filters";
+
+export interface OrdersData {
+  orders: Order[];
+  buyers: Buyer[];
+  products: Product[];
+  invoices: InvoiceRef[];
+  meta: MetaRecord;
+  trashCount: number;
+}
+
+export interface SaveOrderInput {
+  editId: number | null;
+  buyerId: number | null;
+  buyerPickerValue: string;
+  buyerName: string;
+  buyerCity: string;
+  code: string;
+  priceCurrency: "jpy" | "idr";
+  priceInput: number;
+  qty: number;
+  kursJualCustom: number;
+  kursBeli: number;
+  hargaBeliInput: number;
+  hargaBeliCurrency: "jpy" | "idr";
+  diskonModal: number;
+  extraFeeCurrency: "jpy" | "idr";
+  extraFeeInput: number;
+  weight: number;
+  reseller: string;
+  status: OrderStatus;
+  date: string;
+  invNo: number | null;
+  note: string;
+  img: string;
+  photoDeleted: boolean;
+  dibayar: number;
+  prevPaid: number;
+  productId: number | null;
+}
+
+export interface AddPaymentInput {
+  amount: number;
+  type: "DP" | "LUNAS" | "PELUNASAN" | "REFUND";
+  date: string;
+  note: string;
+  method: string;
+}
+
+const TRASH_RETENTION_DAYS = 7;
+
+function custIdFor(id: number, d = new Date()): string {
+  const ds = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+  return `CUST-${ds}-${String(id).padStart(3, "0")}`;
+}
+
+export class OrdersStore {
+  constructor(
+    private readonly ordersRepo: OrderRepository,
+    private readonly buyersRepo: BuyerRepository,
+    private readonly productsRepo: ProductRepository,
+    private readonly invoicesRepo: InvoiceRepository,
+    private readonly metaRepo: MetaRepository,
+    private readonly trashRepo: TrashRepository,
+    private readonly imagesRepo: ImageRepository,
+  ) {}
+
+  static create(db: JastipDatabase): OrdersStore {
+    return new OrdersStore(
+      new DexieOrderRepository(db),
+      new DexieBuyerRepository(db),
+      new DexieProductRepository(db),
+      new DexieInvoiceRepository(db),
+      new DexieMetaRepository(db),
+      new DexieTrashRepository(db),
+      new DexieImageRepository(db),
+    );
+  }
+
+  // Load with the old app's rules: seed when truly empty, then trim the
+  // in-memory orders to the recent window (invoices are never trimmed).
+  async load(): Promise<OrdersData> {
+    const count = await this.ordersRepo.count();
+    if (count === 0) {
+      await this.buyersRepo.putMany(SEED.buyers);
+      await this.productsRepo.putMany(SEED.products);
+      await this.ordersRepo.putMany(SEED.orders);
+      await this.invoicesRepo.put(SEED.invoice);
+      await this.metaRepo.putMeta(DEFAULT_META);
+    }
+    const [orders, buyers, products, invoices, meta, trashCount] = await Promise.all([
+      this.ordersRepo.listAll(),
+      this.buyersRepo.listAll(),
+      this.productsRepo.listAll(),
+      this.invoicesRepo.listAll(),
+      this.metaRepo.getMeta(),
+      this.trashRepo.count(),
+    ]);
+    return {
+      orders: trimToRecent(orders, invoices, recentCutoff(6)),
+      buyers,
+      products,
+      invoices,
+      meta,
+      trashCount,
+    };
+  }
+
+  // Full, untrimmed data for backup export (the old loadAllOrders()).
+  async loadFull(): Promise<OrdersData> {
+    const [orders, buyers, products, invoices, meta, trashCount] = await Promise.all([
+      this.ordersRepo.listAll(),
+      this.buyersRepo.listAll(),
+      this.productsRepo.listAll(),
+      this.invoicesRepo.listAll(),
+      this.metaRepo.getMeta(),
+      this.trashRepo.count(),
+    ]);
+    return { orders, buyers, products, invoices, meta, trashCount };
+  }
+
+  async getOrderImage(orderId: number): Promise<string> {
+    return this.imagesRepo.get(orderId);
+  }
+
+  // Product photo for the order-form autocomplete preview (key
+  // 'prod-<id>', same split as the old Storage.getImage).
+  async getProductImage(productId: number): Promise<string> {
+    return this.imagesRepo.get(`prod-${productId}`);
+  }
+
+  async getPaymentProof(orderId: number, payId: number): Promise<string> {
+    return this.imagesRepo.get(proofKey(orderId, payId));
+  }
+
+  // The old OrderManager.saveOrder(), ported verbatim in behavior:
+  // buyer-name validation, price/extra-fee currency conversion, hargaBeli
+  // resolution, invNo reconciliation, product/buyer auto-create, Dibayar
+  // handling, photo deletion. Returns warnings (e.g. invoice not found)
+  // for the UI to toast.
+  async saveOrder(input: SaveOrderInput): Promise<{ order: Order; warnings: string[] }> {
+    const warnings: string[] = [];
+    const buyerName = input.buyerName.trim();
+    if (!buyerName) throw new Error("Nama customer wajib diisi!");
+    const [orders, buyers, products, invoices, meta] = await Promise.all([
+      this.ordersRepo.listAll(),
+      this.buyersRepo.listAll(),
+      this.productsRepo.listAll(),
+      this.invoicesRepo.listAll(),
+      this.metaRepo.getMeta(),
+    ]);
+    const kj = meta.settings.kursJual || 130;
+    const kb = input.kursBeli || meta.settings.kursBeli || 125;
+    const kjEff = input.kursJualCustom > 0 ? input.kursJualCustom : kj;
+    const qty = Math.max(1, Math.round(input.qty || 1));
+    const codeVal = input.code.trim();
+
+    // Harga: IDR mode converts to JPY via the effective kurs.
+    const jpyVal = input.priceCurrency === "idr" ? (kjEff > 0 ? Math.round(input.priceInput / kjEff) : 0) : input.priceInput;
+    const idrVal = input.priceCurrency === "idr" ? input.priceInput : 0;
+    // Shipping JP-ID: same pattern as the price.
+    const extraFeeJpyVal = input.extraFeeCurrency === "idr" ? (kjEff > 0 ? Math.round(input.extraFeeInput / kjEff) : 0) : input.extraFeeInput;
+    const extraFeeIdrVal = input.extraFeeCurrency === "idr" ? input.extraFeeInput : 0;
+
+    // Harga beli: explicit input wins (¥ x kurs beli, or Rp as-is). With
+    // no input, a product linked by id AND code yields 0 — the old code
+    // only falls back to the catalog-by-code hargaBeli when nothing is
+    // linked. (The suggestion picker normally pre-fills the input, so
+    // the explicit path wins in practice.)
+    let hargaBeli = 0;
+    if (input.hargaBeliInput) {
+      hargaBeli = input.hargaBeliCurrency === "jpy" ? Math.round(input.hargaBeliInput * kb) : input.hargaBeliInput;
+    } else {
+      const linked = input.productId != null
+        ? products.find((p) => p.id === input.productId && p.code === codeVal)
+        : undefined;
+      if (!linked) {
+        const catalog = products.find((p) => p.code === codeVal);
+        const catalogCost = catalog ? catalog.hargaBeli || 0 : 0;
+        if (catalogCost > 0) hargaBeli = catalogCost;
+      }
+    }
+    const diskonModal = Math.min(100, Math.max(0, input.diskonModal || 0));
+
+    const order: Order = {
+      id: 0,
+      buyerId: input.buyerId ?? null,
+      buyerName,
+      buyerCity: input.buyerCity.trim(),
+      code: codeVal,
+      name: "",
+      jpy: jpyVal,
+      idr: idrVal,
+      currency: input.priceCurrency,
+      qty,
+      kursJualCustom: input.kursJualCustom,
+      extraFeeJpy: extraFeeJpyVal,
+      extraFeeIdr: extraFeeIdrVal,
+      extraFeeCurrency: input.extraFeeCurrency,
+      hargaBeli,
+      diskonModal,
+      weight: input.weight || 0,
+      kursBeli: kb,
+      reseller: input.reseller.trim(),
+      status: input.status,
+      date: input.date || todayLocal(),
+      invNo: input.invNo,
+      batch: null,
+      note: input.note.trim(),
+      img: input.img,
+      payments: [],
+      statusLog: [],
+      productId: input.productId,
+    };
+
+    let prevInvNo: number | null = null;
+    const invSyncTargets: InvoiceRef[] = [];
+    if (input.editId != null) {
+      const prev = orders.find((x) => x.id === input.editId);
+      if (!prev) throw new Error("Pesanan tidak ditemukan.");
+      order.id = input.editId;
+      order.payments = prev.payments || [];
+      order.batch = prev.batch ?? null;
+      prevInvNo = prev.invNo ?? null;
+      order.statusLog = prev.statusLog || [];
+      if (prev.status && prev.status !== input.status) {
+        order.statusLog = order.statusLog.concat([
+          { status: input.status, at: new Date().toISOString(), note: "" },
+        ]);
+      }
+      if (prev.status !== input.status && order.invNo) {
+        const invSnap = invoices.find((iv) => iv.invNo === order.invNo);
+        if (invSnap?.frozenItems) {
+          const fi = invSnap.frozenItems.find((f) => f.id === order.id);
+          if (fi) {
+            fi.status = input.status;
+            invSyncTargets.push(invSnap);
+          }
+        }
+      }
+    } else {
+      order.id = meta.nextOrderId++;
+      order.statusLog = [{ status: input.status, at: new Date().toISOString(), note: "Pesanan dibuat" }];
+    }
+
+    // invNo reconciliation: an order belongs to exactly one invoice.
+    if (order.invNo !== prevInvNo) {
+      if (order.invNo) {
+        const targetInv = invoices.find((x) => x.invNo === order.invNo);
+        if (targetInv) {
+          if (!targetInv.orderIds.includes(order.id)) targetInv.orderIds.push(order.id);
+          invSyncTargets.push(targetInv);
+          for (const other of invoices) {
+            if (other.id !== targetInv.id && other.orderIds.includes(order.id)) {
+              other.orderIds = other.orderIds.filter((id) => id !== order.id);
+              invSyncTargets.push(other);
+            }
+          }
+          order.batch = null;
+        } else {
+          warnings.push(`Invoice #INV${order.invNo} tidak ditemukan — No. Invoice dikosongkan.`);
+          order.invNo = null;
+          order.batch = "🛒";
+        }
+      } else {
+        if (prevInvNo) {
+          const oldInv = invoices.find((x) => x.invNo === prevInvNo);
+          if (oldInv?.orderIds) {
+            oldInv.orderIds = oldInv.orderIds.filter((id) => id !== order.id);
+            invSyncTargets.push(oldInv);
+          }
+        }
+        order.batch = "🛒";
+      }
+    }
+
+    // Auto-create/link product when productId is still null.
+    if (!order.productId && codeVal) {
+      const existProd = products.find((p) => p.code === codeVal);
+      if (existProd) {
+        order.productId = existProd.id;
+      } else {
+        const newP: Product = {
+          id: meta.nextProductId++,
+          code: codeVal,
+          name: "",
+          jpy: order.jpy,
+          idr: order.idr,
+          currency: order.currency,
+          weight: order.weight,
+          hargaBeli: order.hargaBeli,
+          kursBeli: kb,
+          note: "",
+          img: "",
+          kursJual: order.kursJualCustom || 0,
+        };
+        await this.productsRepo.put(newP);
+        order.productId = newP.id;
+        if (order.img) await this.imagesRepo.put(`prod-${newP.id}`, order.img);
+      }
+    }
+
+    // Auto-create buyer for a manual name with no picker selection.
+    if (!input.buyerPickerValue && buyerName) {
+      if (!buyers.find((b) => b.name === buyerName)) {
+        const newB: Buyer = {
+          id: meta.nextBuyerId++,
+          name: buyerName,
+          city: order.buyerCity,
+          wa: "",
+          note: "",
+          custId: custIdFor(meta.nextBuyerId - 1),
+          createdDate: todayLocal(),
+        };
+        await this.buyersRepo.put(newB);
+        order.buyerId = newB.id;
+      }
+    }
+
+    // Dibayar: new orders get an initial payment; edits add the
+    // difference as a new payment when the total grew.
+    if (input.editId == null) {
+      if (input.dibayar > 0) {
+        order.payments = [
+          { id: 1, amount: input.dibayar, type: "DP", date: todayLocal(), note: "Pembayaran awal (dari form pesanan)", status: "COMPLETED", at: new Date().toISOString() },
+        ];
+      }
+    } else {
+      const selisih = input.dibayar - input.prevPaid;
+      if (selisih > 0) {
+        const existing = order.payments || [];
+        const newPayId = existing.length ? Math.max(...existing.map((p) => p.id)) + 1 : 1;
+        existing.push({
+          id: newPayId,
+          amount: selisih,
+          type: "DP",
+          date: todayLocal(),
+          note: "Ditambahkan via form edit pesanan",
+          status: "COMPLETED",
+          at: new Date().toISOString(),
+        });
+        order.payments = existing;
+      }
+    }
+
+    // Photo deletion flag clears the image from the record and IDB.
+    if (input.photoDeleted) {
+      order.img = "";
+      await this.imagesRepo.delete(order.id);
+    }
+
+    await this.ordersRepo.put(order);
+    for (const iv of invSyncTargets) await this.invoicesRepo.put(iv);
+    await this.metaRepo.putMeta(meta);
+    return { order, warnings };
+  }
+
+  // Add a payment (the old PaymentManager flow): REFUND is stored
+  // negative; the proof photo goes to the images store under its
+  // 'pay-<orderId>-<payId>' key and only hasProof flags the record.
+  async addPayment(
+    orderId: number,
+    input: AddPaymentInput,
+    proofB64 = "",
+  ): Promise<Order> {
+    const order = await this.ordersRepo.get(orderId);
+    if (!order) throw new Error("Pesanan tidak ditemukan.");
+    const existing = order.payments || [];
+    const newId = existing.length ? Math.max(...existing.map((p) => p.id)) + 1 : 1;
+    const signedAmount = input.type === "REFUND" ? -Math.abs(input.amount) : Math.abs(input.amount);
+    const payment: Payment = {
+      id: newId,
+      amount: signedAmount,
+      type: input.type,
+      date: input.date || todayLocal(),
+      note: input.note.trim(),
+      method: input.method || "",
+      actualDate: input.date || todayLocal(),
+      status: "COMPLETED",
+      at: new Date().toISOString(),
+      hasProof: Boolean(proofB64),
+    };
+    order.payments = [...existing, payment];
+    await this.ordersRepo.put(order);
+    if (proofB64) await this.imagesRepo.put(proofKey(orderId, newId), proofB64);
+    return order;
+  }
+
+  // Immutable ledger reversal (old deletePayment): the original entry
+  // is marked REVERSED and a REVERSAL entry with the flipped amount is
+  // appended, so paid = sum(amount) stays correct.
+  async reversePayment(orderId: number, payId: number): Promise<Order> {
+    const order = await this.ordersRepo.get(orderId);
+    if (!order) throw new Error("Pesanan tidak ditemukan.");
+    const target = (order.payments || []).find((p) => p.id === payId);
+    if (!target || target.status === "REVERSED") return order;
+    const existing = order.payments || [];
+    const newId = existing.length ? Math.max(...existing.map((p) => p.id)) + 1 : 1;
+    target.status = "REVERSED";
+    existing.push({
+      id: newId,
+      amount: -target.amount,
+      type: "REVERSAL",
+      date: todayLocal(),
+      note: `Reversal #${target.id}`,
+      method: target.method || "",
+      actualDate: todayLocal(),
+      status: "COMPLETED",
+      at: new Date().toISOString(),
+    });
+    order.payments = existing;
+    await this.ordersRepo.put(order);
+    return order;
+  }
+
+  // Delete to trash (old deleteOrder): the order record moves to the
+  // trash store with a 7-day expiry; its photo and payment proofs stay
+  // in the images store until permanent purge.
+  async deleteToTrash(ids: number[]): Promise<void> {
+    const now = new Date();
+    const expires = new Date(now.getTime() + TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+    for (const id of ids) {
+      const order = await this.ordersRepo.get(id);
+      if (!order) continue;
+      const entry: LegacyTrashEntry = {
+        id: `order:${id}`,
+        kind: "order",
+        origId: id,
+        data: { ...order, img: "" },
+        deletedAt: now.toISOString(),
+        expiresAt: expires.toISOString(),
+        meta: {},
+      };
+      await this.trashRepo.put(entry);
+      await this.ordersRepo.deleteRecordOnly(id);
+    }
+  }
+
+  // Bulk status (old _applyStatus): only orders whose status actually
+  // changes get a statusLog entry ('Bulk update') and a write; frozen
+  // invoice snapshots follow the new status.
+  async applyBulkStatus(ids: number[], newStatus: OrderStatus): Promise<{ changed: number }> {
+    const [orders, invoices] = await Promise.all([
+      this.ordersRepo.listAll(),
+      this.invoicesRepo.listAll(),
+    ]);
+    let changed = 0;
+    const modifiedInvoices = new Map<number, InvoiceRef>();
+    for (const id of ids) {
+      const order = orders.find((o) => o.id === id);
+      if (!order || order.status === newStatus || order._archived) continue;
+      order.status = newStatus;
+      order.statusLog = (order.statusLog || []).concat([
+        { status: newStatus, at: new Date().toISOString(), note: "Bulk update" },
+      ]);
+      if (order.invNo) {
+        const inv = invoices.find((iv) => iv.invNo === order.invNo);
+        if (inv?.frozenItems) {
+          const fi = inv.frozenItems.find((f) => f.id === order.id);
+          if (fi) {
+            fi.status = newStatus;
+            modifiedInvoices.set(inv.id, inv);
+          }
+        }
+      }
+      await this.ordersRepo.put(order);
+      changed++;
+    }
+    for (const inv of modifiedInvoices.values()) await this.invoicesRepo.put(inv);
+    return { changed };
+  }
+
+  // Legacy ZIP export over the FULL data (untrimmed), with images
+  // inlined from the images store — the same payload the old exportZIP
+  // builds. noImages produces the _TanpaFoto variant.
+  async exportZip(noImages = false): Promise<{ blob: Blob; filename: string }> {
+    const data = await this.loadFull();
+    const orders = await Promise.all(
+      data.orders.map(async (o) => ({
+        ...o,
+        img: noImages ? "" : await this.imagesRepo.get(o.id),
+        payments: await Promise.all(
+          (o.payments || []).map(async (p) => ({
+            ...p,
+            proofImg: p.hasProof && !noImages ? await this.imagesRepo.get(proofKey(o.id, p.id)) : "",
+          })),
+        ),
+      })),
+    );
+    const products = await Promise.all(
+      data.products.map(async (p) => ({
+        ...p,
+        img: noImages ? "" : await this.imagesRepo.get(`prod-${p.id}`),
+      })),
+    );
+    const trash = await this.trashRepo.listAll();
+    const payload: LegacyBackupData = {
+      orders: orders as unknown as LegacyBackupData["orders"],
+      products: products as unknown as LegacyBackupData["products"],
+      trash,
+      buyers: data.buyers,
+      invoices: data.invoices,
+      folders: [],
+      meta: data.meta,
+      settings: data.meta.settings,
+    };
+    return buildLegacyBackup(payload, { noImages });
+  }
+
+  async markBackedUp(): Promise<string> {
+    const meta = await this.metaRepo.getMeta();
+    const now = new Date().toISOString();
+    meta.settings.lastBackup = now;
+    await this.metaRepo.putMeta(meta);
+    return now;
+  }
+}

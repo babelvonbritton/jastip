@@ -1,0 +1,111 @@
+"use client";
+
+import { useCallback, useEffect, useId, useRef, type ReactNode } from "react";
+
+// A native <dialog> modal, per the Modern Web Guidance `dialog` guide:
+// opened as a modal with showModal(), named with aria-labelledby on
+// its heading, closed with the mx-out animation (220ms) instead of an
+// instant close. The browser provides the inert page, focus
+// containment, top layer, ::backdrop, Esc dismissal and focus return —
+// no role="dialog", aria-modal, manual focus trap, inert toggling or
+// Esc handler is added. closedby="any" gives light dismiss; Safari
+// lacks it, so a backdrop click (target === the dialog) closes too.
+// Scroll behind the modal is contained by overscroll-behavior in
+// globals.css, never by locking html/body.
+export default function Modal({
+  open,
+  onClose,
+  title,
+  children,
+  autofocusClose = true,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: ReactNode;
+  autofocusClose?: boolean;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const closingIntent = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const requestClose = useCallback(() => {
+    const dialog = dialogRef.current;
+    if (!dialog || !dialog.open) return;
+    closingIntent.current = true;
+    dialog.classList.add("closing");
+    window.setTimeout(() => {
+      dialog.classList.remove("closing");
+      dialog.close();
+      onCloseRef.current();
+    }, 220);
+  }, []);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    dialog.setAttribute("closedby", "any");
+    if (open && !dialog.open) {
+      closingIntent.current = false;
+      dialog.showModal();
+    } else if (!open && dialog.open) {
+      // The parent closed it (e.g. after a successful save): play
+      // the exit animation instead of leaving the dialog open.
+      requestClose();
+    }
+  }, [open, requestClose]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const onCancel = (event: Event) => {
+      // Esc: play the exit animation instead of closing instantly.
+      event.preventDefault();
+      requestClose();
+    };
+    const onCloseEvent = () => {
+      // Browser-closed without going through requestClose (light
+      // dismiss via closedby): notify the parent.
+      if (!closingIntent.current) onCloseRef.current();
+    };
+    const onClick = (event: MouseEvent) => {
+      // Safari fallback for closedby="any": a click on the dialog
+      // itself (outside the sheet) is a backdrop click.
+      if (event.target === dialog) requestClose();
+    };
+    dialog.addEventListener("cancel", onCancel);
+    dialog.addEventListener("close", onCloseEvent);
+    dialog.addEventListener("click", onClick);
+    return () => {
+      dialog.removeEventListener("cancel", onCancel);
+      dialog.removeEventListener("close", onCloseEvent);
+      dialog.removeEventListener("click", onClick);
+    };
+  }, [requestClose]);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      className="mx-auto mb-0 mt-auto w-full max-w-[520px] rounded-t-[20px] border-0 bg-cream p-0 text-left shadow-2xl"
+    >
+      <div className="flex items-start justify-between gap-3 border-b border-line px-4 pb-2 pt-4">
+        <h1 id={titleId} className="font-serif text-lg font-semibold text-maroon-deep">
+          {title}
+        </h1>
+        <button
+          type="button"
+          aria-label="Tutup"
+          autoFocus={autofocusClose}
+          onClick={requestClose}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-paper text-muted transition-colors duration-150 hover:bg-amber-pale hover:text-maroon motion-safe:active:scale-95"
+        >
+          ✕
+        </button>
+      </div>
+      <div className="max-h-[calc(88vh-64px)] overflow-y-auto px-4 py-4">{children}</div>
+    </dialog>
+  );
+}

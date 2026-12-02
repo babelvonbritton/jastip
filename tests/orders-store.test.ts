@@ -1,0 +1,329 @@
+import "fake-indexeddb/auto";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { JastipDatabase } from "@/lib/db/index";
+import { parseLegacyBackup } from "@/lib/backup/legacy";
+import { OrdersStore, type SaveOrderInput } from "@/lib/orders/store";
+import { SEED } from "@/lib/orders/seed";
+
+let dbName = 0;
+
+async function freshStore(): Promise<{ store: OrdersStore; db: JastipDatabase }> {
+  const db = new JastipDatabase(`jastip-test-${++dbName}`);
+  await db.open();
+  return { store: OrdersStore.create(db), db };
+}
+
+function newOrderInput(partial: Partial<SaveOrderInput> = {}): SaveOrderInput {
+  return {
+    editId: null,
+    buyerId: 4,
+    buyerPickerValue: "4",
+    buyerName: "Sarah",
+    buyerCity: "Surabaya",
+    code: "B-401",
+    priceCurrency: "jpy",
+    priceInput: 1200,
+    qty: 1,
+    kursJualCustom: 0,
+    kursBeli: 126,
+    hargaBeliInput: 0,
+    hargaBeliCurrency: "idr",
+    diskonModal: 0,
+    extraFeeCurrency: "jpy",
+    extraFeeInput: 0,
+    weight: 300,
+    reseller: "",
+    status: "ORDERED",
+    date: "2026-12-03",
+    invNo: null,
+    note: "",
+    img: "",
+    photoDeleted: false,
+    dibayar: 0,
+    prevPaid: 0,
+    productId: 7,
+    ...partial,
+  };
+}
+
+describe("OrdersStore.load", () => {
+  let store: OrdersStore;
+  let db: JastipDatabase;
+
+  beforeEach(async () => {
+    const fresh = await freshStore();
+    store = fresh.store;
+    db = fresh.db;
+  });
+
+  afterEach(async () => {
+    await db.delete();
+  });
+
+  it("seeds the exact sample data on a fresh database", async () => {
+    const data = await store.load();
+    expect(data.buyers).toHaveLength(4);
+    expect(data.products).toHaveLength(8);
+    expect(data.invoices).toHaveLength(1);
+    expect(data.meta.nextOrderId).toBe(9);
+    // The in-memory load is trimmed to recent: seed orders are from
+    // 2025, so only the invoice-pinned ones (7, 8) stay in memory.
+    expect(data.orders.map((o) => o.id)).toEqual([7, 8]);
+    const full = await store.loadFull();
+    expect(full.orders).toHaveLength(8);
+    expect(full.orders.map((o) => o.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+
+  it("does not re-seed when data already exists", async () => {
+    await store.load();
+    const again = await store.load();
+    expect(again.meta.nextOrderId).toBe(9);
+    expect((await store.loadFull()).orders).toHaveLength(8);
+  });
+
+  it("seed matches the old app exactly", () => {
+    expect(SEED.orders).toHaveLength(8);
+    expect(SEED.orders[6].payments).toEqual([
+      { id: 1, amount: 200000, type: "DP", date: "2025-03-22", note: "DP via GoPay" },
+    ]);
+    expect(SEED.invoice.orderIds).toEqual([7, 8]);
+    expect(SEED.products[0]).toMatchObject({ code: "B-121", weight: 166, kursBeli: 124 });
+  });
+});
+
+describe("OrdersStore.saveOrder", () => {
+  let store: OrdersStore;
+  let db: JastipDatabase;
+
+  beforeEach(async () => {
+    const fresh = await freshStore();
+    store = fresh.store;
+    db = fresh.db;
+    await store.load();
+  });
+
+  afterEach(async () => {
+    await db.delete();
+  });
+
+  it("rejects an empty buyer name", async () => {
+    await expect(store.saveOrder(newOrderInput({ buyerName: "  " }))).rejects.toThrow(
+      "Nama customer wajib diisi!",
+    );
+  });
+
+  it("creates an order with an initial DP payment and the 'Pesanan dibuat' log", async () => {
+    const { order } = await store.saveOrder(newOrderInput({ dibayar: 50000 }));
+    expect(order.id).toBe(9);
+    expect(order.payments).toHaveLength(1);
+    expect(order.payments[0]).toMatchObject({ id: 1, amount: 50000, type: "DP", note: "Pembayaran awal (dari form pesanan)" });
+    expect(order.statusLog).toEqual([
+      { status: "ORDERED", at: expect.any(String), note: "Pesanan dibuat" },
+    ]);
+    const data = await store.loadFull();
+    expect(data.meta.nextOrderId).toBe(10);
+    expect(data.orders.find((o) => o.id === 9)?.buyerName).toBe("Sarah");
+  });
+
+  it("converts an IDR price to JPY via the effective kurs", async () => {
+    const { order } = await store.saveOrder(
+      newOrderInput({ priceCurrency: "idr", priceInput: 260000, kursJualCustom: 0, productId: null, code: "B-999" }),
+    );
+    expect(order.currency).toBe("idr");
+    expect(order.idr).toBe(260000);
+    expect(order.jpy).toBe(2000);
+  });
+
+  it("auto-creates a product and a buyer for manual entries", async () => {
+    const { order } = await store.saveOrder(
+      newOrderInput({
+        buyerId: null,
+        buyerPickerValue: "",
+        buyerName: "Rina",
+        buyerCity: "Medan",
+        code: "B-777",
+        productId: null,
+      }),
+    );
+    const data = await store.loadFull();
+    const product = data.products.find((p) => p.code === "B-777");
+    expect(product).toBeDefined();
+    expect(product?.kursJual).toBe(0);
+    expect(order.productId).toBe(product?.id);
+    const buyer = data.buyers.find((b) => b.name === "Rina");
+    expect(buyer).toBeDefined();
+    expect(buyer?.custId).toMatch(/^CUST-\d{8}-005$/);
+    expect(order.buyerId).toBe(buyer?.id);
+  });
+
+  it("links an existing product by code instead of creating one", async () => {
+    const { order } = await store.saveOrder(newOrderInput({ code: "B-121", productId: null }));
+    const data = await store.loadFull();
+    expect(data.products.filter((p) => p.code === "B-121")).toHaveLength(1);
+    expect(order.productId).toBe(1);
+  });
+
+  it("attaches to an existing invoice and clears the batch", async () => {
+    const { order } = await store.saveOrder(newOrderInput({ invNo: 1 }));
+    expect(order.invNo).toBe(1);
+    expect(order.batch).toBeNull();
+    const data = await store.loadFull();
+    expect(data.invoices[0].orderIds).toContain(order.id);
+  });
+
+  it("warns and clears the invNo when the invoice does not exist", async () => {
+    const { order, warnings } = await store.saveOrder(newOrderInput({ invNo: 99 }));
+    expect(order.invNo).toBeNull();
+    expect(order.batch).toBe("🛒");
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("#INV99");
+  });
+
+  it("edits: appends a status-log entry and syncs the frozen snapshot", async () => {
+    await db.invoices.put({
+      ...(await db.invoices.get(1)),
+      frozenItems: [
+        { id: 7, status: "OTW ID" },
+        { id: 8, status: "DELIVERED" },
+      ],
+    });
+    await store.saveOrder(
+      newOrderInput({ editId: 7, status: "DELIVERED", invNo: 1, dibayar: 200000, prevPaid: 200000 }),
+    );
+    const after = await store.loadFull();
+    const edited = after.orders.find((o) => o.id === 7)!;
+    expect(edited.status).toBe("DELIVERED");
+    expect(edited.statusLog).toHaveLength(1);
+    expect(edited.statusLog[0]).toMatchObject({ status: "DELIVERED", note: "" });
+    expect(after.invoices[0].frozenItems?.find((f) => f.id === 7)?.status).toBe("DELIVERED");
+    expect(edited.payments).toHaveLength(1);
+  });
+
+  it("edits: adds the Dibayar difference as a new payment", async () => {
+    await store.saveOrder(
+      newOrderInput({ editId: 7, dibayar: 250000, prevPaid: 200000, status: "OTW ID" }),
+    );
+    const after = await store.loadFull();
+    const edited = after.orders.find((o) => o.id === 7)!;
+    expect(edited.payments).toHaveLength(2);
+    expect(edited.payments[1]).toMatchObject({ amount: 50000, type: "DP", note: "Ditambahkan via form edit pesanan" });
+  });
+
+  it("stores the order photo in the images store, not the record", async () => {
+    const img = "data:image/jpeg;base64,/9j/4AAQ";
+    const { order } = await store.saveOrder(newOrderInput({ img }));
+    expect(order.img).toBe(img);
+    expect(await store.getOrderImage(order.id)).toBe(img);
+    const raw = await db.orders.get(order.id);
+    expect(raw?.img).toBe("");
+  });
+});
+
+describe("OrdersStore payments", () => {
+  let store: OrdersStore;
+  let db: JastipDatabase;
+
+  beforeEach(async () => {
+    const fresh = await freshStore();
+    store = fresh.store;
+    db = fresh.db;
+    await store.load();
+  });
+
+  afterEach(async () => {
+    await db.delete();
+  });
+
+  it("stores a REFUND as a negative amount and flags the proof", async () => {
+    const updated = await store.addPayment(
+      7,
+      { amount: 50000, type: "REFUND", date: "2026-12-03", note: "Batal sebagian", method: "Transfer Bank" },
+      "data:image/jpeg;base64,proof",
+    );
+    const pay = updated.payments.find((p) => p.type === "REFUND")!;
+    expect(pay.amount).toBe(-50000);
+    expect(pay.method).toBe("Transfer Bank");
+    expect(pay.hasProof).toBe(true);
+    expect(await store.getPaymentProof(7, pay.id)).toBe("data:image/jpeg;base64,proof");
+  });
+
+  it("reverses a payment with an immutable ledger entry", async () => {
+    const updated = await store.reversePayment(7, 1);
+    const original = updated.payments.find((p) => p.id === 1)!;
+    expect(original.status).toBe("REVERSED");
+    const reversal = updated.payments.find((p) => p.type === "REVERSAL")!;
+    expect(reversal.amount).toBe(-200000);
+    // Paid total stays consistent: 200000 - 200000 = 0.
+    expect(updated.payments.reduce((a, p) => a + p.amount, 0)).toBe(0);
+  });
+});
+
+describe("OrdersStore trash and bulk status", () => {
+  let store: OrdersStore;
+  let db: JastipDatabase;
+
+  beforeEach(async () => {
+    const fresh = await freshStore();
+    store = fresh.store;
+    db = fresh.db;
+    await store.load();
+  });
+
+  afterEach(async () => {
+    await db.delete();
+  });
+
+  it("moves orders to trash with a 7-day expiry", async () => {
+    await store.deleteToTrash([1, 2]);
+    const data = await store.loadFull();
+    expect(data.orders.find((o) => o.id === 1)).toBeUndefined();
+    expect(data.trashCount).toBe(2);
+    const entries = await db.trash.toArray();
+    expect(entries[0].id).toBe("order:1");
+    expect(entries[0].kind).toBe("order");
+    const expires = new Date(entries[0].expiresAt as string).getTime();
+    const deleted = new Date(entries[0].deletedAt as string).getTime();
+    expect(expires - deleted).toBe(7 * 24 * 60 * 60 * 1000);
+  });
+
+  it("bulk status changes only orders that actually change", async () => {
+    const { changed } = await store.applyBulkStatus([1, 2, 5], "DELIVERED");
+    expect(changed).toBe(3);
+    const again = await store.applyBulkStatus([1, 2, 5], "DELIVERED");
+    expect(again.changed).toBe(0);
+    const data = await store.loadFull();
+    expect(data.orders.find((o) => o.id === 1)?.statusLog).toHaveLength(1);
+    expect(data.orders.find((o) => o.id === 1)?.statusLog[0].note).toBe("Bulk update");
+  });
+});
+
+describe("OrdersStore export", () => {
+  let store: OrdersStore;
+  let db: JastipDatabase;
+
+  beforeEach(async () => {
+    const fresh = await freshStore();
+    store = fresh.store;
+    db = fresh.db;
+    await store.load();
+  });
+
+  afterEach(async () => {
+    await db.delete();
+  });
+
+  it("exports a valid legacy ZIP with all seeded orders", async () => {
+    const { blob, filename } = await store.exportZip();
+    expect(filename).toMatch(/^Jastip_Backup_\d{8}_\d{6}\.zip$/);
+    const parsed = await parseLegacyBackup(blob);
+    expect(parsed.orders).toHaveLength(8);
+    expect(parsed.products).toHaveLength(8);
+    expect(parsed.orders.find((o) => o.id === 7)?.buyerName).toBe("Sarah");
+  });
+
+  it("marks the backup time in meta", async () => {
+    const iso = await store.markBackedUp();
+    const data = await store.loadFull();
+    expect(data.meta.settings.lastBackup).toBe(iso);
+  });
+});

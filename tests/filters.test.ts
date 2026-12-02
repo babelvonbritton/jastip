@@ -1,0 +1,164 @@
+import { describe, expect, it } from "vitest";
+import {
+  EMPTY_ADVANCED,
+  applyOrderFilters,
+  countActiveAdvanced,
+  sortOrders,
+  trimToRecent,
+  unpaidSummary,
+  type FilterInput,
+} from "@/lib/orders/filters";
+import type { Buyer, InvoiceRef, Order } from "@/lib/orders/types";
+
+function order(partial: Partial<Order> = {}): Order {
+  return {
+    id: 1,
+    code: "B-401",
+    name: "Toner COSRX",
+    buyerId: 4,
+    buyerName: "Sarah",
+    buyerCity: "Surabaya",
+    reseller: "",
+    productId: 7,
+    qty: 1,
+    jpy: 1200,
+    idr: 0,
+    currency: "jpy",
+    kursJualCustom: 0,
+    kursBeli: 126,
+    hargaBeli: 0,
+    diskonModal: 0,
+    extraFeeJpy: 0,
+    extraFeeIdr: 0,
+    extraFeeCurrency: "jpy",
+    weight: 300,
+    status: "ORDERED",
+    date: "2025-03-20",
+    note: "",
+    invNo: null,
+    batch: null,
+    payments: [],
+    statusLog: [],
+    img: "",
+    ...partial,
+  };
+}
+
+const BUYERS: Buyer[] = [
+  { id: 4, name: "Sarah", city: "Surabaya", wa: "", note: "", custId: "CUST-20250101-004", createdDate: "2025-01-01" },
+  { id: 1, name: "Felencia", city: "Kyoto", wa: "", note: "", custId: "CUST-20250101-001", createdDate: "2025-01-01" },
+];
+
+const PRODUCTS = [
+  { id: 7, code: "B-401", name: "Toner COSRX" },
+  { id: 1, code: "B-121", name: "Lip Tint Etude" },
+];
+
+function input(partial: Partial<FilterInput> = {}): FilterInput {
+  return {
+    orders: [],
+    buyers: BUYERS,
+    products: PRODUCTS,
+    invoices: [],
+    search: "",
+    advanced: EMPTY_ADVANCED,
+    status: "all",
+    pay: "all",
+    kursJual: 130,
+    ...partial,
+  };
+}
+
+describe("applyOrderFilters", () => {
+  const orders = [
+    order({ id: 1, status: "ORDERED", date: "2025-04-05" }),
+    order({ id: 2, status: "DELIVERED", date: "2025-03-20", invNo: 1, code: "B-402", productId: 8 }),
+    order({ id: 3, status: "CANCELED", date: "2025-04-01", buyerId: 1, buyerName: "Felencia", buyerCity: "Kyoto", code: "B-121", productId: 1 }),
+  ];
+
+  it("filters by status subtab", () => {
+    expect(applyOrderFilters(input({ orders, status: "DELIVERED" })).map((o) => o.id)).toEqual([2]);
+    expect(applyOrderFilters(input({ orders, status: "noinv" })).map((o) => o.id)).toEqual([1, 3]);
+  });
+
+  it("filters by pay state", () => {
+    const paid = order({ id: 9, jpy: 1000, payments: [{ id: 1, amount: 130000, type: "LUNAS", date: "2025-03-28", note: "" }] });
+    expect(applyOrderFilters(input({ orders: [paid, orders[0]], pay: "paid" })).map((o) => o.id)).toEqual([9]);
+    expect(applyOrderFilters(input({ orders: [paid, orders[0]], pay: "unpaid" })).map((o) => o.id)).toEqual([1]);
+  });
+
+  it("counts a fully-lunas parent invoice as lunas for the pay filter", () => {
+    const inv: InvoiceRef = {
+      id: 1, invNo: 1, buyerId: 4, buyerName: "Sarah", buyerCity: "Surabaya",
+      kursJual: 130, ongkir: 0, diskon: 0, batch: "B1", month: "2025-03",
+      date: "2025-03-25", note: "", orderIds: [7, 8],
+    };
+    const a = order({ id: 7, jpy: 1200, invNo: 1, payments: [{ id: 1, amount: 100000, type: "DP", date: "2025-03-22", note: "" }] });
+    const b = order({ id: 8, jpy: 900, invNo: 1, payments: [{ id: 1, amount: 200000, type: "LUNAS", date: "2025-03-28", note: "" }] });
+    // Invoice total is fully paid only when BOTH orders are; order 7 is
+    // short, so the invoice is not lunas and order 7 stays unpaid.
+    expect(applyOrderFilters(input({ orders: [a, b], invoices: [inv], pay: "unpaid" })).map((o) => o.id)).toEqual([7]);
+    const aPaid = order({ ...a, payments: [{ id: 1, amount: 156000, type: "LUNAS", date: "2025-03-28", note: "" }] });
+    expect(applyOrderFilters(input({ orders: [aPaid, b], invoices: [inv], pay: "paid" })).map((o) => o.id)).toEqual([7, 8]);
+  });
+
+  it("requires every search term to match somewhere", () => {
+    expect(applyOrderFilters(input({ orders, search: "sarah b-401" })).map((o) => o.id)).toEqual([1]);
+    expect(applyOrderFilters(input({ orders, search: "sarah b-402" })).map((o) => o.id)).toEqual([2]);
+    expect(applyOrderFilters(input({ orders, search: "sarah b-121" })).map((o) => o.id)).toEqual([]);
+    expect(applyOrderFilters(input({ orders, search: "#3" })).map((o) => o.id)).toEqual([3]);
+    expect(applyOrderFilters(input({ orders, search: "felencia kyoto" })).map((o) => o.id)).toEqual([3]);
+  });
+
+  it("applies advanced product/buyer/city filters together", () => {
+    expect(
+      applyOrderFilters(input({ orders, advanced: { product: "b-121", buyer: "felencia", city: "kyoto" } })).map((o) => o.id),
+    ).toEqual([3]);
+    expect(countActiveAdvanced({ product: "x", buyer: "", city: "y" })).toBe(2);
+  });
+});
+
+describe("sortOrders", () => {
+  it("sorts by status priority, then date descending", () => {
+    const sorted = sortOrders([
+      order({ id: 1, status: "DELIVERED", date: "2025-04-05" }),
+      order({ id: 2, status: "ORDERED", date: "2025-04-01" }),
+      order({ id: 3, status: "ORDERED", date: "2025-04-05" }),
+    ]);
+    expect(sorted.map((o) => o.id)).toEqual([3, 2, 1]);
+  });
+});
+
+describe("trimToRecent", () => {
+  it("keeps recent, undated, and invoice-pinned orders only", () => {
+    const inv: InvoiceRef = {
+      id: 1, invNo: 1, buyerId: 4, buyerName: "Sarah", buyerCity: "Surabaya",
+      kursJual: 130, ongkir: 0, diskon: 0, batch: "B1", month: "2025-03",
+      date: "2025-03-25", note: "", orderIds: [3],
+    };
+    const kept = trimToRecent(
+      [
+        order({ id: 1, date: "2026-11-01" }),
+        order({ id: 2, date: "2025-01-01" }),
+        order({ id: 3, date: "2025-01-01" }),
+        order({ id: 4, date: "" }),
+      ],
+      [inv],
+      "2026-06-03",
+    );
+    expect(kept.map((o) => o.id)).toEqual([1, 3, 4]);
+  });
+});
+
+describe("unpaidSummary", () => {
+  it("sums max(0, price - paid) per order, without the invoice override", () => {
+    const total = unpaidSummary(
+      [
+        order({ id: 1, jpy: 1000, payments: [{ id: 1, amount: 50000, type: "DP", date: "2025-03-22", note: "" }] }),
+        order({ id: 2, jpy: 1000, payments: [{ id: 1, amount: 200000, type: "LUNAS", date: "2025-03-28", note: "" }] }),
+      ],
+      130,
+    );
+    expect(total).toBe(80000);
+  });
+});

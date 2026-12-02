@@ -2,9 +2,12 @@
 
 import { useEffect, useState } from "react";
 
-// Bottom navigation matching the v18.16.9 app: 4 tabs (Beranda, Invoice,
-// Omzet, Setting) with a center "+" FAB that opens the quick-add menu.
-// Kalkulator is a screen in the old app, not a nav tab, so it stays out.
+// Bottom navigation matching the v18.16.9 app: a floating pill (12px
+// margins, radius 24px) with 4 tabs (Beranda, Invoice, Omzet, Setting)
+// and a center "+" FAB that opens the quick-add menu. The pill, the
+// active-tab rise, the FAB slide and the menu slide+fade all use the
+// .bottom-nav/.fab/.fab-menu classes in globals.css, mirrored from the
+// old file. Kalkulator is a screen in the old app, not a nav tab.
 const tabs = [
   {
     label: "Beranda",
@@ -55,12 +58,15 @@ const tabs = [
   },
 ];
 
-// Same four quick-add actions as the old app's FAB menu. Until the modules
-// land, each one jumps to its "Segera hadir" entry in the module list.
+// Same four quick-add actions as the old app's FAB menu. "Tambah
+// Pesanan" opens the real add-order modal once the orders slice lands
+// (via onAddOrder); the other three still jump to their "Segera hadir"
+// entries until their slices land.
 const fabOptions = [
   {
     label: "Tambah Pesanan",
     href: "#modul-pesanan",
+    action: "add-order" as const,
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18" aria-hidden="true">
         <line x1="16.5" y1="9.4" x2="7.5" y2="4.21" />
@@ -73,6 +79,7 @@ const fabOptions = [
   {
     label: "Tambah Produk",
     href: "#modul-produk",
+    action: null,
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18" aria-hidden="true">
         <circle cx="9" cy="21" r="1" />
@@ -84,6 +91,7 @@ const fabOptions = [
   {
     label: "Buat Invoice Baru",
     href: "#modul-invoice",
+    action: null,
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18" aria-hidden="true">
         <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
@@ -94,6 +102,7 @@ const fabOptions = [
   {
     label: "Tambah Pembeli",
     href: "#modul-pembeli",
+    action: null,
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18" aria-hidden="true">
         <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
@@ -103,7 +112,7 @@ const fabOptions = [
   },
 ];
 
-export default function BottomNav() {
+export default function BottomNav({ onAddOrder }: { onAddOrder?: () => void }) {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -115,97 +124,87 @@ export default function BottomNav() {
     return () => document.removeEventListener("keydown", onKey);
   }, [open ]);
 
+  function handleOption(option: (typeof fabOptions)[number]) {
+    setOpen(false);
+    if (option.action === "add-order" && onAddOrder) onAddOrder();
+  }
+
   return (
     <>
-      {open && (
-        <button
-          aria-label="Tutup menu tambah"
-          onClick={() => setOpen(false)}
-          className="fixed inset-0 z-40 cursor-default bg-black/20"
-        />
-      )}
-      <nav
-        aria-label="Navigasi utama"
-        className="fixed inset-x-0 bottom-0 z-50 pb-[env(safe-area-inset-bottom,0px)]"
+      <button
+        type="button"
+        aria-label="Tutup menu tambah"
+        onClick={() => setOpen(false)}
+        className={`fab-backdrop${open ? " open" : ""}`}
+        tabIndex={-1}
+      />
+      <div className={`fab-menu${open ? " open" : ""}`} role="menu" aria-label="Tambah baru">
+        {fabOptions.map((option) =>
+          option.action === "add-order" && onAddOrder ? (
+            <button
+              key={option.label}
+              type="button"
+              role="menuitem"
+              onClick={() => handleOption(option)}
+              className="fab-opt"
+            >
+              <span aria-hidden="true">{option.icon}</span>
+              {option.label}
+            </button>
+          ) : (
+            <a
+              key={option.label}
+              href={option.href}
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="fab-opt"
+            >
+              <span aria-hidden="true">{option.icon}</span>
+              {option.label}
+            </a>
+          ),
+        )}
+      </div>
+      <button
+        type="button"
+        aria-label="Tambah baru"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className={`fab${open ? " fab-open" : ""}`}
       >
-        <div className="relative mx-auto max-w-md">
-          {open && (
-            <div className="absolute bottom-full left-1/2 mb-3 w-56 -translate-x-1/2 rounded-xl border border-line bg-cream py-2 shadow-lg">
-              {fabOptions.map((option) => (
-                <a
-                  key={option.label}
-                  href={option.href}
-                  onClick={() => setOpen(false)}
-                  className="flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-ink hover:bg-paper"
-                >
-                  <span aria-hidden="true" className="text-maroon">
-                    {option.icon}
-                  </span>
-                  {option.label}
-                </a>
-              ))}
-            </div>
-          )}
-          <button
-            type="button"
-            aria-label="Tambah baru"
-            aria-expanded={open}
-            onClick={() => setOpen((value) => !value)}
-            className={`absolute -top-7 left-1/2 z-10 flex h-14 w-14 -translate-x-1/2 items-center justify-center rounded-full bg-maroon text-white shadow-lg transition-transform ${
-              open ? "rotate-45" : ""
-            }`}
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="22" height="22" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19" />
+          <line x1="5" y1="12" x2="19" y2="12" />
+        </svg>
+      </button>
+      <nav aria-label="Navigasi utama" className={`bottom-nav${open ? " menu-open" : ""}`}>
+        {tabs.slice(0, 2).map((item) => (
+          <a
+            key={item.label}
+            href={item.href}
+            aria-current={item.active ? "page" : undefined}
+            className={`nav-item${item.active ? " active" : ""}`}
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="22" height="22" aria-hidden="true">
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-          </button>
-          <ul className="flex h-[60px] items-stretch justify-between rounded-t-3xl border border-line bg-cream px-2 shadow-lg">
-            {tabs.slice(0, 2).map((item) => (
-              <li key={item.label} className="flex flex-1 items-stretch justify-center">
-                <a
-                  href={item.href}
-                  aria-current={item.active ? "page" : undefined}
-                  className={`flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-bold transition-transform ${
-                    item.active ? "-translate-y-3 text-maroon" : "text-muted hover:text-ink"
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`flex h-[30px] w-[30px] items-center justify-center rounded-[11px] transition-colors ${
-                      item.active ? "h-[38px] w-[38px] rounded-[14px] bg-maroon text-white shadow-md" : ""
-                    }`}
-                  >
-                    {item.icon}
-                  </span>
-                  {item.label}
-                </a>
-              </li>
-            ))}
-            <li className="flex-1" aria-hidden="true" />
-            {tabs.slice(2).map((item) => (
-              <li key={item.label} className="flex flex-1 items-stretch justify-center">
-                <a
-                  href={item.href}
-                  aria-current={item.active ? "page" : undefined}
-                  className={`flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-bold transition-transform ${
-                    item.active ? "-translate-y-3 text-maroon" : "text-muted hover:text-ink"
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`flex h-[30px] w-[30px] items-center justify-center rounded-[11px] transition-colors ${
-                      item.active ? "h-[38px] w-[38px] rounded-[14px] bg-maroon text-white shadow-md" : ""
-                    }`}
-                  >
-                    {item.icon}
-                  </span>
-                  {item.label}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
+            <span aria-hidden="true" className="ni">
+              {item.icon}
+            </span>
+            {item.label}
+          </a>
+        ))}
+        <span className="nav-fab-slot" aria-hidden="true" />
+        {tabs.slice(2).map((item) => (
+          <a
+            key={item.label}
+            href={item.href}
+            aria-current={item.active ? "page" : undefined}
+            className={`nav-item${item.active ? " active" : ""}`}
+          >
+            <span aria-hidden="true" className="ni">
+              {item.icon}
+            </span>
+            {item.label}
+          </a>
+        ))}
       </nav>
     </>
   );

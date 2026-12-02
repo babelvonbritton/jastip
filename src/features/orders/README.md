@@ -6,4 +6,8 @@ bulk (termasuk ubah status massal per invoice). Data tinggal di store
 
 Jangkar lama: `goScreen('orders')`, `renderOrders`, layar `screen-orders`.
 
-Status: belum diport. Slice ini dikerjakan setelah v0.1.0.
+Status: ported in v0.2.0 (slice 1). BerandaShell, OrdersScreen, OrderCard,
+OrderFormModal, PaymentModal + saveInput helper live in this folder; the
+home page renders BerandaShell. Customer/Produk main views, Kalkulator,
+Invoice/Arsip bulk actions, and the Sampah screen are still placeholders
+(toast "segera hadir") for later slices.

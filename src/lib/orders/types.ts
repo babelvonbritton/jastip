@@ -1,0 +1,213 @@
+// Order-domain types for the Beranda slice. IDs are numeric, as in the
+// old single-file app (v18.16.9); the legacy backup interchange types in
+// src/lib/db/types.ts stay `string | number` so old fixtures still fit.
+
+export type OrderStatus =
+  | "UNPURCHASED"
+  | "ORDERED"
+  | "WAITING SELLER"
+  | "OTW JP WH"
+  | "ARRIVED JP WH"
+  | "OTW ID"
+  | "WR ID"
+  | "OTW CS"
+  | "DELIVERED"
+  | "CANCELED";
+
+export const STATUSES: OrderStatus[] = [
+  "UNPURCHASED",
+  "ORDERED",
+  "WAITING SELLER",
+  "OTW JP WH",
+  "ARRIVED JP WH",
+  "OTW ID",
+  "WR ID",
+  "OTW CS",
+  "DELIVERED",
+  "CANCELED",
+];
+
+export const STATUS_LABELS: Record<OrderStatus, string> = {
+  UNPURCHASED: "Unpurchased",
+  ORDERED: "Ordered",
+  "WAITING SELLER": "Waiting Seller",
+  "OTW JP WH": "OTW JP WH",
+  "ARRIVED JP WH": "Arrived JP WH",
+  "OTW ID": "OTW ID",
+  "WR ID": "Arrived Warehouse ID",
+  "OTW CS": "Process Delivery",
+  DELIVERED: "Delivered",
+  CANCELED: "Canceled",
+};
+
+// Subtab filter values on the orders screen: "all" plus "noinv"
+// (orders without an invoice) plus one per status.
+export type StatusFilter = "all" | "noinv" | OrderStatus;
+
+export const SUBTABS: { value: StatusFilter; label: string }[] = [
+  { value: "all", label: "Semua" },
+  { value: "noinv", label: "Tanpa Invoice" },
+  { value: "ORDERED", label: "Ordered" },
+  { value: "WAITING SELLER", label: "Waiting" },
+  { value: "OTW JP WH", label: "OTW JP" },
+  { value: "ARRIVED JP WH", label: "WR JP" },
+  { value: "OTW ID", label: "OTW ID" },
+  { value: "WR ID", label: "WR ID" },
+  { value: "OTW CS", label: "OTW CS" },
+  { value: "DELIVERED", label: "Delivered" },
+  { value: "CANCELED", label: "Canceled" },
+];
+
+export type PayFilter = "all" | "paid" | "unpaid";
+
+export interface Payment {
+  id: number;
+  // REFUND is stored as a negative amount so paid = sum(amount) stays
+  // correct without a per-type branch (old app).
+  amount: number;
+  type: "DP" | "LUNAS" | "PELUNASAN" | "REFUND" | "REVERSAL";
+  date: string; // YYYY-MM-DD
+  note: string;
+  method?: string;
+  actualDate?: string;
+  status?: "COMPLETED" | "REVERSED";
+  at?: string; // ISO timestamp
+  hasProof?: boolean;
+  // Proof photo bytes live in the images store (key 'pay-<orderId>-<payId>');
+  // the record only flags that one exists.
+}
+
+export interface StatusLogEntry {
+  status: OrderStatus;
+  at: string; // ISO timestamp
+  note: string;
+}
+
+export interface Order {
+  id: number;
+  code: string;
+  name?: string;
+  buyerId: number | null;
+  buyerName: string;
+  buyerCity: string;
+  reseller?: string;
+  productId: number | null;
+  qty: number;
+  jpy: number;
+  idr: number;
+  currency: "jpy" | "idr";
+  kursJualCustom: number;
+  kursBeli: number;
+  hargaBeli: number;
+  diskonModal: number | string;
+  extraFeeJpy: number;
+  extraFeeIdr: number;
+  extraFeeCurrency: "jpy" | "idr";
+  weight: number;
+  status: OrderStatus;
+  date: string; // YYYY-MM-DD
+  note: string;
+  invNo: number | null;
+  batch: string | null;
+  payments: Payment[];
+  statusLog: StatusLogEntry[];
+  img: string; // data URL in memory; the IDB record stores '' (see repositories)
+  _archived?: boolean;
+}
+
+export interface Buyer {
+  id: number;
+  name: string;
+  city: string;
+  wa: string;
+  note: string;
+  custId: string;
+  createdDate: string;
+}
+
+export interface Product {
+  id: number;
+  code: string;
+  name: string;
+  currency: "jpy" | "idr";
+  jpy: number;
+  idr: number;
+  hargaBeli: number;
+  kursBeli: number;
+  weight: number;
+  note: string;
+  img: string;
+  // Custom kurs jual stored on the product (set when a product is
+  // auto-created from an order); prefilled into the order form's
+  // Kurs Jual Custom field when the product is picked. Seed products
+  // do not carry it.
+  kursJual?: number;
+}
+
+export interface InvoiceRef {
+  id: number;
+  invNo: number;
+  buyerId: number;
+  buyerName: string;
+  buyerCity: string;
+  kursJual: number;
+  ongkir: number;
+  diskon: number;
+  batch: string;
+  month: string;
+  date: string;
+  note: string;
+  orderIds: number[];
+  frozen?: boolean;
+  // Snapshot of orders at archive time (array in the old app); the
+  // status of each frozen item is synced when a live order changes status.
+  frozenItems?: { id: number; status: OrderStatus }[];
+}
+
+export interface AppSettings {
+  name: string;
+  wa: string;
+  city: string;
+  tag: string;
+  kursJual: number;
+  kursBeli: number;
+  lastBackup: string | null; // ISO timestamp
+}
+
+export interface MetaRecord {
+  settings: AppSettings;
+  logoData: string;
+  nextOrderId: number;
+  nextInvId: number;
+  nextBuyerId: number;
+  nextProductId: number;
+  nextFolderId: number;
+  _schemaVersion: number;
+  ops: Record<string, unknown>;
+  opsBatch: Record<string, unknown>;
+  _opsMode: string;
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  name: "",
+  wa: "",
+  city: "",
+  tag: "",
+  kursJual: 130,
+  kursBeli: 125,
+  lastBackup: null,
+};
+
+export const DEFAULT_META: MetaRecord = {
+  settings: DEFAULT_SETTINGS,
+  logoData: "",
+  nextOrderId: 9,
+  nextInvId: 2,
+  nextBuyerId: 5,
+  nextProductId: 9,
+  nextFolderId: 1,
+  _schemaVersion: 4,
+  ops: {},
+  opsBatch: {},
+  _opsMode: "folder",
+};

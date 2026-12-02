@@ -1,0 +1,669 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import Modal from "@/components/Modal";
+import Select from "@/components/Select";
+import { toast } from "@/lib/toast";
+import { buildSelectedCsv } from "@/lib/orders/csv";
+import {
+  applyOrderFilters,
+  countActiveAdvanced,
+  EMPTY_ADVANCED,
+  PAGE_SIZE,
+  sortOrders,
+  unpaidSummary,
+  type AdvancedFilters,
+} from "@/lib/orders/filters";
+import { rp } from "@/lib/orders/money";
+import type { OrdersData, OrdersStore } from "@/lib/orders/store";
+import {
+  STATUSES,
+  STATUS_LABELS,
+  SUBTABS,
+  type Order,
+  type OrderStatus,
+  type PayFilter,
+  type Product,
+  type StatusFilter,
+} from "@/lib/orders/types";
+import OrderCard from "./OrderCard";
+
+const inputCls =
+  "min-h-11 w-full rounded-lg border border-line bg-cream px-3 py-2 text-sm text-ink outline-none motion-safe:transition-all motion-safe:duration-150 focus:border-maroon focus:shadow-[0_0_0_3px_rgba(124,45,18,0.15)]";
+const labelCls = "mb-1 block text-xs font-semibold text-ink2";
+const pillBtn =
+  "inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]";
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export default function OrdersScreen({
+  data,
+  store,
+  onRefresh,
+  onEdit,
+  onReorder,
+  onPay,
+  lunasInvoiceIds,
+}: {
+  data: OrdersData;
+  store: OrdersStore;
+  onRefresh: () => Promise<void>;
+  onEdit: (order: Order) => void;
+  onReorder: (product: Product) => void;
+  onPay: (order: Order) => void;
+  lunasInvoiceIds: Set<number>;
+}) {
+  const { orders, buyers, products, invoices, meta, trashCount } = data;
+  const kursJual = meta.settings.kursJual || 130;
+  const kursBeli = meta.settings.kursBeli || 125;
+
+  const [mainView, setMainView] = useState<"orders" | "customers" | "products">("orders");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [payFilter, setPayFilter] = useState<PayFilter>("all");
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [advanced, setAdvanced] = useState<AdvancedFilters>(EMPTY_ADVANCED);
+  const [draftAdvanced, setDraftAdvanced] = useState<AdvancedFilters>(EMPTY_ADVANCED);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [checked, setChecked] = useState<Set<number>>(new Set());
+  const [pages, setPages] = useState(1);
+  const [exporting, setExporting] = useState(false);
+  const [trashBounce, setTrashBounce] = useState(0);
+  const [bulkStatusOpen, setBulkStatusOpen] = useState(false);
+  const [bulkStatusValue, setBulkStatusValue] = useState("");
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+
+  // Parent-invoice lookup for the lunas override (card Sisa 0).
+  const invoiceIdByOrder = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const inv of invoices) for (const id of inv.orderIds) map.set(id, inv.id);
+    return map;
+  }, [invoices]);
+
+  function isInvoiceLunas(order: Order): boolean {
+    const invId = invoiceIdByOrder.get(order.id);
+    return invId != null && lunasInvoiceIds.has(invId);
+  }
+
+  // Search debounces 180ms, like the old scheduleSearch.
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search), 180);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  // Toggling a status filter, the search, or the advanced filter resets
+  // the pay filter to 'all' and clears the selection (old filterOrders).
+  function resetPayAndSelection() {
+    setPayFilter("all");
+    setChecked(new Set());
+  }
+
+  function handleStatusFilter(value: StatusFilter) {
+    setStatusFilter(value);
+    resetPayAndSelection();
+    setPages(1);
+  }
+
+  useEffect(() => {
+    // Runs when the debounced search actually changes, not on each keystroke.
+    resetPayAndSelection();
+    setPages(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch]);
+
+  useEffect(() => {
+    setPages(1);
+  }, [statusFilter, payFilter, advanced]);
+
+  const filtered = useMemo(
+    () =>
+      sortOrders(
+        applyOrderFilters({
+          orders,
+          buyers,
+          products,
+          invoices,
+          search: debouncedSearch,
+          advanced,
+          status: statusFilter,
+          pay: payFilter,
+          kursJual,
+        }),
+      ),
+    [orders, buyers, products, invoices, debouncedSearch, advanced, statusFilter, payFilter, kursJual],
+  );
+
+  const visible = filtered.slice(0, pages * PAGE_SIZE);
+  const hasMore = visible.length < filtered.length;
+
+  // Append-only paging: the sentinel appends the next page when it
+  // scrolls into view, like the old VirtualScroll.
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !hasMore) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) setPages((p) => p + 1);
+      },
+      { rootMargin: "200px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasMore, filtered.length, pages]);
+
+  const activeAdvancedCount = countActiveAdvanced(advanced);
+  const unpaidTotal = payFilter === "unpaid" ? unpaidSummary(filtered, kursJual) : 0;
+  const allChecked = filtered.length > 0 && filtered.every((o) => checked.has(o.id));
+  const someChecked = filtered.some((o) => checked.has(o.id));
+  const selectedOrders = filtered.filter((o) => checked.has(o.id));
+
+  function toggleCheck(id: number) {
+    setChecked((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleSelectAll() {
+    setChecked((current) => {
+      const next = new Set(current);
+      if (allChecked) {
+        for (const o of filtered) next.delete(o.id);
+      } else {
+        for (const o of filtered) next.add(o.id);
+      }
+      return next;
+    });
+  }
+
+  async function handleExport() {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const { blob, filename } = await store.exportZip();
+      downloadBlob(blob, filename);
+      await store.markBackedUp();
+      toast("Backup ZIP berhasil diexport!");
+      await onRefresh();
+    } catch {
+      toast("Gagal export ZIP");
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  function bumpTrash() {
+    setTrashBounce((k) => k + 1);
+  }
+
+  async function handleRefreshAfterTrash() {
+    bumpTrash();
+    await onRefresh();
+  }
+
+  function handleBulkCsv() {
+    if (!selectedOrders.length) {
+      toast("Pilih pesanan dulu!");
+      return;
+    }
+    const { csv, filename } = buildSelectedCsv(selectedOrders, kursJual, kursBeli);
+    downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), filename);
+    toast("CSV berhasil diunduh!");
+  }
+
+  async function confirmBulkDelete() {
+    setBulkDeleteOpen(false);
+    const ids = selectedOrders.map((o) => o.id);
+    if (!ids.length) return;
+    try {
+      await store.deleteToTrash(ids);
+      toast(`${ids.length} pesanan dipindahkan ke Sampah.`);
+      setChecked(new Set());
+      bumpTrash();
+      await onRefresh();
+    } catch {
+      toast("Gagal menghapus pesanan");
+    }
+  }
+
+  async function applyBulkStatus() {
+    if (!bulkStatusValue) {
+      toast("Pilih status baru dulu!");
+      return;
+    }
+    const ids = selectedOrders.map((o) => o.id);
+    try {
+      await store.applyBulkStatus(ids, bulkStatusValue as OrderStatus);
+      toast(`${ids.length} pesanan diperbarui ke ${bulkStatusValue}!`);
+      setChecked(new Set());
+      setBulkStatusOpen(false);
+      setBulkStatusValue("");
+      await onRefresh();
+    } catch {
+      toast("Gagal mengubah status");
+    }
+  }
+
+  const lastBackupLabel = meta.settings.lastBackup
+    ? new Intl.DateTimeFormat("id-ID", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(new Date(meta.settings.lastBackup))
+    : "—";
+
+  return (
+    <div className="animate-screen-enter">
+      <div className="sticky top-[56px] z-30 -mx-4 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur-sm">
+        <div className="flex items-center gap-2">
+          <span className="min-w-0 flex-1 truncate text-xs text-muted">
+            Terakhir backup: {lastBackupLabel}
+          </span>
+          <button
+            type="button"
+            onClick={() => void handleExport()}
+            disabled={exporting}
+            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full bg-maroon px-3 py-1.5 text-xs font-bold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] disabled:opacity-60"
+          >
+            {exporting ? (
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" width="14" height="14" aria-hidden="true" className="animate-imp-spin">
+                <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+              </svg>
+            ) : null}
+            Export ZIP
+          </button>
+          <button
+            key={trashBounce}
+            type="button"
+            aria-label={`Sampah, ${trashCount} item`}
+            title="Sampah"
+            onClick={() => toast("Modul Sampah segera hadir")}
+            className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-cream text-muted motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95 ${
+              trashBounce > 0 ? "animate-tb-bounce" : ""
+            }`}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18" aria-hidden="true">
+              <polyline points="3 6 5 6 21 6" />
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+            </svg>
+            {trashCount > 0 ? (
+              <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-maroon px-1 text-[10px] font-bold text-white">
+                {trashCount}
+              </span>
+            ) : null}
+          </button>
+        </div>
+      </div>
+
+      <div className="mt-3 flex gap-2" role="tablist" aria-label="Tampilan utama">
+        {(
+          [
+            { value: "orders", label: "Pesanan" },
+            { value: "customers", label: "Customer" },
+            { value: "products", label: "Produk" },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.value}
+            type="button"
+            role="tab"
+            aria-selected={mainView === tab.value}
+            onClick={() => setMainView(tab.value)}
+            className={`${pillBtn} flex-1 justify-center ${
+              mainView === tab.value
+                ? "bg-maroon text-white shadow-sm"
+                : "bg-cream text-ink2 ring-1 ring-line"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {mainView !== "orders" ? (
+        <div className="mt-3 rounded-xl border border-line bg-cream px-4 py-8 text-center shadow-sm animate-screen-enter">
+          <p className="font-bold text-maroon-deep">Segera hadir</p>
+          <p className="mt-1 text-sm text-muted">
+            {mainView === "customers"
+              ? "Daftar Customer menyusul pada versi berikutnya."
+              : "Katalog Produk menyusul pada versi berikutnya."}
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Filter status">
+            {SUBTABS.map((tab) => (
+              <button
+                key={tab.value}
+                type="button"
+                role="tab"
+                aria-selected={statusFilter === tab.value}
+                onClick={() => handleStatusFilter(tab.value)}
+                className={`${pillBtn} ${
+                  statusFilter === tab.value
+                    ? "bg-maroon text-white shadow-sm"
+                    : "bg-cream text-ink2 ring-1 ring-line"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-2 flex items-center gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-line bg-cream px-3">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18" aria-hidden="true" className="shrink-0 text-muted">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Cari nama produk atau customer..."
+                aria-label="Cari pesanan"
+                className="min-h-11 w-full min-w-0 bg-transparent py-2 text-sm outline-none placeholder:text-muted"
+              />
+            </div>
+            <button
+              type="button"
+              aria-label={activeAdvancedCount > 0 ? `Filter pesanan, ${activeAdvancedCount} kriteria aktif` : "Filter pesanan"}
+              onClick={() => {
+                setDraftAdvanced(advanced);
+                setFilterOpen(true);
+              }}
+              className={`relative inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-semibold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] ${
+                activeAdvancedCount > 0
+                  ? "border-maroon bg-amber-pale text-maroon"
+                  : "border-line bg-cream text-ink2"
+              }`}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16" aria-hidden="true">
+                <path d="M4 5h16l-6.5 7.5v5l-3 1.5v-6.5L4 5z" />
+              </svg>
+              Filter
+              {activeAdvancedCount > 0 ? (
+                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-maroon px-1 text-[11px] font-bold text-white">
+                  {activeAdvancedCount}
+                </span>
+              ) : null}
+            </button>
+            <button
+              type="button"
+              aria-label="Buka kalkulator pesanan"
+              onClick={() => toast("Kalkulator segera hadir")}
+              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-cream px-3 py-2 text-sm font-semibold text-ink2 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16" aria-hidden="true">
+                <rect x="4" y="2" width="16" height="20" rx="2" />
+                <line x1="8" y1="6" x2="16" y2="6" />
+                <line x1="8" y1="10" x2="10" y2="10" />
+                <line x1="14" y1="10" x2="16" y2="10" />
+                <line x1="8" y1="14" x2="10" y2="14" />
+                <line x1="14" y1="14" x2="16" y2="14" />
+                <line x1="8" y1="18" x2="10" y2="18" />
+                <line x1="14" y1="18" x2="16" y2="18" />
+              </svg>
+              Hitung
+            </button>
+          </div>
+
+          <div className="mt-3 flex gap-1.5" role="tablist" aria-label="Filter pembayaran">
+            {(
+              [
+                { value: "all", label: "Semua" },
+                { value: "paid", label: "Lunas" },
+                { value: "unpaid", label: "Belum Lunas" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.value}
+                type="button"
+                role="tab"
+                aria-selected={payFilter === tab.value}
+                onClick={() => {
+                  setPayFilter(tab.value);
+                  setPages(1);
+                }}
+                className={`${pillBtn} flex-1 justify-center ${
+                  payFilter === tab.value
+                    ? "bg-maroon text-white shadow-sm"
+                    : "bg-cream text-ink2 ring-1 ring-line"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {payFilter === "unpaid" && filtered.length > 0 ? (
+            <div className="mt-3 flex items-center justify-between rounded-xl border border-line bg-cream px-4 py-3 shadow-sm">
+              <span className="text-xs font-bold uppercase tracking-wide text-muted">Total Sisa Tagihan</span>
+              <span className="text-base font-bold text-maroon">{rp(unpaidTotal)}</span>
+            </div>
+          ) : null}
+
+          {filtered.length > 0 ? (
+            <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                ref={(el) => {
+                  if (el) el.indeterminate = someChecked && !allChecked;
+                }}
+                checked={allChecked}
+                onChange={toggleSelectAll}
+                className="h-5 w-5 shrink-0 accent-[#7c2d12]"
+              />
+              Pilih semua ({filtered.length} pesanan)
+            </label>
+          ) : null}
+
+          <div className="mt-2">
+            {visible.length === 0 ? (
+              <div className="py-10 text-center text-muted">
+                <p className="text-2xl" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" width="32" height="32" className="mx-auto">
+                    <line x1="16.5" y1="9.4" x2="7.5" y2="4.21" />
+                    <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                    <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                    <line x1="12" y1="22.08" x2="12" y2="12" />
+                  </svg>
+                </p>
+                <p className="mt-2 font-bold text-ink2">Tidak ada pesanan</p>
+              </div>
+            ) : (
+              visible.map((order) => (
+                <OrderCard
+                  key={order.id}
+                  order={order}
+                  kursJual={kursJual}
+                  kursBeli={kursBeli}
+                  invoiceLunas={isInvoiceLunas(order)}
+                  statusFilter={statusFilter}
+                  products={products}
+                  checked={checked.has(order.id)}
+                  onToggleCheck={toggleCheck}
+                  onEdit={onEdit}
+                  onReorder={onReorder}
+                  onPay={onPay}
+                  onTrashed={() => void handleRefreshAfterTrash()}
+                  store={store}
+                />
+              ))
+            )}
+            {hasMore ? (
+              <div ref={sentinelRef} className="py-4 text-center text-sm text-muted">
+                Memuat...
+              </div>
+            ) : null}
+          </div>
+        </>
+      )}
+
+      {checked.size > 0 ? (
+        <div className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+84px)] z-30 flex flex-wrap items-center gap-1.5 border-t-[1.5px] border-line bg-cream px-4 py-2.5 shadow-[0_-2px_12px_rgba(0,0,0,0.08)]">
+          <span className="mr-auto text-xs font-bold">{checked.size} dipilih</span>
+          <button type="button" onClick={() => toast("Buat Invoice segera hadir")} className={`${pillBtn} bg-maroon text-white`}>
+            Invoice
+          </button>
+          <button type="button" onClick={() => toast("Arsip segera hadir")} className={`${pillBtn} bg-ink text-white`}>
+            Arsip
+          </button>
+          <button type="button" onClick={() => setBulkStatusOpen(true)} className={`${pillBtn} bg-amber-pale text-amber-brand`}>
+            Status
+          </button>
+          <button type="button" onClick={handleBulkCsv} className={`${pillBtn} bg-teal-brand text-white`}>
+            CSV
+          </button>
+          <button type="button" onClick={() => setBulkDeleteOpen(true)} className={`${pillBtn} bg-red-50 text-red-600`}>
+            Hapus
+          </button>
+          <button type="button" onClick={() => setChecked(new Set())} className={`${pillBtn} bg-amber-pale text-amber-brand`}>
+            Batal
+          </button>
+        </div>
+      ) : null}
+
+      <Modal open={filterOpen} onClose={() => setFilterOpen(false)} title="Filter Pesanan">
+        <div className="animate-order-filter-pop space-y-3">
+          <p className="text-xs leading-relaxed text-muted">
+            Isi satu atau beberapa kriteria sekaligus. Kriteria kosong diabaikan; kriteria yang diisi harus cocok semua.
+          </p>
+          <div>
+            <label className={labelCls} htmlFor="order-filter-product">Produk / pesanan</label>
+            <input
+              id="order-filter-product"
+              type="search"
+              className={inputCls}
+              value={draftAdvanced.product}
+              onChange={(e) => setDraftAdvanced((d) => ({ ...d, product: e.target.value }))}
+              placeholder="Nama, kode produk, atau ID pesanan"
+              autoComplete="off"
+            />
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="order-filter-buyer">Nama pembeli</label>
+            <input
+              id="order-filter-buyer"
+              type="search"
+              className={inputCls}
+              value={draftAdvanced.buyer}
+              onChange={(e) => setDraftAdvanced((d) => ({ ...d, buyer: e.target.value }))}
+              placeholder="Cari nama pembeli"
+              autoComplete="off"
+            />
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="order-filter-city">Kota pembeli</label>
+            <input
+              id="order-filter-city"
+              type="search"
+              className={inputCls}
+              value={draftAdvanced.city}
+              onChange={(e) => setDraftAdvanced((d) => ({ ...d, city: e.target.value }))}
+              placeholder="Cari kota"
+              autoComplete="off"
+            />
+          </div>
+          <div className="flex gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setDraftAdvanced(EMPTY_ADVANCED);
+                setAdvanced(EMPTY_ADVANCED);
+                resetPayAndSelection();
+                setPages(1);
+                setFilterOpen(false);
+              }}
+              className="min-h-11 flex-1 rounded-full bg-amber-pale px-4 py-2 text-sm font-semibold text-amber-brand motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+            >
+              Reset
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAdvanced(draftAdvanced);
+                resetPayAndSelection();
+                setPages(1);
+                setFilterOpen(false);
+              }}
+              className="min-h-11 flex-1 rounded-full bg-maroon px-4 py-2 text-sm font-semibold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:bg-maroon-deep"
+            >
+              Terapkan Filter
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal open={bulkStatusOpen} onClose={() => setBulkStatusOpen(false)} title="Ubah Status Massal">
+        <p className="text-sm leading-relaxed">
+          Pilih status baru untuk {selectedOrders.length} pesanan terpilih:
+        </p>
+        <div className="mt-3">
+          <label className={labelCls} htmlFor="bulk-status-sel">Status Baru</label>
+          <Select id="bulk-status-sel" value={bulkStatusValue} onChange={(e) => setBulkStatusValue(e.target.value)}>
+            <option value="">— Pilih Status —</option>
+            {STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {STATUS_LABELS[s]}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className="mt-4 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => setBulkStatusOpen(false)}
+            className="min-h-11 rounded-full bg-paper px-4 py-2 text-sm font-semibold text-ink2 ring-1 ring-line motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            onClick={() => void applyBulkStatus()}
+            className="min-h-11 rounded-full bg-maroon px-4 py-2 text-sm font-semibold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:bg-maroon-deep"
+          >
+            Terapkan
+          </button>
+        </div>
+      </Modal>
+
+      <Modal open={bulkDeleteOpen} onClose={() => setBulkDeleteOpen(false)} title="Hapus Massal" autofocusClose={false}>
+        <p className="text-sm leading-relaxed">
+          {selectedOrders.length} pesanan akan dipindahkan ke Sampah. Bisa dipulihkan selama 7 hari.
+        </p>
+        <div className="mt-4 flex justify-end gap-2">
+          <button
+            type="button"
+            autoFocus
+            onClick={() => setBulkDeleteOpen(false)}
+            className="min-h-11 rounded-full bg-paper px-4 py-2 text-sm font-semibold text-ink2 ring-1 ring-line motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            onClick={() => void confirmBulkDelete()}
+            className="min-h-11 rounded-full bg-red-600 px-4 py-2 text-sm font-semibold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+          >
+            Hapus {selectedOrders.length} Pesanan
+          </button>
+        </div>
+      </Modal>
+    </div>
+  );
+}
