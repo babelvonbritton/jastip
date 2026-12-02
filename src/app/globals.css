@@ -1,0 +1,153 @@
+@import "tailwindcss";
+
+@theme {
+  --color-maroon: #7c2d12;
+  --color-maroon-deep: #431407;
+  --color-amber-brand: #b45309;
+  --color-amber: #f59e0b;
+  --color-amber-pale: #fef3c7;
+  --color-teal-brand: #0d9488;
+  --color-teal-pale: #f0fdfa;
+  --color-green-brand: #059669;
+  --color-green-pale: #d1fae5;
+  --color-violet-brand: #7c3aed;
+  --color-blue-brand: #0284c7;
+  --color-paper: #faf7f0;
+  --color-cream: #fffcf5;
+  --color-ink: #111827;
+  --color-ink2: #374151;
+  --color-muted: #6b7280;
+  --color-line: #e7e0d4;
+  --color-accent: #b45309;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  --radius-card: 12px;
+  --radius-control: 8px;
+}
+
+@layer base {
+  body {
+    @apply bg-paper font-sans text-ink antialiased;
+    font-size: 14px;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  a,
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-maroon);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* Custom selects: appearance: base-select restyles the native
+   control (button, picker, arrow and checkmark) so the dropdown
+   matches the brand, while the browser keeps keyboard navigation,
+   top-layer rendering and form integration. Browsers without
+   base-select fall back to a standard dropdown. */
+.brand-select,
+.brand-select::picker(select) {
+  appearance: base-select;
+}
+
+.brand-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-cream);
+  color: var(--color-ink);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+/* The selected value truncates with an ellipsis instead of
+   wrapping to several lines or spilling past the dropdown's
+   right edge when the label is longer than the space the
+   dropdown has. The full label stays readable in the open picker. */
+.brand-select > button {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.brand-select selectedcontent {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brand-select::picker-icon {
+  transition: transform 200ms ease;
+}
+
+.brand-select:open::picker-icon {
+  transform: rotate(180deg);
+}
+
+.brand-select::picker(select) {
+  background: var(--color-cream);
+  color: var(--color-ink);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.25);
+  padding: 0.5rem;
+  margin-top: 0.25rem;
+  min-width: anchor-size(width);
+  max-width: min(90vw, 24rem);
+  opacity: 0;
+  translate: 0 -4px;
+  transition:
+    display,
+    overlay,
+    opacity 150ms ease,
+    translate 150ms ease;
+  transition-behavior: allow-discrete;
+}
+
+.brand-select:open::picker(select) {
+  opacity: 1;
+  translate: 0 0;
+}
+
+/* Top-layer popover panel shared by the custom date and time pickers. */
+.picker-panel {
+  position-area: block-end span-inline-end;
+  position-try-fallbacks: flip-block;
+  inset: auto;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-cream);
+  color: var(--color-ink);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.25);
+}
