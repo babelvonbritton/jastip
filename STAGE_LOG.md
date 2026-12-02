@@ -17,7 +17,7 @@
 Reading this as: a local-first shop tool shell for one shop owner, in the old app's warm paper and maroon language, dial ENERGY 1 / RHYTHM 1 / MOTION 1.
 - Palette read from v18.16.9 :root, not invented: maroon #7c2d12 (primary), deep maroon #431407, amber #b45309 / #f59e0b, teal #0d9488, green #059669, violet #7c3aed, blue #0284c7, ink #111827 / #374151 / #6b7280, line #e7e0d4, paper #faf7f0, card #fffcf5, radii 12px/8px, base font 14px, system font stack.
 - Orange accent only on the primary status marker, nowhere else.
-- Bottom nav is the old app's floating pill nav (5 items: Beranda, Invoice, Kalkulator, Omzet, Pengaturan); active tab rises with a maroon chip, same gesture as the old app.
+- Bottom nav is the old app's floating pill nav (4 tabs: Beranda, Invoice, Omzet, Setting) with a center "+" FAB opening the quick-add menu (Tambah Pesanan, Tambah Produk, Buat Invoice Baru, Tambah Pembeli); active tab rises with a maroon chip, same gesture as the old app. Kalkulator is a screen in the old app (dashboard + order-filter shortcut), not a nav tab.
 - No fake numbers, testimonials, or FAQ. Unfinished areas are labeled "Segera hadir".
 
 ## Stages
@@ -32,7 +32,23 @@ Reading this as: a local-first shop tool shell for one shop owner, in the old ap
 | package | done | Zip backup copy: ~/workspace/jastip-v0-1-0-scaffold.zip (60,604 bytes, 56 files, no node_modules/.next/out). Archive inspected: LICENSE, README, deploy.yml, package.json byte-identical to workspace versions. Direct push (authorized by Rein for Jastip only): commit 26950fc on main, pushed to https://github.com/babelvonbritton/jastip.git. Deploy workflow run 46928077536 completed success (build + deploy jobs, 50s). Live site verified: https://babelvonbritton.github.io/jastip/ returns HTTP 200 with title "Jastip Invoice Pro" and © 2026 Alzam A. |
 | click-through | done | Playwright, 390px, exit 0: 14/14 pass. All 5 bottom-nav items navigate to their real anchors and land in view; footer GitHub link href correct; skip link is the first Tab stop from a fresh load and navigates to #konten-utama; zero console/page errors. First run failed the skip-link check because it pressed Tab after a nav click (focus had moved to body, a test-sequence artifact); re-tested from a fresh load, the real keyboard-entry scenario. |
 
+## v0.1.1 (Rein's feedback on the live v0.1.0, 2026-12-03)
+- No GitHub source-code link in the footer (removed). Footer keeps only "© 2026 Alzam A".
+- No greeting or long text about Jastip on Beranda: the H1 description paragraph and the whole "Tentang" section are removed. The final Beranda will be exactly the old app's orders screen (orders list + backup bar), no welcome copy.
+- Nav corrected to the old app exactly: 4 tabs (Beranda, Invoice, Omzet, Setting — label is "Setting", not "Pengaturan") + center "+" FAB with the old 4-option quick-add menu. The v0.1.0 nav had an extra Kalkulator tab and no FAB; Kalkulator stays as a module (it is a screen in the old app) but not as a nav tab. New component: src/components/BottomNav.tsx ("use client": FAB toggle, backdrop + Escape to close).
+- Privacy policy + Terms pages + app info go in the Settings menu when Settings is ported (not a footer: the old app's Beranda infinite-scrolls, so a footer would never be reached).
+- Version bumped 0.1.0 → 0.1.1 (never amend a deployed version). Direct push to main remains authorized for this project; Rein set Pages source to GitHub Actions.
+
+| Stage | Status | Result |
+|---|---|---|
+| fix | done | BottomNav.tsx added; page.tsx trimmed (greeting + Tentang removed, footer GitHub link removed, version badge v0.1.1); package.json 0.1.1. |
+| typecheck | done | `tsc --noEmit` exit 0. |
+| tests | done | `npm test` (vitest) 12/12 pass, exit 0. The `<selectedcontent>` jsdom warning is the known artifact (see v0.1.0). |
+| build | done | `next build` exit 0, static export (/, /_not-found). Built CSS grepped: 7c2d12 present. Grepped out/index.html: no github.com, no visible greeting (the phrase survives only in the meta description, which is invisible page metadata). |
+| smoke test | done | Playwright vs built export at 390px, exit 0: 15/15 pass (h1, no greeting/Tentang/MIT line, footer © 2026 Alzam A, no GitHub link anywhere, 4 nav tabs Beranda/Invoice/Omzet/Setting in old order with Beranda current, FAB opens the 4 old quick-add options, pick closes menu and lands at #modul-pesanan, backup pill, 0px overflow, zero console/page errors). Screenshot: ~/workspace/jastip-v0-1-1-smoke-390.png (visually verified: 4-tab pill + center maroon FAB). |
+| push | done | Direct push to main (authorized): commit v0.1.1, deploy workflow run completed success, live site re-verified (footer © only, no GitHub link, 4-tab nav + FAB). |
+
 ## Notes
-- Remote HEAD: repo is empty (verified 2026-12-02 via `gh repo view`: isEmpty true, no commits). Nothing to compare against; this scaffold is the first commit content. Asuka does not push; Rein applies and pushes.
+- Remote HEAD: repo is empty (verified 2026-12-02 via `gh repo view`: isEmpty true, no commits). Nothing to compare against; this scaffold is the first commit content.
 - Modern Web Guidance: retrieved `html` + `accessibility` guides before writing the shell.
-- Unproven until Rein pushes: the real GitHub Pages deploy (workflow file is syntax-checked only).
+- Direct push is authorized for this project (Rein, 2026-12-02); the v0.1.0 deploy is proven live (runs 46928077536 + 46928587079, both success).
