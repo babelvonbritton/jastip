@@ -836,4 +836,48 @@ Hardening in the same fix: `itemModal` now resolves the stored `kursBeli` intern
 
 ### Remaining roadmap
 
-Next: Shu is testing v0.12.1 now (github.io). After her all-clear + Rein's live confirmation, bump to release 1.0.0 (version-only; Rein's 2026-12-03 17:13 WIB instruction), then the custom-domain move (Rein prepares the path; the app is verified root-ready above; Shu's data migrates again via backup ZIP → restore at the new origin; verify the new origin serves the app before she restores). Shu's data migration to the github.io origin (her v18.16.0 backup ZIP → restore) is still pending. Standing gaps carried across slices: desktop sidebar (`dsb-*`) and desktop action bar not ported (mobile-first); TimePicker has no in-app usage yet; Omzet batch JPG download unverified; known limitation: 15-char pay values ("Rp1.000.000.000") overflow at 360px (far outside realistic sizes, not to be fixed unprompted); v0.10.0 documented gaps not ported: merge Undo (12s snackbar), folder drag & drop; integrity check (old Settings card) still not ported.
+Next: 1.0.0 is live at the custom domain (see the section below). Shu's data migration to the new origin (backup ZIP → restore) is now the pending step — the new origin starts empty until she restores; a fresh export from github.io is no longer possible (301 to the apex), so her most recent existing backup ZIP is the migration source. Standing gaps carried across slices: desktop sidebar (`dsb-*`) and desktop action bar not ported (mobile-first); TimePicker has no in-app usage yet; Omzet batch JPG download unverified; known limitation: 15-char pay values ("Rp1.000.000.000") overflow at 360px (far outside realistic sizes, not to be fixed unprompted); v0.10.0 documented gaps not ported: merge Undo (12s snackbar), folder drag & drop; integrity check (old Settings card) still not ported.
+
+## v1.0.0 — Release 1.0.0 + custom-domain move (2026-12-03)
+
+Rein confirmed 2026-12-03 19:32 WIB (Shu cleared testing + v0.12.2 confirmed live): bump to 1.0.0 and move to the custom domain in one release. The version bump is version-only (Rein's 2026-12-03 17:13 WIB instruction); the domain move is the config change the app has been verified ready for since v0.12.0.
+
+### What changed
+
+- Version 0.12.2 → 1.0.0 (`package.json` only — Settings app info and the SW cache name read it from there).
+- `public/CNAME` added (one line; the only place the domain name lives in the repo — never in README, STAGE_LOG, GOAL.md, code comments, or docs).
+- **Workflow fix (durable, found during this release):** pushes now build with basePath `""` (root). Before this change every push deployed a `/jastip` build — which would have broken the apex on the very next push, including this release's own finalize commit. The dispatch default is `""` too (an explicit `/jastip` dispatch is still possible for testing). `paths-ignore` on push for `STAGE_LOG.md` + `README.md` (docs-only pushes skip CI). The workflow comment explains why the push default must stay root. The finalize commit in this release also carries `[skip ci]` as belt-and-braces; verified no run started for it.
+- The generated `public/manifest.webmanifest` + `public/sw.js` were recommitted for the 1.0.0 root build (start_url/scope/id `/`, SW cache `jastip-v1.0.0`) — prebuild regenerates them at every build, but the committed snapshot now matches the live site (same as v0.12.1 did for its live site).
+
+### Pages binding — the CNAME file alone did not bind it
+
+The dispatch artifact contained `./CNAME` (visible in the upload step log), but `gh api repos/babelvonbritton/jastip/pages` still reported `cname: null` afterwards: for Actions-based publishing GitHub does not auto-bind the custom domain from the artifact CNAME file. Set it with the Pages API PUT (`cname` + `source` branch main / path `/`); re-GET confirmed `cname` set and `html_url` now the custom domain. Keep the `public/CNAME` file anyway — it is the repo-side record and the documented mechanism.
+
+### HTTPS — certificate still provisioning, enforcement left off
+
+Enabling `https_enforced` via the API returned `404 "The certificate does not exist yet"` — GitHub's certificate for the custom domain is still provisioning, so enforcement stays `false` (left as-is; do not force it). The Cloudflare edge certificate IS valid (curl `https://` apex returns 200 with a verified cert). But `http://` currently serves the app with no upgrade to https (Cloudflare "Always Use HTTPS" is off): the old github.io address 301s to the `http://` apex. That matters for data: `http` and `https` are separate IndexedDB origins, so Shu MUST use the `https://` address when she restores her backup (and re-add the home-screen shortcut from there). Rein to enable "Always Use HTTPS" in Cloudflare; GitHub enforcement once its certificate exists.
+
+### Verification
+
+- **Files:** `package.json` (1.0.0), `public/CNAME` (new), `public/manifest.webmanifest` + `public/sw.js` (regenerated), `.github/workflows/deploy.yml` (push root default, dispatch default `""`, docs paths-ignore), `~/workspace/jastip-v100-local-smoke.mjs` (new, root-build smoke), `~/workspace/jastip-v100-smoke.mjs` (new-origin attempt — blocked, see below).
+- Version 1.0.0 (package.json; Settings app info reads it via `import { version as APP_VERSION } from "../../../package.json"`).
+
+| Stage | Status | Result |
+|---|---|---|
+| typecheck | done | `tsc --noEmit` exit 0. |
+| tests | done | `npm test` 313/313 (no new tests — version-only + config release; the kurs tests from v0.12.2 still cover the rule). |
+| build | done | `JASTIP_BASE_PATH="" npm run build` exit 0, static export; manifest `start_url`/`scope`/`id` `/`, SW cache `jastip-v1.0.0`, `out/CNAME` present, zero `/jastip` references in `out/` (HTML/JSON/JS), `<title>ByShu - JP</title>`, main chunk carries `version: "1.0.0"`. |
+| local root smoke | done | Playwright Chromium vs the root build served on port 8903, exit 0: **25/25 pass** (`~/workspace/jastip-v100-local-smoke.mjs`) at 390px + 360px — app loads (B-401), title "ByShu - JP", Invoice #INV1, Omzet, Setting (app info v1.0.0), customer popover opens under the field, dialog closes via Escape, dark flip on/off, lightbox centered and fitted, no footer, 0px overflow at both widths, zero console/page errors. PNG export `invoice-INV1-Sarah.png` re-measured unchanged (thead +0.2 / row1 +1.5 / row2 +1.8 CSS px). |
+| push | done | Direct push to main (authorized): commits 3a63558 (release) + 29f6a4b (regenerated manifest/sw.js); deploy runs 47107744294 (41s) + 47107816762 (1m20s) completed success. Both built the root build under the new workflow default. |
+| dispatch | done | `workflow_dispatch` with `base_path ""` via the API (run 47108067561, 1m2s, success). The Resolve-step log shows `value=` (empty) passed through verbatim — the empty input was NOT swallowed back to the `/jastip` default. |
+| pages | done | Pages API GET after deploy: `cname: null` despite the CNAME file in the artifact → set via Pages API PUT → re-GET: `cname` set, `html_url` the custom domain. `https_enforced: false` (certificate still provisioning — see HTTPS above). |
+| live | done | curl-verified at the new origin: apex HTTPS 200 with a valid certificate, `<title>ByShu - JP</title>`; main JS chunk `0ap9sg47d78ck.js` byte-identical to the local build (291762 bytes) carrying `version: "1.0.0"`; manifest name/short_name "ByShu - JP", `id`/`start_url`/`scope` `/`; `sw.js` 200, cache `jastip-v1.0.0`. `www` returns 200 after redirecting to the apex. The old github.io address now returns 301 to the apex (over `http:` — see HTTPS above). |
+| new-origin browser smoke | blocked | Playwright Chromium cannot reach ANY public host from this VM (`net::ERR_TUNNEL_CONNECTION_FAILED`, including example.com — the egress proxy refuses the tunnel for Chromium even with the proxy passed explicitly; plain curl works). Environment limitation, not the app: coverage is the byte-identical local root smoke (25/25 above) + the curl verification of the live origin. A real-phone check of the new origin remains the gold standard. |
+
+### Shu migration note
+
+The new origin starts EMPTY until Shu restores her backup ZIP (IndexedDB is per-origin; nothing migrates automatically). A fresh export from the github.io address is no longer possible — that address now 301-redirects to the new domain, so the old origin's app cannot be opened to export. She should restore her most recent existing backup ZIP at the new origin (over `https://`). Her old home-screen shortcut points to github.io (now redirects to the new domain over `http:`) — she should open the `https://` address directly and re-add the shortcut from there.
+
+### Next
+
+v1.0.1 — Omzet "Detail per Item" Kode column overflow, reported by Rein 2026-12-03 19:36 WIB with a screenshot (long product names spill past the 170px column into the ¥/KB column, no fade/marquee; `OmzetScreen.tsx` L533 renders the code as plain text (no FadeMarquee) inside `moneyCell` (`whitespace-nowrap`); also check the Per Batch detail rows, same plain pattern ~L732). Queued right after 1.0.0 lands; deliberately NOT fixed in this release (do not edit the tree while the release agent runs). After v1.0.1: Shu's data migration to the new origin (backup ZIP → restore, verified above). Standing gaps carried across slices: desktop sidebar (`dsb-*`) and desktop action bar not ported (mobile-first); TimePicker has no in-app usage yet; Omzet batch JPG download unverified; known limitation: 15-char pay values ("Rp1.000.000.000") overflow at 360px (far outside realistic sizes, not to be fixed unprompted); v0.10.0 documented gaps not ported: merge Undo (12s snackbar), folder drag & drop; integrity check (old Settings card) still not ported.
