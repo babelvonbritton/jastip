@@ -85,6 +85,11 @@ export function applyOrderFilters(input: FilterInput): Order[] {
     .filter(Boolean);
 
   return orders.filter((o) => {
+    // Archived orders live only on the Arsip screen (v0.11.0):
+    // every active list — Beranda, search, status subtabs, pay
+    // filter — hides them. Money math is untouched: invoice totals,
+    // profit and Mutasi still read them via their invoice.
+    if (o.archived) return false;
     if (status === "noinv") {
       if (o.invNo) return false;
     } else if (status !== "all") {

@@ -78,6 +78,8 @@ export function normalizeOrder(raw: LegacyOrder): Order {
       : [],
     img: str(r.img),
     _archived: Boolean(r._archived),
+    archived: Boolean(r.archived),
+    archivedAt: str(r.archivedAt) || undefined,
   };
 }
 
@@ -185,6 +187,10 @@ export function normalizeMeta(raw: Record<string, unknown> | undefined): MetaRec
 export interface OrderRepository {
   count(): Promise<number>;
   listAll(): Promise<Order[]>;
+  // Archived orders (flag-based, v0.11.0). No Dexie index: IndexedDB
+  // keys cannot be booleans, so this filters the full table in
+  // memory — the same pattern the list screens already use.
+  listArchived(): Promise<Order[]>;
   get(id: number): Promise<Order | undefined>;
   put(order: Order): Promise<void>;
   putMany(orders: Order[]): Promise<void>;
@@ -202,6 +208,10 @@ export class DexieOrderRepository implements OrderRepository {
 
   async listAll(): Promise<Order[]> {
     return (await this.db.orders.toArray()).map(normalizeOrder);
+  }
+
+  async listArchived(): Promise<Order[]> {
+    return (await this.listAll()).filter((o) => o.archived);
   }
 
   async get(id: number): Promise<Order | undefined> {

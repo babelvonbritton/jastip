@@ -46,7 +46,7 @@ export function buyerCounts(
   const mine = (o: { buyerId: number | null; buyerName: string }) =>
     o.buyerId === buyer.id || (!o.buyerId && !!buyer.name && o.buyerName === buyer.name);
   return {
-    orders: orders.filter(mine).length,
+    orders: orders.filter((o) => mine(o) && !o.archived).length,
     invoices: invoices.filter((inv) => mine(inv) && !(inv as { merged?: boolean }).merged).length,
   };
 }

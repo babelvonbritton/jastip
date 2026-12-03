@@ -31,7 +31,7 @@ export default function InvoiceStatusModal({
   onClose: () => void;
   onApplied: () => void;
 }) {
-  const active = orders.filter((o) => !o._archived);
+  const active = orders.filter((o) => !o._archived && !o.archived);
   const [checked, setChecked] = useState<Set<number>>(new Set(active.map((o) => o.id)));
   const [status, setStatus] = useState("");
 

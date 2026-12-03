@@ -118,6 +118,7 @@ export default function OrdersScreen({
   const [bulkStatusOpen, setBulkStatusOpen] = useState(false);
   const [bulkStatusValue, setBulkStatusValue] = useState("");
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkArchiveOpen, setBulkArchiveOpen] = useState(false);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
   // Parent-invoice lookup for the lunas override (card Sisa 0).
@@ -242,6 +243,24 @@ export default function OrdersScreen({
     const { csv, filename } = buildSelectedCsv(selectedOrders, kursJual, kursBeli);
     downloadBlob(new Blob([csv], { type: "text/csv;charset=utf-8" }), filename);
     toast("CSV berhasil diunduh!");
+  }
+
+  // Bulk archive (old archiveSelectedOrders, flag version — see
+  // store.archiveOrders): the orders leave the active list but keep
+  // their invoice link and photos, so the archive is reversible
+  // from the Arsip screen.
+  async function confirmBulkArchive() {
+    setBulkArchiveOpen(false);
+    const ids = selectedOrders.map((o) => o.id);
+    if (!ids.length) return;
+    try {
+      const { archived } = await store.archiveOrders(ids);
+      toast(`${archived} pesanan diarsipkan.`);
+      setChecked(new Set());
+      await onRefresh();
+    } catch {
+      toast("Gagal mengarsipkan pesanan");
+    }
   }
 
   async function confirmBulkDelete() {
@@ -545,8 +564,8 @@ export default function OrdersScreen({
               <AppIcon name="invoice" size={14} />
               Invoice
             </button>
-            <button type="button" onClick={() => toast("Arsip segera hadir")} className={`${actionBtn} bg-ink text-white`}>
-              <AppIcon name="save" size={14} />
+            <button type="button" onClick={() => setBulkArchiveOpen(true)} className={`${actionBtn} bg-ink text-white`}>
+              <AppIcon name="archive" size={14} />
               Arsip
             </button>
             <button type="button" onClick={() => setBulkStatusOpen(true)} className={`${actionBtn} bg-amber-pale text-amber-brand`}>
@@ -675,6 +694,35 @@ export default function OrdersScreen({
             className="min-h-11 rounded-full bg-maroon px-4 py-2 text-sm font-semibold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:bg-maroon-dark"
           >
             Terapkan
+          </button>
+        </div>
+      </Modal>
+
+      <Modal open={bulkArchiveOpen} onClose={() => setBulkArchiveOpen(false)} title="Arsipkan Pesanan?" autofocusClose={false}>
+        <p className="text-sm leading-relaxed">
+          {selectedOrders.length} pesanan akan diarsipkan dan dihapus dari daftar aktif.
+          {selectedOrders.some((o) => o.invNo)
+            ? ` ${selectedOrders.filter((o) => o.invNo).length} pesanan terhubung ke invoice — data invoice tetap utuh.`
+            : ""}
+        </p>
+        <p className="mt-2 text-sm leading-relaxed">
+          Pesanan terarsip bisa dikembalikan dari layar Arsip.
+        </p>
+        <div className="mt-4 flex justify-end gap-2">
+          <button
+            type="button"
+            autoFocus
+            onClick={() => setBulkArchiveOpen(false)}
+            className="min-h-11 rounded-full bg-paper px-4 py-2 text-sm font-semibold text-ink2 ring-1 ring-line motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            onClick={() => void confirmBulkArchive()}
+            className="min-h-11 rounded-full bg-maroon px-4 py-2 text-sm font-semibold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+          >
+            Arsipkan {selectedOrders.length} Pesanan
           </button>
         </div>
       </Modal>

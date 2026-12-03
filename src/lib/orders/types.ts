@@ -113,6 +113,18 @@ export interface Order {
   statusLog: StatusLogEntry[];
   img: string; // data URL in memory; the IDB record stores '' (see repositories)
   _archived?: boolean;
+  // Rebuild archive (v0.11.0): the order is hidden from the active
+  // list but still exists — invoice totals, profit and Mutasi keep it,
+  // and "Batalkan Arsip" brings it back. Unlike the legacy _archived
+  // flag (a frozen-invoice snapshot row, never a live record), this
+  // marks a live order. The old app deleted archived records
+  // outright; the rebuild keeps them so archiving is reversible.
+  // Deliberately NOT a Dexie index: IndexedDB keys cannot be
+  // booleans (where("archived").equals(true) throws DataError —
+  // verified 2026-12-03 against fake-indexeddb), so the Arsip list
+  // filters the full table in memory like the other list screens.
+  archived?: boolean;
+  archivedAt?: string; // YYYY-MM-DD
 }
 
 // One recorded profile change (old BuyerManager.saveBuyer):

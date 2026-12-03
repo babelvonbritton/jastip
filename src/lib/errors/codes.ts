@@ -26,6 +26,8 @@ export const ERROR_CODES = [
   "T01",
   "MERGE",
   "BATCHMOVE",
+  "ARCHIVE",
+  "CLEANUP",
   "UNKNOWN",
 ] as const;
 
@@ -55,6 +57,8 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   T01: "Gagal menyimpan pengaturan.",
   MERGE: "Gagal menggabungkan invoice.",
   BATCHMOVE: "Gagal memindahkan batch invoice.",
+  ARCHIVE: "Gagal mengarsipkan pesanan.",
+  CLEANUP: "Gagal membersihkan foto lama.",
   UNKNOWN: "Terjadi kesalahan yang tidak diketahui.",
 };
 
