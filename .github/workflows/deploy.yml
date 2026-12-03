@@ -6,6 +6,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      base_path:
+        description: "basePath for the build ('/jastip' for the project site, '' for a custom domain root)"
+        required: false
+        default: "/jastip"
 
 permissions:
   contents: read
@@ -27,6 +32,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+        env:
+          JASTIP_BASE_PATH: ${{ inputs.base_path || '/jastip' }}
       - uses: actions/configure-pages@v5
         if: github.event_name != 'pull_request'
       - uses: actions/upload-pages-artifact@v3
