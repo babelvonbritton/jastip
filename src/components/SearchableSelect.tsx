@@ -1,12 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 // Searchable dropdown mirroring the old app's csel: a trigger button, a
 // panel with a sticky search input on top, and roomy options separated
 // by dividers. Used where the list is long enough to search (customer
 // picker). Short lists keep the base-select Select. A hidden input
 // carries the value for form integration, like the pickers do.
+//
+// The panel is a popover="auto" top-layer panel (same pattern as the
+// date/time pickers), NOT an absolutely positioned div: the old
+// absolute panel was clipped by the form section's overflow-hidden
+// collapse wrapper, cut off at the section edge. In the top layer no
+// ancestor can clip it, and Escape closes the popover first without
+// ever reaching the enclosing dialog.
 export interface SearchableOption {
   value: string;
   label: string;
@@ -29,42 +36,36 @@ export default function SearchableSelect({
   searchPlaceholder?: string;
   className?: string;
 }) {
+  const panelId = useId();
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const searchRef = useRef<HTMLInputElement>(null);
 
   const selected = options.find((o) => o.value === value);
   const filtered = options.filter((o) =>
     o.label.toLowerCase().includes(query.trim().toLowerCase()),
   );
 
+  // The browser owns open/close (popoverTarget toggle, light dismiss,
+  // Escape); this only syncs React state for the chevron and focuses
+  // the search input when the panel opens.
   useEffect(() => {
-    if (!open) return;
-    searchRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        // Keep the Escape here: preventDefault stops the enclosing
-        // <dialog>'s cancel handler from closing the whole modal.
-        // The panel closes instead; a second Escape (panel shut)
-        // closes the modal as usual.
-        event.preventDefault();
-        event.stopPropagation();
-        setOpen(false);
-        setQuery("");
-      }
+    const panel = popoverRef.current;
+    if (!panel) return;
+    const onToggle = (event: ToggleEvent) => {
+      const isOpen = event.newState === "open";
+      setOpen(isOpen);
+      if (isOpen) searchRef.current?.focus();
+      else setQuery("");
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open ]);
-
-  function close() {
-    setOpen(false);
-    setQuery("");
-  }
+    panel.addEventListener("toggle", onToggle);
+    return () => panel.removeEventListener("toggle", onToggle);
+  }, []);
 
   function pick(next: string) {
     onChange(next);
-    close();
+    popoverRef.current?.hidePopover?.();
   }
 
   return (
@@ -75,7 +76,7 @@ export default function SearchableSelect({
         id={id}
         aria-haspopup="listbox"
         aria-expanded={open}
-        onClick={() => (open ? close() : setOpen(true))}
+        popoverTarget={panelId}
         className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-line bg-cream px-3 py-2.5 text-left text-base text-ink motion-safe:transition-colors hover:border-maroon"
       >
         <span className={`min-w-0 truncate ${selected ? "" : "text-muted"}`}>
@@ -96,61 +97,54 @@ export default function SearchableSelect({
           <polyline points="6 9 12 15 18 9" />
         </svg>
       </button>
-      {open && (
-        <>
-          <button
-            type="button"
-            aria-label="Tutup pilihan"
-            onClick={close}
-            className="fixed inset-0 z-10 cursor-default"
+      <div
+        ref={popoverRef}
+        id={panelId}
+        popover="auto"
+        role="listbox"
+        aria-label={placeholder}
+        className="csel-popover"
+      >
+        <div className="sticky top-0 z-10 border-b border-line bg-cream p-2">
+          <input
+            ref={searchRef}
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={searchPlaceholder}
+            autoComplete="off"
+            className="w-full rounded-[7px] border-[1.5px] border-line bg-paper px-2.5 py-1.5 text-sm text-ink outline-none focus:border-maroon"
           />
-          <div
-            role="listbox"
-            aria-label={placeholder}
-            className="absolute inset-x-0 top-full z-20 mt-1 max-h-[210px] overflow-y-auto rounded-[10px] border-[1.5px] border-maroon bg-cream shadow-lg motion-safe:animate-csel-in"
-          >
-            <div className="sticky top-0 z-10 border-b border-line bg-cream p-2">
-              <input
-                ref={searchRef}
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={searchPlaceholder}
-                autoComplete="off"
-                className="w-full rounded-[7px] border-[1.5px] border-line bg-paper px-2.5 py-1.5 text-sm text-ink outline-none focus:border-maroon"
-              />
-            </div>
-            {filtered.length === 0 ? (
-              <p className="px-3 py-2.5 text-center text-sm italic text-muted">
-                Tidak ada hasil
-              </p>
-            ) : (
-              filtered.map((option) => {
-                const isSelected = option.value === value;
-                return (
-                  <button
-                    key={option.value || "placeholder"}
-                    type="button"
-                    role="option"
-                    aria-selected={isSelected}
-                    onClick={() => pick(option.value)}
-                    className={`flex min-h-11 w-full items-center gap-2 border-b border-line px-3 py-2.5 text-left text-sm font-medium last:border-b-0 motion-safe:transition-colors hover:bg-paper ${
-                      isSelected ? "bg-paper font-bold text-maroon-deep" : ""
-                    }`}
-                  >
-                    <span className="min-w-0 flex-1 truncate">{option.label}</span>
-                    {isSelected ? (
-                      <span aria-hidden="true" className="font-bold text-maroon">
-                        ✓
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </>
-      )}
+        </div>
+        {filtered.length === 0 ? (
+          <p className="px-3 py-2.5 text-center text-sm italic text-muted">
+            Tidak ada hasil
+          </p>
+        ) : (
+          filtered.map((option) => {
+            const isSelected = option.value === value;
+            return (
+              <button
+                key={option.value || "placeholder"}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                onClick={() => pick(option.value)}
+                className={`flex min-h-11 w-full items-center gap-2 border-b border-line px-3 py-2.5 text-left text-sm font-medium last:border-b-0 motion-safe:transition-colors hover:bg-paper ${
+                  isSelected ? "bg-paper font-bold text-maroon-deep" : ""
+                }`}
+              >
+                <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                {isSelected ? (
+                  <span aria-hidden="true" className="font-bold text-maroon">
+                    ✓
+                  </span>
+                ) : null}
+              </button>
+            );
+          })
+        )}
+      </div>
     </div>
   );
 }

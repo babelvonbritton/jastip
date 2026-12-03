@@ -439,6 +439,47 @@ dialog.closing::backdrop {
   font-weight: 700;
 }
 
+/* Top-layer popover panel for dropdowns (SearchableSelect, MonthPicker,
+   product suggestions). The old csel panel was absolutely positioned
+   inside the form section, whose overflow-hidden collapse wrapper
+   clipped it (panel cut off at the section edge). A popover="auto"
+   panel lives in the top layer, so no ancestor can clip it; Escape
+   closes the topmost popover first and never reaches the dialog.
+   position-area: block-end spans the trigger's width below it,
+   flip-block moves it above when there is no room. */
+.csel-popover {
+  position-area: block-end;
+  position-try-fallbacks: flip-block;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  /* position-area alone centers the panel on the trigger; anchor-size
+     makes it exactly as wide as the trigger (old csel was inset-x-0). */
+  width: anchor-size(width);
+  max-height: 210px;
+  overflow-y: auto;
+  border: 1.5px solid var(--color-maroon);
+  border-radius: 10px;
+  background: var(--color-cream);
+  color: var(--color-ink);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.25);
+}
+
+.csel-popover:popover-open {
+  animation: csel-in 0.14s ease;
+}
+
+/* Anchor for the product-suggestions popover, which is shown
+   programmatically (not by a button invoker), so it needs an
+   explicit anchor instead of the popover's implicit one. */
+.suggest-anchor {
+  anchor-name: --prod-suggest;
+}
+
+.suggest-panel {
+  position-anchor: --prod-suggest;
+}
+
 /* Top-layer popover panel shared by the custom date and time pickers. */
 .picker-panel {
   position-area: block-end span-inline-end;

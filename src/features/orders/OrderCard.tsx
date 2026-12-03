@@ -30,6 +30,14 @@ export const STATUS_BADGE: Record<OrderStatus, string> = {
 
 const btnSm =
   "inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]";
+// Short date for the card meta line: "2025-03-20" -> "20 Mar 2025".
+function formatShortDate(date: string): string {
+  const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+  const [y, m, d] = date.split("-").map(Number);
+  if (!y || !m || !d || m < 1 || m > 12) return date;
+  return `${d} ${months[m - 1]} ${y}`;
+}
+
 function formatLogAt(at: string): string {
   const d = new Date(at);
   if (Number.isNaN(d.getTime())) return at;
@@ -189,7 +197,7 @@ export default function OrderCard({
           </button>
           <div
             ref={thumbRef}
-            className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-line bg-paper ${imgSrc ? "loaded" : ""}`}
+            className={`relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-line bg-paper ${imgSrc ? "loaded" : ""}`}
           >
             {imgSrc ? (
               <>
@@ -215,12 +223,18 @@ export default function OrderCard({
                 </button>
               </>
             ) : (
-              <span className="flex h-full w-full items-center justify-center text-muted opacity-40" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="20" height="20">
+              <button
+                type="button"
+                aria-label="Tambah foto"
+                title="Tambah foto"
+                onClick={() => onEdit(order)}
+                className="flex h-full w-full items-center justify-center border-2 border-dashed border-line bg-cream text-muted motion-safe:transition-colors hover:border-maroon hover:text-maroon"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="20" height="20" aria-hidden="true">
                   <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
                   <circle cx="12" cy="13" r="4" />
                 </svg>
-              </span>
+              </button>
             )}
           </div>
         </div>
@@ -228,11 +242,16 @@ export default function OrderCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <p className="truncate text-sm font-bold text-maroon-deep">
+              <p className="truncate text-[15px] font-bold text-maroon-deep">
                 {order.code || product?.name || "Tanpa kode"}
                 {sell.qty > 1 ? (
                   <span className="ml-1 rounded bg-amber-pale px-1.5 py-0.5 align-middle text-[11px] font-bold text-amber-brand">
                     Qty {sell.qty}
+                  </span>
+                ) : null}
+                {order.invNo ? (
+                  <span className="ml-1 rounded bg-amber-pale px-1.5 py-0.5 align-middle text-[11px] font-bold text-amber-brand">
+                    #INV{order.invNo}
                   </span>
                 ) : null}
               </p>
@@ -246,7 +265,7 @@ export default function OrderCard({
                 </span>
               ) : null}
             </div>
-            <div className="flex shrink-0 flex-col items-end gap-1">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
               <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${STATUS_BADGE[order.status]}`}>
                 {STATUS_LABELS[order.status] ?? order.status}
               </span>
@@ -255,11 +274,7 @@ export default function OrderCard({
                   {stale}
                 </span>
               ) : null}
-              {order.invNo ? (
-                <span className="rounded bg-amber-pale px-1.5 py-0.5 text-[11px] font-bold text-amber-brand">
-                  #INV{order.invNo}
-                </span>
-              ) : statusFilter === "noinv" ? (
+              {!order.invNo && statusFilter === "noinv" ? (
                 <span className="rounded border border-dashed border-line bg-paper px-1.5 py-0.5 text-[11px] font-bold text-muted">
                   Tanpa Invoice
                 </span>
@@ -267,29 +282,40 @@ export default function OrderCard({
             </div>
           </div>
 
-          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink2">
-            {priceHint ? <span>{priceHint}</span> : null}
-            {sell.extra > 0 ? (
-              <span className="font-medium text-teal-brand">+ Shipping JP-ID {rp(sell.extra)}</span>
-            ) : null}
-            {order.weight ? <span>{order.weight}g</span> : null}
-            {order.date ? <span>{order.date}</span> : null}
-            <span className="font-semibold text-teal-brand">+{rp(totals.profitKurs)} kurs</span>
+          <div className="mt-2.5 border-t border-line pt-2.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+              {priceHint ? (
+                <span className="min-w-0 text-[15px] font-bold text-ink">{priceHint}</span>
+              ) : null}
+              <span className="shrink-0 text-xs text-muted">
+                {order.weight ? `${order.weight}g` : ""}
+                {order.weight && order.date ? " · " : ""}
+                {order.date ? formatShortDate(order.date) : ""}
+              </span>
+            </div>
+            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
+              {sell.extra > 0 ? (
+                <span className="font-medium text-teal-brand">+ Shipping JP-ID {rp(sell.extra)}</span>
+              ) : null}
+              <span className="font-semibold text-teal-brand">+{rp(totals.profitKurs)} kurs</span>
+            </div>
           </div>
 
-          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 rounded-lg bg-paper px-2.5 py-2 text-xs">
-            <span>
-              Total: <strong>{rp(totals.totalOwed)}</strong>
-            </span>
-            <span>
-              Dibayar: <strong className="text-green-brand">{rp(totals.paid)}</strong>
-            </span>
-            <span>
-              Sisa:{" "}
-              <strong className={totals.due > 0 ? "text-maroon" : "text-green-brand"}>
+          <div className="mt-2.5 grid grid-cols-3 rounded-lg bg-paper px-2.5 py-2">
+            <div>
+              <p className="text-[10px] font-bold tracking-wide text-muted">TOTAL</p>
+              <p className="text-[13px] font-bold">{rp(totals.totalOwed)}</p>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold tracking-wide text-muted">DIBAYAR</p>
+              <p className="text-[13px] font-bold text-green-brand">{rp(totals.paid)}</p>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold tracking-wide text-muted">SISA</p>
+              <p className={`text-[13px] font-bold ${totals.due > 0 ? "text-maroon" : "text-green-brand"}`}>
                 {rp(totals.due)}
-              </strong>
-            </span>
+              </p>
+            </div>
           </div>
 
           <div className="mt-2 flex flex-wrap gap-1.5">
