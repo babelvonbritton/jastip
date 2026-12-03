@@ -5,6 +5,7 @@ import { createJastipDatabase } from "@/lib/db/index";
 import { lunasInvoiceIds } from "@/lib/orders/filters";
 import { OrdersStore, type OrdersData } from "@/lib/orders/store";
 import type { Buyer, Order, Product } from "@/lib/orders/types";
+import { applyDarkMode } from "@/lib/settings";
 import BottomNav, { type TabId } from "@/components/BottomNav";
 import { MarqueeProvider } from "@/components/FadeMarquee";
 import ToastHost from "@/components/ToastHost";
@@ -14,43 +15,10 @@ import CalculatorScreen from "@/features/calculator/CalculatorScreen";
 import InvoicesScreen from "@/features/invoices/InvoicesScreen";
 import InvoiceFormModal, { type InvoiceFormState } from "@/features/invoices/InvoiceFormModal";
 import OmzetScreen from "@/features/omzet/OmzetScreen";
+import SettingsView from "@/features/settings/SettingsView";
 import OrdersScreen from "./OrdersScreen";
 import OrderFormModal, { type OrderFormState } from "./OrderFormModal";
 import PaymentModal from "./PaymentModal";
-
-// A not-yet-built module's screen: the old screen's header (title
-// + subtitle from v18.16.9) plus its "Segera hadir" badge and the
-// description from the roadmap list. No new copy is invented here.
-function PlaceholderScreen({
-  title,
-  sub,
-  text,
-  headingId,
-}: {
-  title: string;
-  sub: string;
-  text: string;
-  headingId: string;
-}) {
-  return (
-    <section aria-labelledby={headingId}>
-      <header className="sticky top-0 z-40 -mx-4 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur-sm">
-        <h1 id={headingId} className="font-serif text-lg font-bold leading-6 text-maroon-deep">
-          {title}
-        </h1>
-        <p className="text-xs leading-4 text-muted">{sub}</p>
-      </header>
-      <div className="py-8">
-        <p>
-          <span className="rounded bg-paper px-2 py-0.5 text-xs font-medium text-muted ring-1 ring-line">
-            Segera hadir
-          </span>
-        </p>
-        <p className="mt-3 text-sm leading-relaxed text-muted">{text}</p>
-      </div>
-    </section>
-  );
-}
 
 // Modules still to come, shown under the Beranda screen only. Omzet
 // and Setting have their own screens now, so they are not listed here.
@@ -111,6 +79,14 @@ export default function BerandaShell() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // The dark-mode toggle lives in meta.settings: apply it to <html>
+  // whenever the data loads (and keep the first-paint mirror in sync
+  // — see layout.tsx). The Setting screen's toggle calls the same
+  // helper, so the theme never depends on which screen is showing.
+  useEffect(() => {
+    if (data) applyDarkMode(!!data.meta.settings.darkMode);
+  }, [data]);
 
   // Switching tabs always starts at the top, like the old goScreen.
   // Opening or closing the calculator scrolls to the top too.
@@ -270,12 +246,11 @@ export default function BerandaShell() {
         )}
       </div>
       <div className={activeTab === "setting" ? "animate-screen-enter" : "hidden"}>
-        <PlaceholderScreen
-            title="Setting"
-            sub="Toko & Data"
-            text="Pengaturan toko, kurs, impor CSV, dan manajemen data."
-            headingId="judul-setting"
-          />
+        {data ? (
+          <SettingsView data={data} store={store} onRefresh={refresh} />
+        ) : (
+          <p className="py-10 text-center text-sm text-muted">Memuat...</p>
+        )}
       </div>
       <BottomNav
         activeTab={activeTab}

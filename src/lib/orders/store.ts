@@ -23,9 +23,10 @@ import {
   type TrashRepository,
 } from "../db/repositories";
 import type { LegacyBackupData, LegacyTrashEntry } from "../db/types";
-import { buildLegacyBackup } from "../backup/legacy";
+import { buildLegacyBackup, zipToBase64 } from "../backup/legacy";
 import type { OpsEntry } from "../omzet/profit";
 import type {
+  AppSettings,
   Buyer,
   InvoiceRef,
   MetaRecord,
@@ -35,6 +36,7 @@ import type {
   Product,
 } from "./types";
 import { DEFAULT_META } from "./types";
+import { buildFullCsv } from "./csv";
 import { SEED } from "./seed";
 import { recentCutoff, todayLocal } from "./money";
 import { trimToRecent } from "./filters";
@@ -179,7 +181,12 @@ export class OrdersStore {
   // in-memory orders to the recent window (invoices are never trimmed).
   async load(): Promise<OrdersData> {
     const count = await this.ordersRepo.count();
-    if (count === 0) {
+    // Seed only on a true first run: after a danger-zone wipe the meta
+    // row survives (settings are kept), so an empty orders table must
+    // NOT re-seed the demo data back — and neither must deleting every
+    // order one by one.
+    const metaExists = await this.metaRepo.exists();
+    if (count === 0 && !metaExists) {
       await this.buyersRepo.putMany(SEED.buyers);
       await this.productsRepo.putMany(SEED.products);
       await this.ordersRepo.putMany(SEED.orders);
@@ -1014,4 +1021,144 @@ export class OrdersStore {
     meta._opsMode = mode;
     await this.metaRepo.putMeta(meta);
   }
+
+  // ── Setting slice ──────────────────────────────────────────────
+  // The old Storage.saveMeta() after each settings change, split into
+  // one merge per concern so a caller never overwrites the rest.
+
+  // Merge a settings patch into meta.settings (profile, kurs, dark
+  // mode) and return the saved settings.
+  async saveSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
+    const meta = await this.metaRepo.getMeta();
+    meta.settings = { ...meta.settings, ...patch };
+    await this.metaRepo.putMeta(meta);
+    return meta.settings;
+  }
+
+  // Store the shop logo (already compressed by the caller, 400px /
+  // 0.9 like the old app); the invoice paper reads meta.logoData.
+  async saveLogo(dataUrl: string): Promise<void> {
+    const meta = await this.metaRepo.getMeta();
+    meta.logoData = dataUrl;
+    await this.metaRepo.putMeta(meta);
+  }
+
+  // Full counts for the Setting quick-stats row (orders here are the
+  // untrimmed Dexie counts; the Beranda list itself trims to 6 months).
+  async counts(): Promise<{
+    orders: number;
+    invoices: number;
+    buyers: number;
+    products: number;
+    trash: number;
+  }> {
+    const [orders, buyers, products, invoices, trash] = await Promise.all([
+      this.ordersRepo.count(),
+      this.buyersRepo.listAll(),
+      this.productsRepo.listAll(),
+      this.invoicesRepo.listAll(),
+      this.trashRepo.count(),
+    ]);
+    return {
+      orders,
+      invoices: invoices.length,
+      buyers: buyers.length,
+      products: products.length,
+      trash,
+    };
+  }
+
+  // The old Storage.getStorageInfo, same estimate: the in-memory data
+  // as JSON plus the images store at 0.75 byte per base64 char, against
+  // the old app's 250 MB limit. Numbers, not the old string fields.
+  async getStorageInfo(): Promise<{
+    usedMB: number;
+    dataMB: number;
+    imgMB: number;
+    percent: number;
+    limitMB: number;
+  }> {
+    const data = await this.loadFull();
+    const metaBytes = new TextEncoder().encode(
+      JSON.stringify({
+        orders: data.orders,
+        buyers: data.buyers,
+        products: data.products,
+        invoices: data.invoices,
+        meta: data.meta,
+      }),
+    ).length;
+    const imgBytes = await this.imagesRepo.totalBytes();
+    const usedMB = (metaBytes + imgBytes) / (1024 * 1024);
+    const imgMB = imgBytes / (1024 * 1024);
+    return {
+      usedMB: Number(usedMB.toFixed(2)),
+      dataMB: Number((usedMB - imgMB).toFixed(2)),
+      imgMB: Number(imgMB.toFixed(2)),
+      percent: Number(Math.min(100, (usedMB / STORAGE_LIMIT_MB) * 100).toFixed(1)),
+      limitMB: STORAGE_LIMIT_MB,
+    };
+  }
+
+  // The old "Salin Backup (Teks)": the whole ZIP as base64 text. The
+  // old 5 MB cap applies to the text; over it the photos are dropped
+  // and the caller is told (toast "tanpa foto").
+  async buildBackupText(): Promise<{ text: string; noImages: boolean }> {
+    const { blob } = await this.exportZip(false);
+    let text = await zipToBase64(blob);
+    if (text.length > BACKUP_TEXT_MAX_CHARS) {
+      const { blob: slim } = await this.exportZip(true);
+      text = await zipToBase64(slim);
+      return { text, noImages: true };
+    }
+    return { text, noImages: false };
+  }
+
+  // The old DataManager.exportCSV: the 20-column full export (see
+  // buildFullCsv), downloaded with a BOM like the old Blob.
+  async exportCsv(): Promise<{ blob: Blob; filename: string }> {
+    const data = await this.loadFull();
+    const { csv, filename } = buildFullCsv(
+      data.orders,
+      data.invoices,
+      data.buyers,
+      data.meta.settings.kursJual,
+      data.meta.settings.kursBeli,
+    );
+    return {
+      blob: new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }),
+      filename,
+    };
+  }
+
+  // The old DataManager._doDeleteAll, after the double confirmation:
+  // PERMANENT (not to trash) — every order, invoice, buyer, product,
+  // photo and trash entry is cleared and the four id counters reset to
+  // 1. Settings, kurs, logo and ops survive in meta, so the next load
+  // does not re-seed (see the load() guard). The folders table has no
+  // repository — nothing in the rebuild ever writes to it — so it is
+  // left alone.
+  async clearAllData(): Promise<void> {
+    await Promise.all([
+      this.ordersRepo.clear(),
+      this.invoicesRepo.clear(),
+      this.buyersRepo.clear(),
+      this.productsRepo.clear(),
+      this.imagesRepo.clear(),
+      this.trashRepo.clear(),
+    ]);
+    const meta = await this.metaRepo.getMeta();
+    meta.nextOrderId = 1;
+    meta.nextInvId = 1;
+    meta.nextBuyerId = 1;
+    meta.nextProductId = 1;
+    await this.metaRepo.putMeta(meta);
+  }
 }
+
+// The old app's 250 MB storage limit (Storage.getStorageInfo).
+export const STORAGE_LIMIT_MB = 250;
+
+// The old copy-paste backup cap: base64 text longer than this falls
+// back to the no-photos ZIP.
+export const BACKUP_TEXT_MAX_CHARS = 5_000_000;

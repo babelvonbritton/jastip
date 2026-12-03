@@ -131,7 +131,7 @@ function ProfitBox({
   totalValue: string;
 }) {
   return (
-    <div className="mt-3 rounded-xl bg-maroon-deep px-[1.1rem] py-4 text-white">
+    <div className="mt-3 rounded-xl bg-maroon-deep px-[1.1rem] py-4 text-white dark:bg-maroon-dark">
       {rows.map((r) => (
         <div
           key={r.label}
@@ -1580,7 +1580,7 @@ function MutationView({
                   <span
                     aria-hidden="true"
                     className={`flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full text-base font-extrabold ${
-                      isIn ? "bg-green-pale text-[#065f46]" : "bg-[#fee2e2] text-[#991b1b]"
+                      isIn ? "bg-green-pale text-[#065f46] dark:text-green-brand" : "bg-[#fee2e2] text-[#991b1b]"
                     }`}
                   >
                     {isIn ? "↓" : "↑"}

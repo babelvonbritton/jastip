@@ -23,7 +23,7 @@ const inputCls =
   "min-h-11 w-full rounded-lg border border-line bg-cream px-3 py-2 text-sm text-ink outline-none motion-safe:transition-all motion-safe:duration-150 focus:border-maroon focus:shadow-[0_0_0_3px_rgba(124,45,18,0.15)]";
 const labelCls = "mb-1 block text-xs font-semibold text-ink2";
 const primaryBtn =
-  "min-h-11 w-full rounded-full bg-maroon px-4 py-2.5 text-sm font-semibold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:bg-maroon-deep";
+  "min-h-11 w-full rounded-full bg-maroon px-4 py-2.5 text-sm font-semibold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:bg-maroon-dark";
 
 // The old modal's default note text for a new invoice.
 const DEFAULT_NOTE = "Transfer ke BCA 1811054815 (YAYU)";

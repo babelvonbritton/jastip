@@ -70,7 +70,7 @@ export default function InvoiceCard({
               type="button"
               aria-label={`Lihat invoice #INV${inv.invNo}`}
               onClick={onView}
-              className={`${btnSm} bg-maroon text-white hover:bg-maroon-deep`}
+              className={`${btnSm} bg-maroon text-white hover:bg-maroon-dark`}
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="15" height="15" aria-hidden="true">
                 <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />

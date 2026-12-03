@@ -269,6 +269,12 @@ export default function OrderCard({
               </button>
             )}
           </div>
+          {order.weight ? (
+            <span className="flex w-14 items-center justify-center gap-0.5 whitespace-nowrap text-[11px] font-semibold text-muted">
+              <AppIcon name="balance" size={12} />
+              {order.weight}g
+            </span>
+          ) : null}
         </div>
 
         <div className="min-w-0 flex-1">
@@ -297,34 +303,34 @@ export default function OrderCard({
                 </span>
               ) : null}
             </div>
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
-              <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${STATUS_BADGE[order.status]}`}>
-                {STATUS_LABELS[order.status] ?? order.status}
-              </span>
-              {stale ? (
-                <span className="rounded bg-paper px-1.5 py-0.5 text-[11px] font-bold text-muted ring-1 ring-line">
-                  {stale}
+            <div className="flex shrink-0 flex-col items-end gap-1">
+              <div className="flex flex-wrap items-center justify-end gap-1">
+                <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${STATUS_BADGE[order.status]}`}>
+                  {STATUS_LABELS[order.status] ?? order.status}
                 </span>
-              ) : null}
-              {!order.invNo && statusFilter === "noinv" ? (
-                <span className="rounded border border-dashed border-line bg-paper px-1.5 py-0.5 text-[11px] font-bold text-muted">
-                  Tanpa Invoice
+                {stale ? (
+                  <span className="rounded bg-paper px-1.5 py-0.5 text-[11px] font-bold text-muted ring-1 ring-line">
+                    {stale}
+                  </span>
+                ) : null}
+                {!order.invNo && statusFilter === "noinv" ? (
+                  <span className="rounded border border-dashed border-line bg-paper px-1.5 py-0.5 text-[11px] font-bold text-muted">
+                    Tanpa Invoice
+                  </span>
+                ) : null}
+              </div>
+              {order.date ? (
+                <span className="whitespace-nowrap text-[11px] text-muted">
+                  {formatShortDate(order.date)}
                 </span>
               ) : null}
             </div>
           </div>
 
           <div className="mt-2.5 border-t border-line pt-2.5">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-              {priceHint ? (
-                <span className="min-w-0 text-[13px] font-semibold text-ink">{priceHint}</span>
-              ) : null}
-              <span className="shrink-0 text-xs text-muted">
-                {order.weight ? `${order.weight}g` : ""}
-                {order.weight && order.date ? " · " : ""}
-                {order.date ? formatShortDate(order.date) : ""}
-              </span>
-            </div>
+            {priceHint ? (
+              <div className="text-[13px] font-semibold text-ink">{priceHint}</div>
+            ) : null}
             <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
               {sell.extra > 0 ? (
                 <span className="font-medium text-teal-brand">+ Shipping JP-ID {rp(sell.extra)}</span>

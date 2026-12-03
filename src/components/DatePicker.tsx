@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 
 // A custom date picker: a button that opens a calendar in a
 // top-layer popover, with a hidden input carrying the value for the
@@ -59,16 +59,28 @@ export default function DatePicker({
     }
   }
 
-  const weekdayNames = Array.from({ length: 7 }, (_, i) =>
-    new Intl.DateTimeFormat("id-ID", { weekday: "short" }).format(
-      new Date(Date.UTC(2026, 0, 5 + i)),
-    ),
+  // Intl formatters are built once per month view, not on every
+  // render: the parent form re-renders on each keystroke, and
+  // constructing DateTimeFormat objects is the most expensive part
+  // of this component's render.
+  const weekdayNames = useMemo(
+    () =>
+      Array.from({ length: 7 }, (_, i) =>
+        new Intl.DateTimeFormat("id-ID", { weekday: "short" }).format(
+          new Date(Date.UTC(2026, 0, 5 + i)),
+        ),
+      ),
+    [],
   );
-  const monthName = new Intl.DateTimeFormat("id-ID", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(viewYear, viewMonth, 1)));
+  const monthName = useMemo(
+    () =>
+      new Intl.DateTimeFormat("id-ID", {
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC",
+      }).format(new Date(Date.UTC(viewYear, viewMonth, 1))),
+    [viewYear, viewMonth],
+  );
   const daysInMonth = new Date(Date.UTC(viewYear, viewMonth + 1, 0)).getUTCDate();
   const firstWeekday = (new Date(Date.UTC(viewYear, viewMonth, 1)).getUTCDay() + 6) % 7;
   const cells: (number | null)[] = [

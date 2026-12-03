@@ -67,6 +67,38 @@ function renderCard(order: Order, store: OrdersStore) {
   return { ...result, rerenderOrder: (o: Order) => result.rerender(ui(o)) };
 }
 
+describe("OrderCard layout (v0.7.1 patch 1): fixed homes for weight + date", () => {
+  it("puts the weight under the photo and the date under the status badge; the price row is price-only", () => {
+    const store = { getOrderImage: vi.fn(async () => "") } as unknown as OrdersStore;
+    renderCard(makeOrder(), store);
+    const weight = screen.getByText("300g");
+    const date = screen.getByText("20 Mar 2025");
+    const price = screen.getByText("¥1.200 → Rp156.000");
+    const thumbBtn = screen.getByRole("button", { name: "Tambah foto" });
+    const badge = screen.getByText("OTW ID");
+
+    // Weight shares the left column with the photo (not the price area).
+    expect(weight.parentElement?.contains(thumbBtn)).toBe(true);
+    expect(weight.parentElement?.contains(price)).toBe(false);
+    // Date shares the header's right column with the status badge.
+    expect(date.parentElement?.contains(badge)).toBe(true);
+    expect(date.parentElement?.contains(price)).toBe(false);
+    // The price row holds the price and nothing else from the old row.
+    const priceRow = price.closest("div.mt-2\\.5");
+    expect(priceRow?.textContent).toContain("¥1.200 → Rp156.000");
+    expect(priceRow?.textContent).not.toContain("300g");
+    expect(priceRow?.textContent).not.toContain("20 Mar 2025");
+  });
+
+  it("shows no weight line for a weightless order and no date line for a dateless one", () => {
+    const store = { getOrderImage: vi.fn(async () => "") } as unknown as OrdersStore;
+    const { unmount } = renderCard(makeOrder({ weight: 0 }), store);
+    expect(screen.queryByText(/^\d+g$/)).toBeNull();
+    unmount();
+    renderCard(makeOrder({ date: "" }), store);
+    expect(screen.queryByText("20 Mar 2025")).toBeNull();
+  });
+});
 describe("OrderCard photo refresh after a save", () => {
   it("re-fetches the photo when the parent hands it a fresh order object (edit save)", async () => {
     const getOrderImage = vi.fn(async () => "");

@@ -15,6 +15,11 @@ img {
 @theme {
   --color-maroon: #7c2d12;
   --color-maroon-deep: #431407;
+  /* Deep maroon SURFACE (profit box, button hover): same value as
+     maroon-deep in light mode, but in dark mode it stays a dark
+     maroon (#7c2d12) instead of lightening to peach — maroon-deep
+     is the TEXT tint in dark and must never be a background. */
+  --color-maroon-dark: #431407;
   --color-amber-brand: #b45309;
   --color-amber: #f59e0b;
   --color-amber-pale: #fef3c7;
@@ -50,6 +55,65 @@ img {
   --animate-mx-out: mx-out 0.22s ease forwards;
   --animate-imp-spin: imp-spin 0.7s linear infinite;
   --animate-lb-fade: lb-fade 0.25s ease;
+}
+
+/* Class-based dark mode (Tailwind v4): `dark:` utilities respond to
+   .dark on <html> — the Setting toggle — not to the OS preference. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ── Dark theme, designed for the rebuild (v0.8.0) ────────────────
+   NOT the old app's palette: the old [data-theme="dark"] block
+   swapped the warm maroon brand for bright orange #f97316 (the warm
+   identity was lost), inverted the chip colours (pale --p3 became
+   dark maroon #431407 while dark text --p2 became peach #fed7aa),
+   and sat everything on a cold navy-grey #111827 whose temperature
+   fought the warm brand — while hardcoded hex colours in many
+   components never changed at all, so combinations clashed. This
+   theme keeps the warmth instead:
+   - Surfaces are warm stone (Tailwind's warm greys), never navy:
+     paper #1c1917 (stone-900), cards #292524 (stone-800), lines
+     #44403c (stone-700).
+   - Maroon stays maroon: primary surfaces use #9a3412 (orange-800
+     — the same maroon family as #7c2d12, one step lighter so white
+     text still reads at ~4.9:1 on dark). Bright orange #f97316 is
+     never used as a brand colour.
+   - Maroon-deep TEXT (headings, card codes) lightens to soft
+     terracotta #fdba74 (orange-300) — a light tint for small text
+     accents only, ~7:1 on the card surface. It is not the brand.
+   - Pale chips (amber-pale, teal-pale, green-pale) become their
+     900/950 shades with light text, so a chip keeps its hue and
+     its pale/dark relationship instead of inverting.
+   - Brand accents (teal, green, violet, blue) lighten one step
+     (400-shades) for text on dark; their deep versions survive
+     only on filled surfaces with white text.
+   No gradients anywhere, same as light mode. The invoice PRINT
+   paper keeps its own fixed hex colours and stays light — it is a
+   document, not app chrome (its export is measured unchanged). */
+html.dark {
+  color-scheme: dark;
+  --color-maroon: #9a3412;
+  --color-maroon-deep: #fdba74;
+  /* Maroon-dark is the deep maroon SURFACE in dark mode: #7c2d12,
+     darker than maroon #9a3412, so the profit box and button hovers
+     stay deep maroon with readable white text instead of turning
+     peach (which maroon-deep would do). */
+  --color-maroon-dark: #7c2d12;
+  --color-amber-brand: #fbbf24;
+  --color-amber: #fbbf24;
+  --color-amber-pale: #451a03;
+  --color-teal-brand: #2dd4bf;
+  --color-teal-pale: #134e4a;
+  --color-green-brand: #34d399;
+  --color-green-pale: #064e3b;
+  --color-violet-brand: #a78bfa;
+  --color-blue-brand: #38bdf8;
+  --color-paper: #1c1917;
+  --color-cream: #292524;
+  --color-ink: #fafaf9;
+  --color-ink2: #e7e5e4;
+  --color-muted: #a8a29e;
+  --color-line: #44403c;
+  --color-accent: #fbbf24;
 }
 
 /* Keyframes from v18.16.9, verbatim values. */
@@ -212,8 +276,11 @@ dialog.closing::backdrop {
   left: 12px;
   right: 12px;
   z-index: 400;
-  background: rgb(255 252 245 / 0.60);
-  border: 1.5px solid rgb(231 224 212 / 0.6);
+  /* color-mix over the theme vars (== the old rgb(255 252 245 /
+     0.60) and rgb(231 224 212 / 0.6) in light mode) so the glass
+     follows the dark theme instead of staying light cream. */
+  background: color-mix(in srgb, var(--cream) 60%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--line) 60%, transparent);
   -webkit-backdrop-filter: blur(18px) saturate(1.8);
   backdrop-filter: blur(18px) saturate(1.8);
   border-radius: 24px;
@@ -333,6 +400,15 @@ dialog.closing::backdrop {
 }
 .fab.fab-open::before { opacity: 1; }
 .fab svg { position: relative; z-index: 1; }
+/* The "+" icon alone rotates 45° into a symmetric "×" while the
+   menu is open (v0.8.0): same trigger (fab-open), same 0.25s ease
+   as the nav shrink + menu appearing, zero delay — all three run
+   simultaneously. The rotation is on the icon, never the button:
+   the button keeps its own rise (translateY(-30px)) and color
+   change untouched, so both transforms compose. The "+" is
+   symmetric, so a 45° turn about its center stays centered. */
+.fab svg { transform-origin: center; transition: transform 0.25s ease; }
+.fab.fab-open svg { transform: rotate(45deg); }
 
 .fab-menu {
   position: fixed;
@@ -390,6 +466,7 @@ dialog.closing::backdrop {
   .nav-item,
   .nav-item .ni,
   .fab,
+  .fab svg,
   .nav-fab-slot,
   .fab-menu,
   .fab-backdrop {
