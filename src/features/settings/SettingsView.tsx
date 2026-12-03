@@ -651,6 +651,10 @@ export default function SettingsView({
               <dd className="font-semibold text-ink">v{APP_VERSION}</dd>
             </div>
             <div className="flex justify-between gap-3">
+              <dt className="text-muted">Lisensi</dt>
+              <dd className="font-semibold text-ink">Proprietary</dd>
+            </div>
+            <div className="flex justify-between gap-3">
               <dt className="text-muted">IDB Schema</dt>
               <dd className="font-semibold text-ink">v{DEXIE_SCHEMA_VERSION}</dd>
             </div>
