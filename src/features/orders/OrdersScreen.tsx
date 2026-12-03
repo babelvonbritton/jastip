@@ -49,6 +49,7 @@ export default function OrdersScreen({
   onReorder,
   onPay,
   onCreateInvoice,
+  onOpenCalculator,
   lunasInvoiceIds,
 }: {
   data: OrdersData;
@@ -58,6 +59,7 @@ export default function OrdersScreen({
   onReorder: (product: Product) => void;
   onPay: (order: Order) => void;
   onCreateInvoice: (orderIds: number[]) => void;
+  onOpenCalculator: () => void;
   lunasInvoiceIds: Set<number>;
 }) {
   const { orders, buyers, products, invoices, meta, trashCount } = data;
@@ -372,7 +374,7 @@ export default function OrdersScreen({
               type="button"
               title="Buka kalkulator pesanan"
               aria-label="Buka kalkulator pesanan"
-              onClick={() => toast("Kalkulator segera hadir")}
+              onClick={onOpenCalculator}
               className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-line bg-cream text-ink2 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16" aria-hidden="true">
