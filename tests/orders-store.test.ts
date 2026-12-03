@@ -327,3 +327,95 @@ describe("OrdersStore export", () => {
     expect(data.meta.settings.lastBackup).toBe(iso);
   });
 });
+
+describe("OrdersStore.saveBuyer / deleteBuyer", () => {
+  let store: OrdersStore;
+  let db: JastipDatabase;
+
+  beforeEach(async () => {
+    const fresh = await freshStore();
+    store = fresh.store;
+    db = fresh.db;
+    await store.load();
+  });
+
+  afterEach(async () => {
+    await db.delete();
+  });
+
+  it("seeds buyers with an empty changeLog", async () => {
+    const data = await store.loadFull();
+    expect(data.buyers).toHaveLength(4);
+    for (const b of data.buyers) expect(b.changeLog).toEqual([]);
+  });
+
+  it("creates a buyer with id 5 and a CUST-YYYYMMDD-005 id", async () => {
+    const res = await store.saveBuyer({ editId: null, name: "Rani", city: "Medan", wa: "+62812", note: "" });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.buyer.id).toBe(5);
+    expect(res.buyer.custId).toMatch(/^CUST-\d{8}-005$/);
+    expect(res.buyer.changeLog).toEqual([]);
+    const data = await store.loadFull();
+    expect(data.buyers).toHaveLength(5);
+    expect(data.meta.nextBuyerId).toBe(6);
+  });
+
+  it("rejects a duplicate name case-insensitively, but allows the same name on its own edit", async () => {
+    expect(await store.saveBuyer({ editId: null, name: "sarah", city: "", wa: "", note: "" })).toEqual({
+      ok: false,
+      reason: "duplicate",
+    });
+    const ok = await store.saveBuyer({ editId: 4, name: "Sarah", city: "Malang", wa: "", note: "" });
+    expect(ok.ok).toBe(true);
+  });
+
+  it("rejects an empty name", async () => {
+    expect(await store.saveBuyer({ editId: null, name: "   ", city: "", wa: "", note: "" })).toEqual({
+      ok: false,
+      reason: "empty",
+    });
+  });
+
+  it("records a changeLog entry per changed field on edit", async () => {
+    const res = await store.saveBuyer({ editId: 4, name: "Sarah", city: "Malang", wa: "+62812", note: "" });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.buyer.changeLog.map((e) => e.field)).toEqual(["Kota", "WhatsApp"]);
+    expect(res.buyer.custId).toBe("CUST-20250101-004");
+    expect(res.buyer.createdDate).toBe("2025-01-01");
+  });
+
+  it("propagates a rename to orders and invoices, and repairs a missing buyerId", async () => {
+    // An order with buyerId null but the buyer's name.
+    await store.saveOrder(
+      newOrderInput({ editId: null, buyerId: null, buyerPickerValue: "", buyerName: "Sarah", code: "B-999", invNo: null }),
+    );
+    const res = await store.saveBuyer({ editId: 4, name: "Sarah Baru", city: "Surabaya", wa: "", note: "" });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.buyer.changeLog.map((e) => e.field)).toEqual(["Nama"]);
+    const data = await store.loadFull();
+    expect(data.orders.filter((o) => o.buyerName === "Sarah Baru").map((o) => o.id).sort()).toEqual([7, 8, 9]);
+    expect(data.orders.find((o) => o.id === 9)?.buyerId).toBe(4);
+    expect(data.invoices.find((i) => i.invNo === 1)?.buyerName).toBe("Sarah Baru");
+  });
+
+  it("counts active orders: Sarah has 1 (B-401 OTW ID; B-402 DELIVERED)", async () => {
+    expect(await store.countActiveOrdersForBuyer(4)).toBe(1);
+    expect(await store.countActiveOrdersForBuyer(1)).toBe(2);
+    expect(await store.countActiveOrdersForBuyer(999)).toBe(0);
+  });
+
+  it("moves a buyer to trash without deleting her orders", async () => {
+    await store.deleteBuyerToTrash(4);
+    const data = await store.loadFull();
+    expect(data.buyers.find((b) => b.id === 4)).toBeUndefined();
+    expect(data.orders.filter((o) => o.buyerId === 4)).toHaveLength(2);
+    expect(data.trashCount).toBe(1);
+    const entries = await db.trash.toArray();
+    expect(entries[0].id).toBe("buyer:4");
+    expect(entries[0].kind).toBe("buyer");
+    expect((entries[0].data as { name: string }).name).toBe("Sarah");
+  });
+});

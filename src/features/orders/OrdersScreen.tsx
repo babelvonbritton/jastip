@@ -21,6 +21,7 @@ import {
   STATUSES,
   STATUS_LABELS,
   SUBTABS,
+  type Buyer,
   type Order,
   type OrderStatus,
   type PayFilter,
@@ -28,6 +29,7 @@ import {
   type StatusFilter,
 } from "@/lib/orders/types";
 import OrderCard from "./OrderCard";
+import CustomersView from "@/features/buyers/CustomersView";
 import { AppIcon, type IconName } from "@/components/icons";
 import { ScrollHint, useScrollEdges } from "@/components/ScrollHint";
 
@@ -50,6 +52,10 @@ export default function OrdersScreen({
   onPay,
   onCreateInvoice,
   onOpenCalculator,
+  onEditBuyer,
+  onQuickAddOrder,
+  onOpenInvoice,
+  customersResetNonce,
   lunasInvoiceIds,
 }: {
   data: OrdersData;
@@ -60,6 +66,10 @@ export default function OrdersScreen({
   onPay: (order: Order) => void;
   onCreateInvoice: (orderIds: number[]) => void;
   onOpenCalculator: () => void;
+  onEditBuyer: (buyer: Buyer) => void;
+  onQuickAddOrder: (buyerId: number) => void;
+  onOpenInvoice: (invoiceId: number) => void;
+  customersResetNonce: number;
   lunasInvoiceIds: Set<number>;
 }) {
   const { orders, buyers, products, invoices, meta, trashCount } = data;
@@ -67,6 +77,15 @@ export default function OrdersScreen({
   const kursBeli = meta.settings.kursBeli || 125;
 
   const [mainView, setMainView] = useState<"orders" | "customers" | "products">("orders");
+  // A buyer save (or the roadmap "Pembeli" entry) switches to the
+  // Customer view and resets its filter + page, like the old
+  // saveBuyer. The nonce changes identity on each request.
+  const customersNonceRef = useRef(customersResetNonce);
+  useEffect(() => {
+    if (customersNonceRef.current === customersResetNonce) return;
+    customersNonceRef.current = customersResetNonce;
+    setMainView("customers");
+  }, [customersResetNonce]);
   // Scroll affordance for the two horizontal strips: one shared
   // hook + component each, so the chevron can never hide on one
   // strip and not the other.
@@ -290,14 +309,20 @@ export default function OrdersScreen({
         ))}
       </div>
 
-      {mainView !== "orders" ? (
+      {mainView === "customers" ? (
+        <CustomersView
+          data={data}
+          store={store}
+          onRefresh={onRefresh}
+          onEditBuyer={onEditBuyer}
+          onQuickAddOrder={onQuickAddOrder}
+          onOpenInvoice={onOpenInvoice}
+          resetNonce={customersResetNonce}
+        />
+      ) : mainView === "products" ? (
         <div className="mt-3 rounded-xl border border-line bg-cream px-4 py-8 text-center shadow-sm animate-screen-enter">
           <p className="font-bold text-maroon-deep">Segera hadir</p>
-          <p className="mt-1 text-sm text-muted">
-            {mainView === "customers"
-              ? "Daftar Customer menyusul pada versi berikutnya."
-              : "Katalog Produk menyusul pada versi berikutnya."}
-          </p>
+          <p className="mt-1 text-sm text-muted">Katalog Produk menyusul pada versi berikutnya.</p>
         </div>
       ) : (
         <>

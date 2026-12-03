@@ -75,6 +75,11 @@ export function normalizeOrder(raw: LegacyOrder): Order {
 }
 
 export function normalizeBuyer(raw: Record<string, unknown>): Buyer {
+  const log = Array.isArray(raw.changeLog)
+    ? (raw.changeLog as Record<string, unknown>[])
+        .filter((e) => e && typeof e === "object")
+        .map((e) => ({ field: str(e.field), at: str(e.at) }))
+    : [];
   return {
     id: num(raw.id),
     name: str(raw.name),
@@ -83,6 +88,7 @@ export function normalizeBuyer(raw: Record<string, unknown>): Buyer {
     note: str(raw.note),
     custId: str(raw.custId),
     createdDate: str(raw.createdDate),
+    changeLog: log,
   };
 }
 
@@ -223,6 +229,7 @@ export interface BuyerRepository {
   listAll(): Promise<Buyer[]>;
   put(buyer: Buyer): Promise<void>;
   putMany(buyers: Buyer[]): Promise<void>;
+  delete(id: number): Promise<void>;
 }
 
 export class DexieBuyerRepository implements BuyerRepository {
@@ -240,6 +247,10 @@ export class DexieBuyerRepository implements BuyerRepository {
 
   async putMany(buyers: Buyer[]): Promise<void> {
     await this.db.buyers.bulkPut(buyers as unknown as LegacyBuyer[]);
+  }
+
+  async delete(id: number): Promise<void> {
+    await this.db.buyers.delete(id);
   }
 }
 
