@@ -1,6 +1,7 @@
 // PWA asset generator (v0.12.0): runs as `prebuild` before every
 // `next build` and writes public/manifest.webmanifest + public/sw.js
-// from the package version and JASTIP_BASE_PATH — never hardcoded:
+// + public/version.json (v1.0.4: the update manifest) from the
+// package version and JASTIP_BASE_PATH — never hardcoded:
 // "/jastip" while the app lives at babelvonbritton.github.io/jastip/,
 // "" (root) once it serves from a domain root. The generated files
 // are committed (they are the /jastip defaults) and regenerated on
@@ -91,6 +92,13 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+self.addEventListener("message", (event) => {
+  // The app asks a waiting worker to activate immediately so a
+  // user-chosen update applies on the next reload (v1.0.4). With
+  // skipWaiting above this is usually a no-op.
+  if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
+});
+
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
@@ -131,6 +139,19 @@ self.addEventListener("fetch", (event) => {
 `;
 }
 
+// The update manifest (v1.0.4): {version, notes} for the
+// user-controlled update check. The one-line note comes from
+// release-notes.json (repo root, keyed by version) — never
+// hardcoded in a component. A missing note is an empty string,
+// never a build failure.
+export function buildVersionManifest(version) {
+  let notes = {};
+  try {
+    notes = JSON.parse(readFileSync(join(root, "release-notes.json"), "utf8"));
+  } catch {}
+  return { version, notes: typeof notes[version] === "string" ? notes[version] : "" };
+}
+
 // Only write files when run as a script (`node scripts/pwa.mjs` /
 // `npm run prebuild`) — importing the builders from a test must not
 // touch public/.
@@ -140,7 +161,9 @@ const isMain =
 if (isMain) {
   const manifestPath = join(root, "public", "manifest.webmanifest");
   const swPath = join(root, "public", "sw.js");
+  const versionPath = join(root, "public", "version.json");
   writeFileSync(manifestPath, JSON.stringify(buildManifest(BASE_PATH), null, 2) + "\n");
   writeFileSync(swPath, buildServiceWorker(VERSION));
-  console.log(`pwa: manifest + sw.js written for basePath ${JSON.stringify(BASE_PATH)} (v${VERSION})`);
+  writeFileSync(versionPath, JSON.stringify(buildVersionManifest(VERSION), null, 2) + "\n");
+  console.log(`pwa: manifest + sw.js + version.json written for basePath ${JSON.stringify(BASE_PATH)} (v${VERSION})`);
 }

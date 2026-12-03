@@ -7,6 +7,7 @@ import { OrdersStore, errorAlreadyReported, type OrdersData } from "@/lib/orders
 import type { Buyer, Order, Product } from "@/lib/orders/types";
 import { applyDarkMode } from "@/lib/settings";
 import BottomNav, { type TabId } from "@/components/BottomNav";
+import AppUpdateProvider from "@/components/AppUpdateProvider";
 import { MarqueeProvider } from "@/components/FadeMarquee";
 import ToastHost from "@/components/ToastHost";
 import BuyerModal, { type BuyerFormState } from "@/features/buyers/BuyerModal";
@@ -133,8 +134,11 @@ export default function BerandaShell() {
   }, [data, paymentOrder, lunasIds]);
 
   return (
-    // One marquee plays at a time across all screens (see
-    // FadeMarquee): the provider wraps the whole shell.
+    // Update state (v1.0.4) wraps the whole shell: the banner lives
+    // in the shared BackupBar and the Settings entry in SettingsView.
+    <AppUpdateProvider>
+    {/* One marquee plays at a time across all screens (see
+      FadeMarquee): the provider wraps the whole shell. */}
     <MarqueeProvider>
       {/* All four screens stay mounted and only the active one is
           shown (display:none, like the old app's .screen elements).
@@ -322,5 +326,6 @@ export default function BerandaShell() {
         />
       ) : null}
     </MarqueeProvider>
+    </AppUpdateProvider>
   );
 }

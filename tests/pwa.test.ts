@@ -2,7 +2,7 @@
 // generated per build from the configured base path — the same build
 // must work at /jastip now and at a domain root later.
 import { describe, expect, it } from "vitest";
-import { buildManifest, buildServiceWorker } from "@/../scripts/pwa.mjs";
+import { buildManifest, buildServiceWorker, buildVersionManifest } from "@/../scripts/pwa.mjs";
 
 describe("buildManifest", () => {
   it("derives start_url/scope from the /jastip base path", () => {
@@ -71,5 +71,25 @@ describe("buildServiceWorker", () => {
     expect(sw).toContain("_next\\/static\\/");
     expect(sw).toContain("cache.add(u)");
     expect(sw).toContain("skipWaiting");
+  });
+
+  it("answers a SKIP_WAITING message so a user-chosen update can activate a waiting worker", () => {
+    const sw = buildServiceWorker("0.12.0");
+    expect(sw).toContain('addEventListener("message"');
+    expect(sw).toContain('type === "SKIP_WAITING"');
+  });
+});
+
+describe("buildVersionManifest", () => {
+  it("reads the one-line note from release-notes.json for the version", () => {
+    const m = buildVersionManifest("1.0.4");
+    expect(m.version).toBe("1.0.4");
+    expect(m.notes).toBe(
+      "Pembaruan kini dipilih sendiri: banner & tombol Perbarui di Setting.",
+    );
+  });
+
+  it("falls back to an empty note for a version without one", () => {
+    expect(buildVersionManifest("9.9.9")).toEqual({ version: "9.9.9", notes: "" });
   });
 });
