@@ -57,9 +57,16 @@ export function stripBackupImages(data: LegacyBackupData): LegacyBackupData {
 }
 
 // Builds a legacy-format backup ZIP: one backup.json entry, DEFLATE level 9.
+// onCompressProgress reports JSZip's generateAsync metadata percent
+// (0..100) so the blocking progress overlay can track the compress
+// phase — the old app's export stages jump 52 → 65 → 92 here.
 export async function buildLegacyBackup(
   data: LegacyBackupData,
-  options: { noImages?: boolean; date?: Date } = {},
+  options: {
+    noImages?: boolean;
+    date?: Date;
+    onCompressProgress?: (percent: number) => void;
+  } = {},
 ): Promise<{ blob: Blob; filename: string }> {
   const payload = options.noImages ? stripBackupImages(data) : data;
   const json = JSON.stringify(payload);
@@ -68,12 +75,15 @@ export async function buildLegacyBackup(
     compression: "DEFLATE",
     compressionOptions: { level: 9 },
   });
-  const blob = await zip.generateAsync({
-    type: "blob",
-    mimeType: "application/zip",
-    compression: "DEFLATE",
-    compressionOptions: { level: 9 },
-  });
+  const blob = await zip.generateAsync(
+    {
+      type: "blob",
+      mimeType: "application/zip",
+      compression: "DEFLATE",
+      compressionOptions: { level: 9 },
+    },
+    (metadata) => options.onCompressProgress?.(metadata.percent),
+  );
   return { blob, filename: legacyBackupFilename(options.date, options.noImages) };
 }
 

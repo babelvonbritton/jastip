@@ -37,6 +37,13 @@ import type {
 } from "../db/types";
 import { buildLegacyBackup, parseLegacyBackup } from "../backup/legacy";
 import {
+  failProgress,
+  finishProgress,
+  hideProgress,
+  showProgress,
+  updateProgress,
+} from "../progress";
+import {
   legacyArray,
   summarizeBackup,
   type BackupSummary,
@@ -254,6 +261,21 @@ export class OrdersStore {
   // Runs fn, logging any non-validation failure with its code and
   // operation before rethrowing. The caller still sees the original
   // error; the log write itself never throws.
+  // Runs fn with the blocking progress overlay live: any failure
+  // leaves the overlay on the error state (with Tutup) instead of
+  // stuck on a running step. The inner method owns show/update and
+  // its own finish/hide on success; this only covers the failure.
+  private async withProgress<T>(fn: () => Promise<T>): Promise<T> {
+    try {
+      return await fn();
+    } catch (err) {
+      failProgress(
+        err instanceof Error ? err.message : "Terjadi kesalahan.",
+      );
+      throw err;
+    }
+  }
+
   private async guarded<T>(
     code: ErrorCode | ((err: unknown) => ErrorCode),
     operation: string,
@@ -978,10 +1000,17 @@ export class OrdersStore {
   // version: no invoice freeze, no photo delete — both would make
   // the archive irreversible).
   async archiveOrders(ids: number[]): Promise<{ archived: number }> {
-    return this.guarded("ARCHIVE", "order.archive", () => this.archiveOrdersInner(ids));
+    return this.guarded("ARCHIVE", "order.archive", () =>
+      this.withProgress(() => this.archiveOrdersInner(ids)),
+    );
   }
 
   private async archiveOrdersInner(ids: number[]): Promise<{ archived: number }> {
+    showProgress({
+      title: "Mengarsipkan Pesanan...",
+      step: "Menyiapkan arsip",
+      percent: 5,
+    });
     const today = todayLocal();
     let archived = 0;
     for (const id of ids) {
@@ -991,7 +1020,16 @@ export class OrdersStore {
       order.archivedAt = today;
       await this.ordersRepo.put(order);
       archived++;
+      updateProgress({
+        step: "Mengarsipkan pesanan...",
+        percent: 5 + Math.round((archived / ids.length) * 85),
+        count: `${archived} dari ${ids.length} pesanan`,
+      });
     }
+    finishProgress({
+      step: `Selesai — ${archived} pesanan diarsipkan.`,
+      count: `${archived} dari ${ids.length} dipilih`,
+    });
     return { archived };
   }
 
@@ -1023,23 +1061,39 @@ export class OrdersStore {
   }
 
   // Archive every order older than 1 year (old archiveOldOrders,
-  // flag version: one bulkPut, no multi-stage progress overlay —
-  // the old overlay existed because freeze + delete was slow and
-  // staged; a flag update is a single atomic write).
+  // flag version: one bulkPut — the overlay exists because the
+  // operation still blocks the UI while it runs, and the old app
+  // showed the same staged overlay for it).
   async archiveOldOrders(): Promise<{ archived: number; cutoff: string }> {
-    return this.guarded("ARCHIVE", "order.archiveOld", () => this.archiveOldOrdersInner());
+    return this.guarded("ARCHIVE", "order.archiveOld", () =>
+      this.withProgress(() => this.archiveOldOrdersInner()),
+    );
   }
 
   private async archiveOldOrdersInner(): Promise<{ archived: number; cutoff: string }> {
+    showProgress({
+      title: "Mengarsipkan Pesanan Lama...",
+      step: "Mencari pesanan lama...",
+      percent: 10,
+    });
     const cutoff = archiveCutoff();
     const today = todayLocal();
     const orders = await this.ordersRepo.listAll();
     const targets = archivableOrders(orders, cutoff);
+    updateProgress({
+      step: `Mengarsipkan ${targets.length} pesanan...`,
+      percent: 60,
+      count: `Batas ${cutoff}`,
+    });
     for (const o of targets) {
       o.archived = true;
       o.archivedAt = today;
     }
     if (targets.length) await this.ordersRepo.putMany(targets);
+    finishProgress({
+      step: `Selesai — ${targets.length} pesanan lama diarsipkan.`,
+      count: `Batas ${cutoff}`,
+    });
     return { archived: targets.length, cutoff };
   }
 
@@ -1076,16 +1130,25 @@ export class OrdersStore {
   // stops offering proof thumbnails. Order and payment records
   // themselves are untouched.
   async cleanupOldPhotos(scan: OldPhotoScan): Promise<{ orderPhotos: number; proofs: number }> {
-    return this.guarded("CLEANUP", "photo.cleanup", () => this.cleanupOldPhotosInner(scan));
+    return this.guarded("CLEANUP", "photo.cleanup", () =>
+      this.withProgress(() => this.cleanupOldPhotosInner(scan)),
+    );
   }
 
   private async cleanupOldPhotosInner(scan: OldPhotoScan): Promise<{
     orderPhotos: number;
     proofs: number;
   }> {
+    showProgress({
+      title: "Membersihkan Foto Lama...",
+      step: "Menghapus foto lama...",
+      percent: 5,
+      count: `${scan.targets.length} pesanan`,
+    });
     let orderPhotos = 0;
     let proofs = 0;
-    for (const t of scan.targets) {
+    for (let i = 0; i < scan.targets.length; i++) {
+      const t = scan.targets[i];
       const order = await this.ordersRepo.get(t.orderId);
       if (!order) continue;
       // The order record only changes when a proof flag flips (the
@@ -1109,7 +1172,16 @@ export class OrdersStore {
         proofs += t.proofPayIds.length;
       }
       if (changed) await this.ordersRepo.put(order);
+      updateProgress({
+        step: "Menghapus foto lama...",
+        percent: 5 + Math.round(((i + 1) / scan.targets.length) * 85),
+        count: `${i + 1} dari ${scan.targets.length} pesanan`,
+      });
     }
+    finishProgress({
+      step: `Selesai — ${orderPhotos} foto pesanan dan ${proofs} bukti bayar dihapus.`,
+      count: `${orderPhotos + proofs} foto dihapus`,
+    });
     return { orderPhotos, proofs };
   }
 
@@ -1781,11 +1853,20 @@ export class OrdersStore {
   // inlined from the images store — the same payload the old exportZIP
   // builds. noImages produces the _TanpaFoto variant.
   async exportZip(noImages = false): Promise<{ blob: Blob; filename: string }> {
-    return this.guarded("D01", "backup.export", () => this.exportZipInner(noImages));
+    return this.guarded("D01", "backup.export", () =>
+      this.withProgress(() => this.exportZipInner(noImages)),
+    );
   }
 
   private async exportZipInner(noImages = false): Promise<{ blob: Blob; filename: string }> {
+    // Old export stages (v18.16.9 L12656-57): 5/15/35/52/65/92/100.
+    showProgress({
+      title: "Mengekspor Backup...",
+      step: "Menyiapkan data backup",
+      percent: 5,
+    });
     const data = await this.loadFull();
+    updateProgress({ step: "Mengumpulkan data & gambar", percent: 15 });
     const orders = await Promise.all(
       data.orders.map(async (o) => ({
         ...o,
@@ -1805,6 +1886,7 @@ export class OrdersStore {
       })),
     );
     const trash = await this.trashRepo.listAll();
+    updateProgress({ step: "Membuat file backup.json", percent: 35 });
     const payload: LegacyBackupData = {
       orders: orders as unknown as LegacyBackupData["orders"],
       products: products as unknown as LegacyBackupData["products"],
@@ -1817,8 +1899,22 @@ export class OrdersStore {
     };
     // The ZIP build itself gets its own code (D06): the outer D01
     // guard skips it, because the inner guard already marked the
-    // error as reported.
-    return this.guarded("D06", "backup.zip.build", () => buildLegacyBackup(payload, { noImages }));
+    // error as reported. The compress phase (52 → 92) rides JSZip's
+    // metadata callback; the overlay hides once the blob is ready
+    // and the caller triggers the download.
+    const result = await this.guarded("D06", "backup.zip.build", () =>
+      buildLegacyBackup(payload, {
+        noImages,
+        onCompressProgress: (p) =>
+          updateProgress({
+            step: "Mengompresi backup.json",
+            percent: 52 + Math.round(p * 0.4),
+          }),
+      }),
+    );
+    updateProgress({ step: "Menyimpan file ZIP", percent: 100 });
+    hideProgress();
+    return result;
   }
 
   async markBackedUp(): Promise<string> {
@@ -1937,11 +2033,19 @@ export class OrdersStore {
   // The old DataManager.exportCSV: the 20-column full export (see
   // buildFullCsv), downloaded with a BOM like the old Blob.
   async exportCsv(): Promise<{ blob: Blob; filename: string }> {
-    return this.guarded("D02", "backup.exportCsv", () => this.exportCsvInner());
+    return this.guarded("D02", "backup.exportCsv", () =>
+      this.withProgress(() => this.exportCsvInner()),
+    );
   }
 
   private async exportCsvInner(): Promise<{ blob: Blob; filename: string }> {
+    showProgress({
+      title: "Mengekspor CSV...",
+      step: "Menyiapkan data",
+      percent: 10,
+    });
     const data = await this.loadFull();
+    updateProgress({ step: "Menyusun file CSV", percent: 60 });
     const { csv, filename } = buildFullCsv(
       data.orders,
       data.invoices,
@@ -1949,6 +2053,8 @@ export class OrdersStore {
       data.meta.settings.kursJual,
       data.meta.settings.kursBeli,
     );
+    updateProgress({ step: "Menyimpan file CSV", percent: 100 });
+    hideProgress();
     return {
       blob: new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }),
       filename,
@@ -1990,21 +2096,38 @@ export class OrdersStore {
   // then calls merge or replace with the parsed data.
 
   async previewRestore(file: File): Promise<{ summary: BackupSummary; data: LegacyBackupData }> {
-    return this.guarded("D03", "restore.preview", async () => {
-      const data = await parseLegacyBackup(file);
-      const current = await this.loadFull();
-      return {
-        summary: summarizeBackup(data, file, { ...current, trash: current.trashCount }),
-        data,
-      };
-    });
+    return this.guarded("D03", "restore.preview", () =>
+      this.withProgress(async () => {
+        showProgress({
+          title: "Mengimpor Data...",
+          step: "Membaca file backup...",
+          percent: 5,
+        });
+        const data = await parseLegacyBackup(file);
+        updateProgress({ step: "Memeriksa isi backup...", percent: 60 });
+        const current = await this.loadFull();
+        const result = {
+          summary: summarizeBackup(data, file, { ...current, trash: current.trashCount }),
+          data,
+        };
+        hideProgress();
+        return result;
+      }),
+    );
   }
 
   async restoreMerge(data: LegacyBackupData): Promise<RestoreResult> {
-    return this.guarded("D03", "restore.merge", () => this.restoreMergeInner(data));
+    return this.guarded("D03", "restore.merge", () =>
+      this.withProgress(() => this.restoreMergeInner(data)),
+    );
   }
 
   private async restoreMergeInner(data: LegacyBackupData): Promise<RestoreResult> {
+    showProgress({
+      title: "Mengimpor Data...",
+      step: "Membaca data backup...",
+      percent: 5,
+    });
     const [orders, buyers, products, invoices, meta, trash] = await Promise.all([
       this.ordersRepo.listAll(),
       this.buyersRepo.listAll(),
@@ -2020,6 +2143,7 @@ export class OrdersStore {
 
     // 1. Buyers — dedupe by custId (name fallback); a duplicate
     // remaps to the existing buyer, a new one gets a fresh id.
+    updateProgress({ step: "Menggabungkan pembeli...", percent: 20 });
     const buyerIdMap = new Map<number | string, number>();
     const newBuyers: Buyer[] = [];
     for (const raw of legacyArray(data.buyers)) {
@@ -2088,6 +2212,7 @@ export class OrdersStore {
 
     // 3. Products — dedupe by code+name; a duplicate remaps, and a
     // backup photo restores onto a duplicate that has none.
+    updateProgress({ step: "Menggabungkan produk...", percent: 50 });
     const productIdMap = new Map<number | string, number>();
     const newProducts: Product[] = [];
     for (const raw of legacyArray(data.products)) {
@@ -2259,18 +2384,34 @@ export class OrdersStore {
       await this.imagesRepo.put(proofKey(proof.orderId, proof.payId), proof.imgData);
     }
     await this.metaRepo.putMeta(meta);
+    const addedTotal =
+      added.orders + added.invoices + added.buyers + added.products + added.trash;
+    const skippedTotal =
+      skipped.orders + skipped.invoices + skipped.buyers + skipped.products + skipped.trash;
+    finishProgress({
+      step: "Restore selesai.",
+      count: `${addedTotal} ditambahkan · ${skippedTotal} dilewati`,
+    });
     return { mode: "merge", added, skipped };
   }
 
   async restoreReplace(data: LegacyBackupData): Promise<RestoreResult> {
-    return this.guarded("D03", "restore.replace", () => this.restoreReplaceInner(data));
+    return this.guarded("D03", "restore.replace", () =>
+      this.withProgress(() => this.restoreReplaceInner(data)),
+    );
   }
 
   // Replace clears everything first (settings, kurs and logo survive,
   // like the danger zone), then imports the backup with its original
   // ids — the database is empty, so nothing collides.
   private async restoreReplaceInner(data: LegacyBackupData): Promise<RestoreResult> {
+    showProgress({
+      title: "Mengimpor Data...",
+      step: "Menghapus data lama...",
+      percent: 5,
+    });
     await this.clearAllDataInner();
+    updateProgress({ step: "Menyalin data backup...", percent: 30 });
     const meta = await this.metaRepo.getMeta();
     const pendingImages: { key: string | number; imgData: string }[] = [];
     const pendingProofs: { orderId: number; payId: number; imgData: string }[] = [];
@@ -2396,6 +2537,12 @@ export class OrdersStore {
       await this.imagesRepo.put(proofKey(proof.orderId, proof.payId), proof.imgData);
     }
     await this.metaRepo.putMeta(meta);
+    const addedTotal =
+      added.orders + added.invoices + added.buyers + added.products + added.trash;
+    finishProgress({
+      step: "Restore selesai.",
+      count: `${addedTotal} data dipulihkan`,
+    });
     return {
       mode: "replace",
       added,

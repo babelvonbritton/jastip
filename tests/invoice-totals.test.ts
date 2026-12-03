@@ -186,6 +186,13 @@ describe("isInvoiceSelesai", () => {
     const unpaidDone = done.map((o) => ({ ...o, payments: [] }));
     expect(isInvoiceSelesai(invoice(), unpaidDone, 130)).toBe(false);
   });
+
+  // OTW HC (v0.12.0) is not terminal: even a fully-paid invoice whose
+  // orders are all OTW HC is never marked done.
+  it("OTW HC never marks an invoice done, even when fully paid", () => {
+    const otwHc = seedOrders.map((o) => ({ ...o, status: "OTW HC" as const }));
+    expect(isInvoiceSelesai(invoice(), otwHc, 130)).toBe(false);
+  });
 });
 
 describe("weightGroups", () => {

@@ -263,6 +263,16 @@ dialog.lightbox-dialog::backdrop {
   background: transparent;
   animation: none;
 }
+/* The progress overlay is a <dialog> too, but it IS the overlay
+   (full viewport, its own dim + blur): same treatment as the
+   Lightbox — no sheet animation, transparent ::backdrop. */
+dialog.progress-dialog[open] {
+  animation: none;
+}
+dialog.progress-dialog::backdrop {
+  background: transparent;
+  animation: none;
+}
 @media (prefers-reduced-motion: reduce) {
   dialog[open],
   dialog.closing,

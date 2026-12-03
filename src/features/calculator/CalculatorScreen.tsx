@@ -24,6 +24,7 @@ import { PAGE_SIZE } from "@/lib/orders/filters";
 import { rp } from "@/lib/orders/money";
 import type { OrdersData, OrdersStore } from "@/lib/orders/store";
 import { FadeMarquee } from "@/components/FadeMarquee";
+import Modal from "@/components/Modal";
 import { AppIcon } from "@/components/icons";
 
 // The old "Order Calculator" screen (v18.16.9, screen-calculator):
@@ -91,6 +92,9 @@ export default function CalculatorScreen({
   // the old picker reads the whole order table. Reload when the
   // screen opens and whenever the data changes under it.
   const [fullOrders, setFullOrders] = useState(data.orders);
+  // Confirm before clearing the canvas: the picked orders and the
+  // operators between them are discarded (re-adding them is manual).
+  const [clearConfirm, setClearConfirm] = useState(false);
   useEffect(() => {
     if (!open) return;
     let live = true;
@@ -395,7 +399,9 @@ export default function CalculatorScreen({
             </div>
             <button
               type="button"
-              onClick={clearCanvas}
+              onClick={() => {
+                if (orderIds.length > 0) setClearConfirm(true);
+              }}
               title="Kosongkan kanvas"
               className="shrink-0 rounded-lg border border-line bg-cream px-2 py-1.5 text-[11px] font-extrabold text-ink2 motion-safe:transition-all motion-safe:duration-150 hover:border-red-400 hover:bg-[#fef2f2] hover:text-[#b91c1c] motion-safe:active:scale-[0.98]"
             >
@@ -600,6 +606,37 @@ export default function CalculatorScreen({
           </div>
         </section>
       </div>
+
+      <Modal
+        open={clearConfirm}
+        onClose={() => setClearConfirm(false)}
+        title="Bersihkan Kanvas?"
+      >
+        <p className="text-sm leading-relaxed text-ink2">
+          Semua pesanan yang dipilih ({orderIds.length} pesanan) beserta
+          operator di antaranya akan dihapus dari kanvas. Data pesanan
+          tidak berubah — pesanan bisa ditambahkan lagi secara manual.
+        </p>
+        <div className="mt-4 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => setClearConfirm(false)}
+            className="inline-flex min-h-11 items-center rounded-lg border border-line bg-cream px-4 py-2 text-sm font-semibold text-ink motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              clearCanvas();
+              setClearConfirm(false);
+            }}
+            className="inline-flex min-h-11 items-center rounded-lg bg-maroon px-4 py-2 text-sm font-bold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+          >
+            Bersihkan
+          </button>
+        </div>
+      </Modal>
     </section>
   );
 }

@@ -1,4 +1,5 @@
 import BerandaShell from "@/features/orders/BerandaShell";
+import ProgressOverlay from "@/components/ProgressOverlay";
 
 export default function HomePage() {
   return (
@@ -15,6 +16,7 @@ export default function HomePage() {
       <main id="konten-utama" className="mx-auto max-w-3xl px-4 pb-28">
         <BerandaShell />
       </main>
+      <ProgressOverlay />
     </>
   );
 }

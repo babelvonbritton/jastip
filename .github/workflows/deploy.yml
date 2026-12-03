@@ -31,9 +31,21 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # Resolve the base path explicitly: `${{ inputs.base_path || '/jastip' }}`
+      # would swallow an empty dispatch input back to '/jastip' (empty
+      # is falsy in GitHub expressions), but '' is a valid value — it
+      # means "serve from a domain root". Pushes always build /jastip.
+      - name: Resolve base path
+        id: basepath
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "value=${{ inputs.base_path }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=/jastip" >> "$GITHUB_OUTPUT"
+          fi
       - run: npm run build
         env:
-          JASTIP_BASE_PATH: ${{ inputs.base_path || '/jastip' }}
+          JASTIP_BASE_PATH: ${{ steps.basepath.outputs.value }}
       - uses: actions/configure-pages@v5
         if: github.event_name != 'pull_request'
       - uses: actions/upload-pages-artifact@v3
