@@ -1,6 +1,7 @@
 "use client";
 
 import { rp } from "@/lib/orders/money";
+import { AppIcon } from "@/components/icons";
 import type { InvoiceRef, Order } from "@/lib/orders/types";
 import type { InvoiceTotals } from "@/lib/invoices/totals";
 
@@ -104,7 +105,8 @@ export default function InvoiceCard({
             onClick={onStatus}
             className="flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-paper text-xs font-bold text-ink2 ring-1 ring-line motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:bg-amber-pale"
           >
-            ↻ Ubah Status
+            <AppIcon name="refresh" size={14} />
+            Ubah Status
           </button>
         ) : null}
         {totals.hasOngkir ? (
@@ -113,6 +115,7 @@ export default function InvoiceCard({
             onClick={onOngkir}
             className="flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-teal-pale text-xs font-bold text-teal-brand ring-1 ring-teal-brand/30 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:bg-teal-brand/10"
           >
+            <AppIcon name="truck" size={14} />
             Bayar Ongkir
           </button>
         ) : null}

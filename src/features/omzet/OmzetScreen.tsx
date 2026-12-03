@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import BackupBar, { downloadBlob } from "@/components/BackupBar";
+import { AppIcon, type IconName } from "@/components/icons";
 import SearchableSelect from "@/components/SearchableSelect";
 import { toast } from "@/lib/toast";
 import { itemModal, itemSell, rp } from "@/lib/orders/money";
@@ -211,9 +212,9 @@ export default function OmzetScreen({
       <div className="mt-3 flex gap-2" role="tablist" aria-label="Tampilan omzet">
         {(
           [
-            { value: "profit", label: "Profit" },
-            { value: "ops", label: "Operasional" },
-            { value: "mutation", label: "Mutasi" },
+            { value: "profit", label: "Profit", icon: "trending" as IconName },
+            { value: "ops", label: "Operasional", icon: "layers" as IconName },
+            { value: "mutation", label: "Mutasi", icon: "currency" as IconName },
           ] as const
         ).map((tab) => (
           <button
@@ -226,6 +227,7 @@ export default function OmzetScreen({
               view === tab.value ? "bg-maroon text-white shadow-sm" : "bg-cream text-ink2 ring-1 ring-line"
             }`}
           >
+            <AppIcon name={tab.icon} size={14} />
             {tab.label}
           </button>
         ))}
@@ -954,8 +956,8 @@ function OpsView({
       <div className="flex gap-2" role="tablist" aria-label="Mode operasional">
         {(
           [
-            { value: "month", label: "Per Bulan" },
-            { value: "batch", label: "Per Batch" },
+            { value: "month", label: "Per Bulan", icon: "calendar" as IconName },
+            { value: "batch", label: "Per Batch", icon: "package" as IconName },
           ] as const
         ).map((t) => (
           <button
@@ -968,6 +970,7 @@ function OpsView({
               mode === t.value ? "bg-maroon text-white shadow-sm" : "bg-cream text-ink2 ring-1 ring-line"
             }`}
           >
+            <AppIcon name={t.icon} size={14} />
             {t.label}
           </button>
         ))}

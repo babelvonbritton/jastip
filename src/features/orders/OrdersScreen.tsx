@@ -28,6 +28,7 @@ import {
   type StatusFilter,
 } from "@/lib/orders/types";
 import OrderCard from "./OrderCard";
+import { AppIcon, type IconName } from "@/components/icons";
 
 const inputCls =
   "min-h-11 w-full rounded-lg border border-line bg-cream px-3 py-2 text-sm text-ink outline-none motion-safe:transition-all motion-safe:duration-150 focus:border-maroon focus:shadow-[0_0_0_3px_rgba(124,45,18,0.15)]";
@@ -258,9 +259,9 @@ export default function OrdersScreen({
       <div className="mt-3 flex gap-2" role="tablist" aria-label="Tampilan utama">
         {(
           [
-            { value: "orders", label: "Pesanan" },
-            { value: "customers", label: "Customer" },
-            { value: "products", label: "Produk" },
+            { value: "orders", label: "Pesanan", icon: "package" as IconName },
+            { value: "customers", label: "Customer", icon: "user" as IconName },
+            { value: "products", label: "Produk", icon: "cart" as IconName },
           ] as const
         ).map((tab) => (
           <button
@@ -275,6 +276,7 @@ export default function OrdersScreen({
                 : "bg-cream text-ink2 ring-1 ring-line"
             }`}
           >
+            <AppIcon name={tab.icon} size={14} />
             {tab.label}
           </button>
         ))}
@@ -473,21 +475,27 @@ export default function OrdersScreen({
             onClick={() => onCreateInvoice(selectedOrders.map((o) => o.id))}
             className={`${actionBtn} bg-maroon text-white`}
           >
+            <AppIcon name="invoice" size={14} />
             Invoice
           </button>
           <button type="button" onClick={() => toast("Arsip segera hadir")} className={`${actionBtn} bg-ink text-white`}>
+            <AppIcon name="save" size={14} />
             Arsip
           </button>
           <button type="button" onClick={() => setBulkStatusOpen(true)} className={`${actionBtn} bg-amber-pale text-amber-brand`}>
+            <AppIcon name="tag" size={14} />
             Status
           </button>
           <button type="button" onClick={handleBulkCsv} className={`${actionBtn} bg-teal-brand text-white`}>
+            <AppIcon name="download" size={14} />
             CSV
           </button>
           <button type="button" onClick={() => setBulkDeleteOpen(true)} className={`${actionBtn} bg-red-50 text-red-600`}>
+            <AppIcon name="trash" size={14} />
             Hapus
           </button>
           <button type="button" onClick={() => setChecked(new Set())} className={`${actionBtn} bg-amber-pale text-amber-brand`}>
+            <AppIcon name="close" size={14} />
             Batal
           </button>
         </div>

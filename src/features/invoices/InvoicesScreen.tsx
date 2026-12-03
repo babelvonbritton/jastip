@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import BackupBar from "@/components/BackupBar";
+import { AppIcon } from "@/components/icons";
 import Modal from "@/components/Modal";
 import { toast } from "@/lib/toast";
 import { rp } from "@/lib/orders/money";
@@ -282,6 +283,7 @@ export default function InvoicesScreen({
                 onClick={() => void copyUnpaid()}
                 className="inline-flex min-h-8 items-center gap-1 rounded-full bg-paper px-2.5 text-xs font-bold text-maroon ring-1 ring-line motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
               >
+                <AppIcon name="mail" size={14} />
                 Salin
               </button>
             </span>
