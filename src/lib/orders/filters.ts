@@ -48,8 +48,13 @@ export interface FilterInput {
 }
 
 // Parent-invoice-lunas lookup: an order on a fully-lunas invoice counts
-// as lunas for the pay filter and shows Sisa 0 on its card.
-export function lunasInvoiceIds(invoices: InvoiceRef[], orders: Order[]): Set<number> {
+// as lunas for the pay filter and shows Sisa 0 on its card. The lunas
+// check uses the CURRENT general kurs (old isInvoiceLunas: kj from
+// settings), never the invoice's stored kursJual — that field is only a
+// creation-time snapshot (the old app deletes it on edit), so a frozen
+// value must not decide lunas after Settings change. Per-order
+// kursJualCustom still wins inside itemSell.
+export function lunasInvoiceIds(invoices: InvoiceRef[], orders: Order[], kursJual: number): Set<number> {
   const byId = new Map(orders.map((o) => [o.id, o]));
   const out = new Set<number>();
   for (const inv of invoices) {
@@ -57,7 +62,7 @@ export function lunasInvoiceIds(invoices: InvoiceRef[], orders: Order[]): Set<nu
     const items = inv.orderIds.map((id) => byId.get(id)).filter(Boolean) as Order[];
     if (items.length === 0) continue;
     const allPaid = items.every((o) => {
-      const { sell, extra } = itemSell(o, inv.kursJual);
+      const { sell, extra } = itemSell(o, kursJual);
       const paid = (o.payments ?? []).reduce((a, p) => a + p.amount, 0);
       return sell + extra > 0 && paid >= sell + extra;
     });
@@ -76,7 +81,7 @@ function productText(
 
 export function applyOrderFilters(input: FilterInput): Order[] {
   const { orders, buyers, products, invoices, search, advanced, status, pay, kursJual } = input;
-  const lunasInv = lunasInvoiceIds(invoices, orders);
+  const lunasInv = lunasInvoiceIds(invoices, orders, kursJual);
   const orderInvoice = new Map<number, number>();
   for (const inv of invoices) for (const id of inv.orderIds) orderInvoice.set(id, inv.id);
   const terms = search

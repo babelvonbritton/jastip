@@ -86,14 +86,18 @@ describe("itemModal", () => {
     expect(itemModal(order({ hargaBeli: 100000, qty: 2 }), 125)).toBe(200000);
   });
 
+  it("prefers the stored kurs beli over the default", () => {
+    expect(itemModal(order({ jpy: 1200, kursBeli: 126 }), 150)).toBe(151200);
+  });
+
   it("falls back to JPY x kurs beli", () => {
-    expect(itemModal(order({ jpy: 1200, qty: 1 }), 125)).toBe(150000);
+    expect(itemModal(order({ jpy: 1200, qty: 1, kursBeli: 0 }), 125)).toBe(150000);
   });
 
   it("applies the modal discount per unit and clamps it to 0-100", () => {
-    expect(itemModal(order({ jpy: 1000, diskonModal: 10 }), 100)).toBe(90000);
-    expect(itemModal(order({ jpy: 1000, diskonModal: 150 }), 100)).toBe(0);
-    expect(itemModal(order({ jpy: 1000, diskonModal: -5 }), 100)).toBe(100000);
+    expect(itemModal(order({ jpy: 1000, diskonModal: 10, kursBeli: 0 }), 100)).toBe(90000);
+    expect(itemModal(order({ jpy: 1000, diskonModal: 150, kursBeli: 0 }), 100)).toBe(0);
+    expect(itemModal(order({ jpy: 1000, diskonModal: -5, kursBeli: 0 }), 100)).toBe(100000);
   });
 });
 
@@ -103,6 +107,7 @@ describe("orderTotals", () => {
       order({
         jpy: 1200,
         extraFeeJpy: 500,
+        kursBeli: 0,
         payments: [{ id: 1, amount: 100000, type: "DP", date: "2025-03-22", note: "" }],
       }),
       130,
@@ -121,6 +126,28 @@ describe("orderTotals", () => {
     const t = orderTotals(order({ jpy: 1200 }), 130, 125, true);
     expect(t.due).toBe(0);
     expect(t.totalOwed).toBe(156000);
+  });
+
+  it("keeps an order's totals when the Settings kurs changes if it has its own kurs", () => {
+    // Stored kursJualCustom 140 + kursBeli 126: the totals must be
+    // identical at the old defaults (130/125) and the new ones (160/150).
+    const o = order({ jpy: 1200, kursJualCustom: 140, kursBeli: 126 });
+    const before = orderTotals(o, 130, 125);
+    const after = orderTotals(o, 160, 150);
+    expect(before).toEqual(after);
+    expect(before.sell).toBe(168000);
+    expect(before.modal).toBe(151200);
+    expect(before.profitKurs).toBe(16800);
+  });
+
+  it("follows the current default for an order without a stored kurs", () => {
+    // No stored kurs (kursJualCustom 0, kursBeli 0) is a fallback to
+    // the current default — correct behaviour, not a violation.
+    const o = order({ jpy: 1200, kursJualCustom: 0, kursBeli: 0 });
+    expect(orderTotals(o, 130, 125).sell).toBe(156000);
+    expect(orderTotals(o, 130, 125).modal).toBe(150000);
+    expect(orderTotals(o, 160, 150).sell).toBe(192000);
+    expect(orderTotals(o, 160, 150).modal).toBe(180000);
   });
 });
 

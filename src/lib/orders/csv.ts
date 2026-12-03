@@ -46,8 +46,9 @@ export function buildSelectedCsv(
 // ── Full export (Setting → Export CSV) ──────────────────────────
 // Byte-for-byte the old DataManager.exportCSV format (v18.16.9
 // buildCSV): the 20-column header, invoiced orders first (grouped by
-// invoice, with that invoice's Kurs Jual), then un-invoiced orders
-// with the default Kurs Jual. The old worker built this off-thread;
+// invoice), then un-invoiced orders — both at the CURRENT general
+// Kurs Jual (old _buildCSV: invKJ = kj for invoiced orders too, never
+// the invoice's stored kursJual). The old worker built this off-thread;
 // the rebuild builds it in the main thread — same columns, same
 // quoting, same DD/MM/YYYY dates. The BOM is added at download time
 // (store.exportCsv), like the old Blob.
@@ -115,7 +116,9 @@ export function buildFullCsv(
   const rows = [FULL_CSV_HEADER];
   const seen = new Set<number>();
   for (const inv of invoices) {
-    const invKJ = inv.kursJual || kjDefault;
+    // Invoiced orders use the current general kurs, like the old
+    // _buildCSV (invKJ = kj) — never the invoice's stored kursJual.
+    const invKJ = kjDefault;
     for (const id of inv.orderIds || []) seen.add(id);
     orders
       .filter((o) => (inv.orderIds || []).includes(o.id))

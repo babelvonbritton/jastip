@@ -130,7 +130,10 @@ type FormInit = {
   productId: number | null;
 };
 
-function initFormState(
+// Exported for unit tests: the edit prefill must carry the order's
+// stored kurs (never the current default), so saving an untouched
+// edit preserves it.
+export function initFormState(
   form: OrderFormState,
   buyers: Buyer[],
   settings: { kursBeli?: number },

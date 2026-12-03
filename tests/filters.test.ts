@@ -3,6 +3,7 @@ import {
   EMPTY_ADVANCED,
   applyOrderFilters,
   countActiveAdvanced,
+  lunasInvoiceIds,
   sortOrders,
   trimToRecent,
   unpaidSummary,
@@ -103,6 +104,8 @@ describe("applyOrderFilters", () => {
     expect(applyOrderFilters(input({ orders: [aPaid, b], invoices: [inv], pay: "paid" })).map((o) => o.id)).toEqual([7, 8]);
   });
 
+
+
   it("requires every search term to match somewhere", () => {
     expect(applyOrderFilters(input({ orders, search: "sarah b-401" })).map((o) => o.id)).toEqual([1]);
     expect(applyOrderFilters(input({ orders, search: "sarah b-402" })).map((o) => o.id)).toEqual([2]);
@@ -116,6 +119,37 @@ describe("applyOrderFilters", () => {
       applyOrderFilters(input({ orders, advanced: { product: "b-121", buyer: "felencia", city: "kyoto" } })).map((o) => o.id),
     ).toEqual([3]);
     expect(countActiveAdvanced({ product: "x", buyer: "", city: "y" })).toBe(2);
+  });
+});
+
+describe("lunasInvoiceIds follows the live general kurs (kurs rule)", () => {
+  const inv: InvoiceRef = {
+    id: 1, invNo: 1, buyerId: 4, buyerName: "Sarah", buyerCity: "Surabaya",
+    kursJual: 130, ongkir: 0, ongkir2: 0, ongkir3: 0, manualPrice: null, diskon: 0, batch: "B1", month: "2025-03",
+    date: "2025-03-25", note: "", orderIds: [7, 8],
+  };
+
+  it("never lets the invoice's frozen creation kurs decide lunas", () => {
+    // Both orders are fully paid at the invoice's frozen kurs (130):
+    // ¥1200 → Rp156.000 and ¥900 → Rp117.000. At the live kurs (150)
+    // the same payments fall short, so the invoice is NOT lunas.
+    const a = order({ id: 7, jpy: 1200, invNo: 1, payments: [{ id: 1, amount: 156000, type: "LUNAS", date: "2025-03-28", note: "" }] });
+    const b = order({ id: 8, jpy: 900, invNo: 1, payments: [{ id: 1, amount: 117000, type: "LUNAS", date: "2025-03-28", note: "" }] });
+    expect(lunasInvoiceIds([inv], [a, b], 150)).toEqual(new Set());
+    expect(lunasInvoiceIds([inv], [a, b], 130)).toEqual(new Set([1]));
+    // Same through the pay filter: at the live kurs neither order is lunas.
+    expect(applyOrderFilters(input({ orders: [a, b], invoices: [inv], pay: "paid", kursJual: 150 })).map((o) => o.id)).toEqual([]);
+    expect(applyOrderFilters(input({ orders: [a, b], invoices: [inv], pay: "paid", kursJual: 130 })).map((o) => o.id)).toEqual([7, 8]);
+  });
+
+  it("lets a per-order custom kurs win over the live kurs", () => {
+    const a = order({ id: 7, jpy: 1200, invNo: 1, kursJualCustom: 140, payments: [{ id: 1, amount: 168000, type: "LUNAS", date: "2025-03-28", note: "" }] });
+    const b = order({ id: 8, jpy: 900, invNo: 1, payments: [{ id: 1, amount: 200000, type: "LUNAS", date: "2025-03-28", note: "" }] });
+    // At live kurs 200 the custom-kurs order still sells at 140.
+    expect(lunasInvoiceIds([inv], [a, b], 200)).toEqual(new Set([1]));
+    // Without the custom kurs the same payments fall short at 200.
+    const aPlain = order({ ...a, kursJualCustom: 0 });
+    expect(lunasInvoiceIds([inv], [aPlain, b], 200)).toEqual(new Set());
   });
 });
 
