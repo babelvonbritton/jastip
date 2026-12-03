@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+
+export type TabId = "beranda" | "invoice" | "omzet" | "setting";
 
 // Bottom navigation matching the v18.16.9 app: a floating pill (12px
 // margins, radius 24px) with 4 tabs (Beranda, Invoice, Omzet, Setting)
@@ -8,11 +10,12 @@ import { useEffect, useState } from "react";
 // active-tab rise, the FAB slide and the menu slide+fade all use the
 // .bottom-nav/.fab/.fab-menu classes in globals.css, mirrored from the
 // old file. Kalkulator is a screen in the old app, not a nav tab.
-const tabs = [
+// Tabs are buttons switching the shell's active screen — the old app
+// shows one screen at a time, never a long scrolling page.
+const tabs: { id: TabId; label: string; icon: ReactNode }[] = [
   {
+    id: "beranda",
     label: "Beranda",
-    href: "#beranda",
-    active: true,
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="20" height="20" aria-hidden="true">
         <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
@@ -21,9 +24,8 @@ const tabs = [
     ),
   },
   {
+    id: "invoice",
     label: "Invoice",
-    href: "#modul-invoice",
-    active: false,
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="20" height="20" aria-hidden="true">
         <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
@@ -34,9 +36,8 @@ const tabs = [
     ),
   },
   {
+    id: "omzet",
     label: "Omzet",
-    href: "#modul-omzet",
-    active: false,
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="20" height="20" aria-hidden="true">
         <line x1="12" y1="20" x2="12" y2="10" />
@@ -46,9 +47,8 @@ const tabs = [
     ),
   },
   {
+    id: "setting",
     label: "Setting",
-    href: "#modul-pengaturan",
-    active: false,
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="20" height="20" aria-hidden="true">
         <circle cx="12" cy="12" r="3" />
@@ -60,12 +60,12 @@ const tabs = [
 
 // Same four quick-add actions as the old app's FAB menu. "Tambah
 // Pesanan" and "Buat Invoice Baru" open their real modals (via
-// onAddOrder / onAddInvoice); the other two still jump to their
-// "Segera hadir" entries until their slices land.
+// onAddOrder / onAddInvoice); the other two jump to their
+// "Segera hadir" entries on the Beranda screen (via onJumpToModule)
+// until their slices land.
 const fabOptions = [
   {
     label: "Tambah Pesanan",
-    href: "#modul-pesanan",
     action: "add-order" as const,
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18" aria-hidden="true">
@@ -78,8 +78,7 @@ const fabOptions = [
   },
   {
     label: "Tambah Produk",
-    href: "#modul-produk",
-    action: null,
+    moduleId: "modul-produk",
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18" aria-hidden="true">
         <circle cx="9" cy="21" r="1" />
@@ -90,7 +89,6 @@ const fabOptions = [
   },
   {
     label: "Buat Invoice Baru",
-    href: "#modul-invoice",
     action: "add-invoice" as const,
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18" aria-hidden="true">
@@ -101,8 +99,7 @@ const fabOptions = [
   },
   {
     label: "Tambah Pembeli",
-    href: "#modul-pembeli",
-    action: null,
+    moduleId: "modul-pembeli",
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18" aria-hidden="true">
         <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
@@ -113,9 +110,15 @@ const fabOptions = [
 ];
 
 export default function BottomNav({
+  activeTab,
+  onSelectTab,
+  onJumpToModule,
   onAddOrder,
   onAddInvoice,
 }: {
+  activeTab: TabId;
+  onSelectTab: (tab: TabId) => void;
+  onJumpToModule: (id: string) => void;
   onAddOrder?: () => void;
   onAddInvoice?: () => void;
 }) {
@@ -132,8 +135,30 @@ export default function BottomNav({
 
   function handleOption(option: (typeof fabOptions)[number]) {
     setOpen(false);
-    if (option.action === "add-order" && onAddOrder) onAddOrder();
-    if (option.action === "add-invoice" && onAddInvoice) onAddInvoice();
+    if ("action" in option) {
+      if (option.action === "add-order" && onAddOrder) onAddOrder();
+      if (option.action === "add-invoice" && onAddInvoice) onAddInvoice();
+    } else {
+      onJumpToModule(option.moduleId);
+    }
+  }
+
+  function tabButton(item: (typeof tabs)[number]) {
+    const isActive = item.id === activeTab;
+    return (
+      <button
+        key={item.label}
+        type="button"
+        aria-current={isActive ? "page" : undefined}
+        onClick={() => onSelectTab(item.id)}
+        className={`nav-item${isActive ? " active" : ""}`}
+      >
+        <span aria-hidden="true" className="ni">
+          {item.icon}
+        </span>
+        {item.label}
+      </button>
+    );
   }
 
   return (
@@ -146,32 +171,18 @@ export default function BottomNav({
         tabIndex={-1}
       />
       <div className={`fab-menu${open ? " open" : ""}`} role="menu" aria-label="Tambah baru">
-        {fabOptions.map((option) =>
-          (option.action === "add-order" && onAddOrder) ||
-          (option.action === "add-invoice" && onAddInvoice) ? (
-            <button
-              key={option.label}
-              type="button"
-              role="menuitem"
-              onClick={() => handleOption(option)}
-              className="fab-opt"
-            >
-              <span aria-hidden="true">{option.icon}</span>
-              {option.label}
-            </button>
-          ) : (
-            <a
-              key={option.label}
-              href={option.href}
-              role="menuitem"
-              onClick={() => setOpen(false)}
-              className="fab-opt"
-            >
-              <span aria-hidden="true">{option.icon}</span>
-              {option.label}
-            </a>
-          ),
-        )}
+        {fabOptions.map((option) => (
+          <button
+            key={option.label}
+            type="button"
+            role="menuitem"
+            onClick={() => handleOption(option)}
+            className="fab-opt"
+          >
+            <span aria-hidden="true">{option.icon}</span>
+            {option.label}
+          </button>
+        ))}
       </div>
       <button
         type="button"
@@ -186,33 +197,9 @@ export default function BottomNav({
         </svg>
       </button>
       <nav aria-label="Navigasi utama" className={`bottom-nav${open ? " menu-open" : ""}`}>
-        {tabs.slice(0, 2).map((item) => (
-          <a
-            key={item.label}
-            href={item.href}
-            aria-current={item.active ? "page" : undefined}
-            className={`nav-item${item.active ? " active" : ""}`}
-          >
-            <span aria-hidden="true" className="ni">
-              {item.icon}
-            </span>
-            {item.label}
-          </a>
-        ))}
+        {tabs.slice(0, 2).map(tabButton)}
         <span className="nav-fab-slot" aria-hidden="true" />
-        {tabs.slice(2).map((item) => (
-          <a
-            key={item.label}
-            href={item.href}
-            aria-current={item.active ? "page" : undefined}
-            className={`nav-item${item.active ? " active" : ""}`}
-          >
-            <span aria-hidden="true" className="ni">
-              {item.icon}
-            </span>
-            {item.label}
-          </a>
-        ))}
+        {tabs.slice(2).map(tabButton)}
       </nav>
     </>
   );

@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createJastipDatabase } from "@/lib/db/index";
 import { lunasInvoiceIds } from "@/lib/orders/filters";
 import { OrdersStore, type OrdersData } from "@/lib/orders/store";
 import type { Order, Product } from "@/lib/orders/types";
-import BottomNav from "@/components/BottomNav";
+import BottomNav, { type TabId } from "@/components/BottomNav";
 import ToastHost from "@/components/ToastHost";
 import InvoicesScreen from "@/features/invoices/InvoicesScreen";
 import InvoiceFormModal, { type InvoiceFormState } from "@/features/invoices/InvoiceFormModal";
@@ -13,11 +13,57 @@ import OrdersScreen from "./OrdersScreen";
 import OrderFormModal, { type OrderFormState } from "./OrderFormModal";
 import PaymentModal from "./PaymentModal";
 
+// A not-yet-built module's screen: the old screen's header (title
+// + subtitle from v18.16.9) plus its "Segera hadir" badge and the
+// description from the roadmap list. No new copy is invented here.
+function PlaceholderScreen({
+  title,
+  sub,
+  text,
+  headingId,
+}: {
+  title: string;
+  sub: string;
+  text: string;
+  headingId: string;
+}) {
+  return (
+    <section aria-labelledby={headingId}>
+      <header className="sticky top-0 z-40 -mx-4 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur-sm">
+        <h1 id={headingId} className="font-serif text-lg font-bold leading-6 text-maroon-deep">
+          {title}
+        </h1>
+        <p className="text-xs leading-4 text-muted">{sub}</p>
+      </header>
+      <div className="py-8">
+        <p>
+          <span className="rounded bg-paper px-2 py-0.5 text-xs font-medium text-muted ring-1 ring-line">
+            Segera hadir
+          </span>
+        </p>
+        <p className="mt-3 text-sm leading-relaxed text-muted">{text}</p>
+      </div>
+    </section>
+  );
+}
+
+// Modules still to come, shown under the Beranda screen only. Omzet
+// and Setting have their own screens now, so they are not listed here.
+const upcoming = [
+  { id: "modul-kalkulator", title: "Kalkulator", text: "Hitung harga jual dari harga beli yen dan kurs yang berlaku." },
+  { id: "modul-pembeli", title: "Pembeli", text: "Daftar pembeli beserta kota dan riwayat pesanannya." },
+  { id: "modul-produk", title: "Produk", text: "Katalog produk titipan beserta fotonya." },
+  { id: "modul-sampah", title: "Sampah", text: "Pulihkan atau hapus permanen pesanan dan produk yang terhapus." },
+  { id: "modul-arsip", title: "Arsip", text: "Arsipkan pesanan lama dan bersihkan foto lama secara berkala." },
+  { id: "modul-backup", title: "Backup dan Restore", text: "Ekspor dan impor seluruh data sebagai file ZIP, atau sebagai teks untuk disalin." },
+];
+
 // Beranda owns the lifted modal state: the add/edit/reorder form and
 // the payment modal, plus the orders data the screen renders.
 export default function BerandaShell() {
   const store = useMemo(() => OrdersStore.create(createJastipDatabase()), []);
   const [data, setData] = useState<OrdersData | null>(null);
+  const [activeTab, setActiveTab] = useState<TabId>("beranda");
   const [orderForm, setOrderForm] = useState<OrderFormState | null>(null);
   const [paymentOrder, setPaymentOrder] = useState<Order | null>(null);
   const [invoiceForm, setInvoiceForm] = useState<InvoiceFormState | null>(null);
@@ -25,6 +71,9 @@ export default function BerandaShell() {
     id: number;
     nonce: number;
   } | null>(null);
+  // A FAB jump to a roadmap module waits for the Beranda screen to
+  // mount, then lands on its entry; a plain tab switch goes to top.
+  const pendingModuleRef = useRef<string | null>(null);
 
   // Reload after every mutation; the payment modal keeps pointing at
   // the fresh copy of its order so its Sisa updates after each payment.
@@ -43,6 +92,31 @@ export default function BerandaShell() {
     void refresh();
   }, [refresh]);
 
+  // Switching tabs always starts at the top, like the old goScreen;
+  // a FAB jump to a roadmap module lands on its entry instead.
+  useEffect(() => {
+    const id = pendingModuleRef.current;
+    pendingModuleRef.current = null;
+    if (id) {
+      requestAnimationFrame(() => {
+        document.getElementById(id)?.scrollIntoView();
+      });
+    } else {
+      window.scrollTo(0, 0);
+    }
+  }, [activeTab]);
+
+  function jumpToModule(id: string) {
+    if (activeTab === "beranda") {
+      requestAnimationFrame(() => {
+        document.getElementById(id)?.scrollIntoView();
+      });
+      return;
+    }
+    pendingModuleRef.current = id;
+    setActiveTab("beranda");
+  }
+
   const lunasIds = useMemo(
     () => (data ? lunasInvoiceIds(data.invoices, data.orders) : new Set<number>()),
     [data],
@@ -56,39 +130,87 @@ export default function BerandaShell() {
 
   return (
     <>
-      <section id="beranda" aria-labelledby="judul-beranda">
-        <header className="sticky top-0 z-40 -mx-4 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur-sm">
-          <h1 id="judul-beranda" className="font-serif text-lg font-bold leading-6 text-maroon-deep">
-            Beranda
-          </h1>
-          <p className="text-xs leading-4 text-muted">Daftar Pesanan</p>
-        </header>
-        {data ? (
-          <OrdersScreen
-            data={data}
-            store={store}
-            onRefresh={async () => { await refresh(); }}
-            onEdit={(order) => setOrderForm({ mode: "edit", order })}
-            onReorder={(product: Product) => setOrderForm({ mode: "reorder", product })}
-            onPay={(order) => setPaymentOrder(order)}
-            onCreateInvoice={(ids) => setInvoiceForm({ mode: "create", preCheckedIds: ids })}
-            lunasInvoiceIds={lunasIds}
-          />
-        ) : (
-          <p className="py-10 text-center text-sm text-muted">Memuat...</p>
+      <div key={activeTab} className="animate-screen-enter">
+        {activeTab === "beranda" && (
+          <section id="beranda" aria-labelledby="judul-beranda">
+            <header className="sticky top-0 z-40 -mx-4 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur-sm">
+              <h1 id="judul-beranda" className="font-serif text-lg font-bold leading-6 text-maroon-deep">
+                Beranda
+              </h1>
+              <p className="text-xs leading-4 text-muted">Daftar Pesanan</p>
+            </header>
+            {data ? (
+              <OrdersScreen
+                data={data}
+                store={store}
+                onRefresh={async () => { await refresh(); }}
+                onEdit={(order) => setOrderForm({ mode: "edit", order })}
+                onReorder={(product: Product) => setOrderForm({ mode: "reorder", product })}
+                onPay={(order) => setPaymentOrder(order)}
+                onCreateInvoice={(ids) => setInvoiceForm({ mode: "create", preCheckedIds: ids })}
+                lunasInvoiceIds={lunasIds}
+              />
+            ) : (
+              <p className="py-10 text-center text-sm text-muted">Memuat...</p>
+            )}
+            <section aria-labelledby="judul-segera" className="border-t border-line py-8">
+              <h2 id="judul-segera" className="text-xl font-bold">
+                Yang sedang dibangun
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-muted">
+                Pesanan sudah bisa dipakai di atas. Modul di bawah ini menyusul pada versi berikutnya,
+                dengan tampilan dan fitur yang sama seperti aplikasi lama.
+              </p>
+              <ul className="mt-6 space-y-5">
+                {upcoming.map((item) => (
+                  <li key={item.id} id={item.id} className="scroll-mt-28 border-l-2 border-maroon pl-4">
+                    <p className="font-semibold">
+                      {item.title}{" "}
+                      <span className="ml-1 rounded bg-paper px-2 py-0.5 text-xs font-medium text-muted ring-1 ring-line">
+                        Segera hadir
+                      </span>
+                    </p>
+                    <p className="mt-1 text-sm leading-relaxed text-muted">{item.text}</p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </section>
         )}
-      </section>
-      {data ? (
-        <InvoicesScreen
-          data={data}
-          store={store}
-          onRefresh={refresh}
-          onEdit={(form) => setInvoiceForm(form)}
-          previewRequest={invoicePreviewRequest}
-          onPreviewRequestConsumed={() => setInvoicePreviewRequest(null)}
-        />
-      ) : null}
+        {activeTab === "invoice" &&
+          (data ? (
+            <InvoicesScreen
+              data={data}
+              store={store}
+              onRefresh={refresh}
+              onEdit={(form) => setInvoiceForm(form)}
+              previewRequest={invoicePreviewRequest}
+              onPreviewRequestConsumed={() => setInvoicePreviewRequest(null)}
+            />
+          ) : (
+            <p className="py-10 text-center text-sm text-muted">Memuat...</p>
+          ))}
+        {activeTab === "omzet" && (
+          <PlaceholderScreen
+            title="Omzet"
+            sub="Profit & Operasional"
+            text="Ringkasan pemasukan dan keuntungan dari pesanan yang sudah selesai."
+            headingId="judul-omzet"
+          />
+        )}
+        {activeTab === "setting" && (
+          <PlaceholderScreen
+            title="Setting"
+            sub="Toko & Data"
+            text="Pengaturan toko, kurs, impor CSV, dan manajemen data."
+            headingId="judul-setting"
+          />
+        )}
+      </div>
       <BottomNav
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        onJumpToModule={jumpToModule}
         onAddOrder={() => setOrderForm({ mode: "add" })}
         onAddInvoice={() => setInvoiceForm({ mode: "create" })}
       />
@@ -110,7 +232,12 @@ export default function BerandaShell() {
           onClose={() => setInvoiceForm(null)}
           onSaved={async (invoiceId, isNew) => {
             await refresh();
-            if (isNew) setInvoicePreviewRequest({ id: invoiceId, nonce: Date.now() });
+            if (isNew) {
+              setInvoicePreviewRequest({ id: invoiceId, nonce: Date.now() });
+              // The preview-confirm overlay lives in InvoicesScreen,
+              // so show that screen for the new invoice's preview.
+              setActiveTab("invoice");
+            }
           }}
         />
       ) : null}

@@ -1,16 +1,5 @@
 import BerandaShell from "@/features/orders/BerandaShell";
 
-const upcoming = [
-  { id: "modul-kalkulator", title: "Kalkulator", text: "Hitung harga jual dari harga beli yen dan kurs yang berlaku." },
-  { id: "modul-omzet", title: "Omzet", text: "Ringkasan pemasukan dan keuntungan dari pesanan yang sudah selesai." },
-  { id: "modul-pembeli", title: "Pembeli", text: "Daftar pembeli beserta kota dan riwayat pesanannya." },
-  { id: "modul-produk", title: "Produk", text: "Katalog produk titipan beserta fotonya." },
-  { id: "modul-pengaturan", title: "Setting", text: "Pengaturan toko, kurs, impor CSV, dan manajemen data." },
-  { id: "modul-sampah", title: "Sampah", text: "Pulihkan atau hapus permanen pesanan dan produk yang terhapus." },
-  { id: "modul-arsip", title: "Arsip", text: "Arsipkan pesanan lama dan bersihkan foto lama secara berkala." },
-  { id: "modul-backup", title: "Backup dan Restore", text: "Ekspor dan impor seluruh data sebagai file ZIP, atau sebagai teks untuk disalin." },
-];
-
 export default function HomePage() {
   return (
     <>
@@ -22,32 +11,10 @@ export default function HomePage() {
       </a>
       <main id="konten-utama" className="mx-auto max-w-3xl px-4 pb-28">
         <BerandaShell />
-        <section aria-labelledby="judul-segera" className="border-t border-line py-8">
-          <h2 id="judul-segera" className="text-xl font-bold">
-            Yang sedang dibangun
-          </h2>
-          <p className="mt-2 text-sm leading-relaxed text-muted">
-            Pesanan sudah bisa dipakai di atas. Modul di bawah ini menyusul pada versi berikutnya,
-            dengan tampilan dan fitur yang sama seperti aplikasi lama.
-          </p>
-          <ul className="mt-6 space-y-5">
-            {upcoming.map((item) => (
-              <li key={item.id} id={item.id} className="scroll-mt-28 border-l-2 border-maroon pl-4">
-                <p className="font-semibold">
-                  {item.title}{" "}
-                  <span className="ml-1 rounded bg-paper px-2 py-0.5 text-xs font-medium text-muted ring-1 ring-line">
-                    Segera hadir
-                  </span>
-                </p>
-                <p className="mt-1 text-sm leading-relaxed text-muted">{item.text}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
       </main>
       <footer className="border-t border-line bg-cream pb-24">
         <div className="mx-auto max-w-3xl px-4 py-5 text-sm">
-          <p>© 2026 Alzam A · v0.3.1</p>
+          <p>© 2026 Alzam A · v0.3.2</p>
         </div>
       </footer>
     </>
