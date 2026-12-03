@@ -26,11 +26,16 @@ Status: selesai diport di v0.3.0 (2026-12-03).
   400.000, due −127.000 → LUNAS).
 - Preview (`viewInvoice` L9231 + `buildInvoicePreview` L9478):
   `InvoicePreview.tsx` — overlay konfirmasi dulu, lalu kertas
-  `#invoice-paper` (header toko, info box, grup berat, tabel item,
-  blok total, Riwayat Pembayaran, catatan, footer) + bar cetak
-  (Cetak/PDF via `window.print`, PNG/JPG via `html2canvas` npm,
-  Salin WA, Kembali). Kertas memakai token hex tema saja agar
-  html2canvas bisa merendernya. Aturan print di `globals.css`.
+  `#invoice-paper` (tampilan layar, ringkas) + bar cetak (Cetak/PDF
+  via `window.print`, PNG/JPG via `html2canvas` npm, Salin WA,
+  Kembali). Cetak dan ekspor memakai kertas format lama
+  `InvoicePrintPaper.tsx` (`#invoice-print-paper`, di luar layar,
+  lebar 680px: header toko, strip info, tabel kuning, blok total,
+  Riwayat Pembayaran, catatan, footer marun) — format yang sama
+  dengan `buildInvoicePreview` (`.ip-*` L801–901) dan nama file
+  `invoice-INV{n}-{nama}.png/jpg` seperti `doCapture` L12551.
+  Kedua kertas memakai token hex tema saja agar html2canvas bisa
+  merendernya. Aturan print di `globals.css`.
 - Buat/edit (`modal-new-invoice` L2401, `createInvoice`/`updateInvoice`
   L8640): `InvoiceFormModal.tsx` — seksi collapsible Customer /
   Harga & Biaya / Info Invoice / Pesanan; `SearchableSelect` untuk

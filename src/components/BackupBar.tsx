@@ -61,7 +61,7 @@ export default function BackupBar({
           type="button"
           onClick={() => void handleExport()}
           disabled={exporting}
-          className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full bg-maroon px-3 py-1.5 text-xs font-bold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] disabled:opacity-60"
+          className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-[10px] bg-maroon px-3 py-1.5 text-xs font-bold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] disabled:opacity-60"
         >
           {exporting ? (
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" width="14" height="14" aria-hidden="true" className="animate-imp-spin">

@@ -496,23 +496,36 @@ dialog.closing::backdrop {
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.25);
 }
 
-/* Print: only the invoice paper prints (old doPrint behavior — the
-   print bar and the rest of the page stay off the paper). */
+/* Print: only the off-screen old-format paper prints (old doPrint
+   behavior — the print bar, the on-screen preview and the rest of
+   the page stay off the paper). The wrapper lives at left:-9999px
+   on screen, so print pulls it back on-page and squares the
+   paper's rounded corners. */
 @media print {
   body * {
     visibility: hidden;
   }
-  #invoice-paper,
-  #invoice-paper * {
+  #invoice-print-paper,
+  #invoice-print-paper * {
     visibility: visible;
   }
-  #invoice-paper {
+  #invoice-print-paper-wrap {
+    position: static !important;
+    left: auto !important;
+    top: auto !important;
+    width: auto !important;
+  }
+  #invoice-print-paper {
     position: absolute;
     inset: 0;
     margin: 0;
     max-width: none;
     border-radius: 0;
     box-shadow: none;
+  }
+  #invoice-print-paper > :first-child,
+  #invoice-print-paper > :last-child {
+    border-radius: 0;
   }
   .no-print {
     display: none !important;

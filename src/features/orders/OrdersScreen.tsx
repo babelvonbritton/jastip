@@ -32,8 +32,12 @@ import OrderCard from "./OrderCard";
 const inputCls =
   "min-h-11 w-full rounded-lg border border-line bg-cream px-3 py-2 text-sm text-ink outline-none motion-safe:transition-all motion-safe:duration-150 focus:border-maroon focus:shadow-[0_0_0_3px_rgba(124,45,18,0.15)]";
 const labelCls = "mb-1 block text-xs font-semibold text-ink2";
-const pillBtn =
-  "inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]";
+const actionBtn =
+  "inline-flex min-h-9 shrink-0 items-center gap-1 rounded-[10px] px-3 py-1.5 text-xs font-bold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]";
+// Status subtabs ride the old .subtabs/.stab track: a paper track
+// with small square-ish tabs, the active one white with a shadow.
+const subtabBtn =
+  "inline-flex min-h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-[7px] px-2 py-1.5 text-[11px] font-bold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]";
 
 export default function OrdersScreen({
   data,
@@ -265,7 +269,7 @@ export default function OrdersScreen({
             role="tab"
             aria-selected={mainView === tab.value}
             onClick={() => setMainView(tab.value)}
-            className={`${pillBtn} flex-1 justify-center ${
+            className={`${actionBtn} flex-1 justify-center ${
               mainView === tab.value
                 ? "bg-maroon text-white shadow-sm"
                 : "bg-cream text-ink2 ring-1 ring-line"
@@ -287,7 +291,11 @@ export default function OrdersScreen({
         </div>
       ) : (
         <>
-          <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Filter status">
+          <div
+            className="mt-3 flex gap-1 overflow-x-auto rounded-[10px] bg-paper p-1"
+            role="tablist"
+            aria-label="Filter status"
+          >
             {SUBTABS.map((tab) => (
               <button
                 key={tab.value}
@@ -295,10 +303,10 @@ export default function OrdersScreen({
                 role="tab"
                 aria-selected={statusFilter === tab.value}
                 onClick={() => handleStatusFilter(tab.value)}
-                className={`${pillBtn} ${
+                className={`${subtabBtn} ${
                   statusFilter === tab.value
-                    ? "bg-maroon text-white shadow-sm"
-                    : "bg-cream text-ink2 ring-1 ring-line"
+                    ? "bg-cream text-maroon shadow-sm"
+                    : "bg-transparent text-muted"
                 }`}
               >
                 {tab.label}
@@ -381,7 +389,7 @@ export default function OrdersScreen({
                   setPayFilter(tab.value);
                   setPages(1);
                 }}
-                className={`${pillBtn} flex-1 justify-center ${
+                className={`${actionBtn} flex-1 justify-center ${
                   payFilter === tab.value
                     ? "bg-maroon text-white shadow-sm"
                     : "bg-cream text-ink2 ring-1 ring-line"
@@ -458,28 +466,28 @@ export default function OrdersScreen({
       )}
 
       {checked.size > 0 ? (
-        <div className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+84px)] z-30 flex flex-wrap items-center gap-1.5 border-t-[1.5px] border-line bg-cream px-4 py-2.5 shadow-[0_-2px_12px_rgba(0,0,0,0.08)]">
-          <span className="mr-auto text-xs font-bold">{checked.size} dipilih</span>
+        <div className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+84px)] z-30 flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t-[1.5px] border-line bg-cream px-4 py-2.5 shadow-[0_-2px_12px_rgba(0,0,0,0.08)]">
+          <span className="mr-auto shrink-0 text-xs font-bold">{checked.size} dipilih</span>
           <button
             type="button"
             onClick={() => onCreateInvoice(selectedOrders.map((o) => o.id))}
-            className={`${pillBtn} bg-maroon text-white`}
+            className={`${actionBtn} bg-maroon text-white`}
           >
             Invoice
           </button>
-          <button type="button" onClick={() => toast("Arsip segera hadir")} className={`${pillBtn} bg-ink text-white`}>
+          <button type="button" onClick={() => toast("Arsip segera hadir")} className={`${actionBtn} bg-ink text-white`}>
             Arsip
           </button>
-          <button type="button" onClick={() => setBulkStatusOpen(true)} className={`${pillBtn} bg-amber-pale text-amber-brand`}>
+          <button type="button" onClick={() => setBulkStatusOpen(true)} className={`${actionBtn} bg-amber-pale text-amber-brand`}>
             Status
           </button>
-          <button type="button" onClick={handleBulkCsv} className={`${pillBtn} bg-teal-brand text-white`}>
+          <button type="button" onClick={handleBulkCsv} className={`${actionBtn} bg-teal-brand text-white`}>
             CSV
           </button>
-          <button type="button" onClick={() => setBulkDeleteOpen(true)} className={`${pillBtn} bg-red-50 text-red-600`}>
+          <button type="button" onClick={() => setBulkDeleteOpen(true)} className={`${actionBtn} bg-red-50 text-red-600`}>
             Hapus
           </button>
-          <button type="button" onClick={() => setChecked(new Set())} className={`${pillBtn} bg-amber-pale text-amber-brand`}>
+          <button type="button" onClick={() => setChecked(new Set())} className={`${actionBtn} bg-amber-pale text-amber-brand`}>
             Batal
           </button>
         </div>

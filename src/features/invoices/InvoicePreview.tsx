@@ -15,15 +15,17 @@ import {
   ledgerBadgeClass,
   weightGroups,
 } from "@/lib/invoices/totals";
+import InvoicePrintPaper, { invoiceFileName } from "./InvoicePrintPaper";
 
-// The invoice paper (old buildInvoicePreview + screen-preview print
-// bar): shop header, info boxes, items table, totals block, payment
-// ledger, note, footer. The paper uses theme hex tokens only, so the
-// PNG/JPG export (html2canvas) can render it — no default-palette
-// oklch utilities in here. Print shows only the paper (see the
-// @media print rules in globals.css).
+// The on-screen invoice preview (#invoice-paper) plus its print
+// bar. The paper keeps its compact layout — the PNG/JPG export and
+// window.print use the separate old-format paper instead
+// (InvoicePrintPaper), rendered off-screen alongside it. Both papers
+// use theme hex tokens only, so the export (html2canvas) can render
+// them — no default-palette oklch utilities in here. Print shows
+// only the print paper (see the @media print rules in globals.css).
 const printBtn =
-  "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] disabled:opacity-60";
+  "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-[10px] px-3 py-1.5 text-xs font-bold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] disabled:opacity-60";
 
 export default function InvoicePreview({
   inv,
@@ -40,7 +42,7 @@ export default function InvoicePreview({
   store: OrdersStore;
   onBack: () => void;
 }) {
-  const paperRef = useRef<HTMLDivElement>(null);
+  const printPaperRef = useRef<HTMLDivElement>(null);
   const [images, setImages] = useState<Map<number, string>>(new Map());
   const [capturing, setCapturing] = useState<"png" | "jpg" | null>(null);
 
@@ -68,17 +70,23 @@ export default function InvoicePreview({
     };
   }, [orders, store]);
 
+  // Captures the off-screen old-format paper (not the on-screen
+  // preview), at the old 680px width and filename convention.
   async function capture(kind: "png" | "jpg") {
-    const paper = paperRef.current;
+    const paper = printPaperRef.current;
     if (!paper) return;
     setCapturing(kind);
     try {
       const html2canvas = (await import("html2canvas")).default;
-      const canvas = await html2canvas(paper, { scale: 2, backgroundColor: "#fffcf5" });
+      const canvas = await html2canvas(paper, {
+        scale: 2,
+        backgroundColor: "#ffffff",
+        width: 680,
+      });
       const url = canvas.toDataURL(kind === "png" ? "image/png" : "image/jpeg", 0.92);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `Invoice_INV${inv.invNo}.${kind}`;
+      a.download = invoiceFileName(inv.invNo, inv.buyerName, kind);
       a.click();
       toast(`Gambar invoice ${kind.toUpperCase()} diunduh.`);
     } catch {
@@ -100,7 +108,7 @@ export default function InvoicePreview({
 
   return (
     <div className="animate-screen-enter">
-      <div className="no-print mb-3 flex flex-wrap items-center gap-2">
+      <div className="no-print mb-3 mt-3 flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => window.print()} className={`${printBtn} bg-ink text-white`}>
           Cetak/PDF
         </button>
@@ -134,7 +142,6 @@ export default function InvoicePreview({
 
       <div
         id="invoice-paper"
-        ref={paperRef}
         className="mx-auto max-w-[680px] rounded-[14px] bg-cream p-4 shadow-md sm:p-6"
       >
         <div className="flex items-start justify-between gap-3">
@@ -441,6 +448,19 @@ export default function InvoicePreview({
           {settings.wa ? ` · WA: ${settings.wa}` : ""} · Terima kasih sudah belanja!
         </p>
       </div>
+
+      <InvoicePrintPaper
+        inv={inv}
+        orders={orders}
+        settings={settings}
+        logoData={logoData}
+        images={images}
+        t={t}
+        groups={groups}
+        ledger={ledger}
+        kj={kj}
+        paperRef={printPaperRef}
+      />
     </div>
   );
 }
