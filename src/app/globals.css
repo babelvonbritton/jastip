@@ -1,5 +1,17 @@
 @import "tailwindcss";
 
+/* html2canvas measures each font's baseline with a 1px test <img>
+   (its FontMetrics.parseMetrics); Tailwind's preflight makes img
+   display:block, so that test image lands below the text instead of
+   on the baseline, and every exported text sits ~0.55em too low
+   (measured: thead +5.2, rows +7.2/+7.5 CSS px in the #INV1 PNG).
+   Inline restores the true baseline (measured after: < 2px). App
+   images keep their layout: logo/photo imgs live in flex containers
+   (blockified anyway) or fill their table-cell line box exactly. */
+img {
+  display: inline;
+}
+
 @theme {
   --color-maroon: #7c2d12;
   --color-maroon-deep: #431407;
@@ -82,6 +94,17 @@
 @keyframes mx-bg-out { from { opacity: 1; } to { opacity: 0; } }
 @keyframes lb-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes imp-spin { to { transform: rotate(360deg); } }
+
+/* Horizontal nav/filter strips scroll by swipe; the scrollbar itself
+   is visual noise on mobile (it lingers until the strip is first
+   scrolled). Never apply to data tables — their scrollbar signals
+   that the table scrolls. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
 
 /* Native <dialog> modals: enter with mx-in, exit with mx-out (the
    Modal component adds .closing and closes after 220ms). Backdrop
