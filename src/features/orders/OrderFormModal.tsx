@@ -197,6 +197,9 @@ export default function OrderFormModal({
     let cancelled = false;
     setSuggestions([]);
     setPhotoDeleted(false);
+    // Clear the file input so picking the same file again (e.g. the
+    // same product photo for another order) still fires onChange.
+    if (fileRef.current) fileRef.current.value = "";
     setSections({ customer: true, harga: true, modal: true, bayar: false, lain: false });
     if (form.mode === "add") {
       setBuyerPickerValue("");

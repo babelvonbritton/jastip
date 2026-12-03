@@ -86,6 +86,25 @@ export default function OrderCard({
   const cardRef = useRef<HTMLDivElement>(null);
   const thumbRef = useRef<HTMLDivElement>(null);
   const lightboxRef = useRef<HTMLDialogElement>(null);
+  const lastOrderRef = useRef(order);
+
+  // After a save the parent reloads from Dexie and hands the card a
+  // fresh order object (same id, new identity) while the photo lives in
+  // the images store — the order record itself stays lean (img: '').
+  // Drop the cached empty result so the lazy loader re-fetches the
+  // photo. Untouched cards keep their cached result: filter/search
+  // renders reuse the same order objects, so identity only changes on
+  // a reload. A deleted photo cannot come back this way — its delete
+  // clears the images store, so the re-fetch still returns ''.
+  useEffect(() => {
+    if (lastOrderRef.current !== order) {
+      lastOrderRef.current = order;
+      if (imgLoaded) {
+        setImgLoaded(false);
+        setImgSrc(null);
+      }
+    }
+  }, [order, imgLoaded]);
 
   // Lazy-load the order photo only once the thumb scrolls near the
   // viewport, like the old ImageLoader observer.
