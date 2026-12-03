@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Modal from "@/components/Modal";
+import { AppIcon } from "@/components/icons";
 import { toast } from "@/lib/toast";
 import { itemSell, orderTotals, rp, staleBadge } from "@/lib/orders/money";
 import type { OrdersStore } from "@/lib/orders/store";
@@ -320,9 +321,11 @@ export default function OrderCard({
 
           <div className="mt-2 flex flex-wrap gap-1.5">
             <button type="button" onClick={() => onPay(order)} className={`${btnSm} bg-violet-100 text-violet-800`}>
+              <AppIcon name="payment" size={14} />
               Bayar
             </button>
             <button type="button" onClick={() => onEdit(order)} className={`${btnSm} bg-amber-pale text-amber-brand`}>
+              <AppIcon name="edit" size={14} />
               Edit
             </button>
             {product ? (

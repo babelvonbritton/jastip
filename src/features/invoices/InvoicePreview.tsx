@@ -6,6 +6,7 @@ import { itemSell, rp } from "@/lib/orders/money";
 import type { AppSettings, InvoiceRef, Order } from "@/lib/orders/types";
 import type { OrdersStore } from "@/lib/orders/store";
 import { STATUS_BADGE } from "@/features/orders/OrderCard";
+import { AppIcon } from "@/components/icons";
 import {
   buildPaymentLedger,
   buildWaText,
@@ -110,6 +111,7 @@ export default function InvoicePreview({
     <div className="animate-screen-enter">
       <div className="no-print mb-3 mt-3 flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => window.print()} className={`${printBtn} bg-ink text-white`}>
+          <AppIcon name="printer" size={18} />
           Cetak/PDF
         </button>
         <button
@@ -118,6 +120,7 @@ export default function InvoicePreview({
           disabled={capturing !== null}
           className={`${printBtn} bg-teal-brand text-white`}
         >
+          <AppIcon name="image" size={18} />
           {capturing === "png" ? "Memuat…" : "PNG"}
         </button>
         <button
@@ -126,9 +129,11 @@ export default function InvoicePreview({
           disabled={capturing !== null}
           className={`${printBtn} bg-blue-brand text-white`}
         >
+          <AppIcon name="camera" size={18} />
           {capturing === "jpg" ? "Memuat…" : "JPG"}
         </button>
         <button type="button" onClick={() => void copyWa()} className={`${printBtn} bg-maroon text-white`}>
+          <AppIcon name="phone" size={18} />
           Salin WA
         </button>
         <button
@@ -136,7 +141,8 @@ export default function InvoicePreview({
           onClick={onBack}
           className={`${printBtn} ml-auto bg-paper text-ink2 ring-1 ring-line`}
         >
-          ← Kembali
+          <AppIcon name="back" size={18} />
+          Kembali
         </button>
       </div>
 

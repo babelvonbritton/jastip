@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { toast } from "@/lib/toast";
 import type { OrdersStore } from "@/lib/orders/store";
+import { AppIcon } from "./icons";
 
 // The sticky backup bar shared by the Beranda and Invoice screens
 // (the old app repeats it on every screen): last-backup label,
@@ -54,7 +55,8 @@ export default function BackupBar({
   return (
     <div className="sticky top-[56px] z-30 -mx-4 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur-sm">
       <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-xs text-muted">
+        <span className="flex min-w-0 flex-1 items-center gap-1 truncate text-xs text-muted">
+          <AppIcon name="save" size={16} />
           Terakhir backup: {lastBackupLabel}
         </span>
         <button
@@ -63,6 +65,7 @@ export default function BackupBar({
           disabled={exporting}
           className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-[10px] bg-maroon px-3 py-1.5 text-xs font-bold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] disabled:opacity-60"
         >
+          <AppIcon name="save" size={14} />
           {exporting ? (
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" width="14" height="14" aria-hidden="true" className="animate-imp-spin">
               <path d="M21 12a9 9 0 1 1-6.219-8.56" />

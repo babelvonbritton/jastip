@@ -237,3 +237,31 @@ Rein's feedback (with screenshots): the on-screen preview is fine as-is, but the
 | build | done | `next build` exit 0, static export. |
 | smoke test | done | Playwright vs built export under /jastip at 390px, exit 0: **27/27 pass** (`~/workspace/jastip-v041-smoke.mjs`) + 360px sanity. Print paper verified off-screen at 680px (yellow thead rgb(254,243,199), solid maroon footer rgb(124,45,18), yellow note bar, #INV chip, strip Rp273.000 / Rp400.000 / Rp-127.000, long date + batch); PNG downloads as invoice-INV1-Sarah.png and JPG as invoice-INV1-Sarah.jpg; print media shows ONLY the print paper (preview, nav, print bar hidden); print-bar buttons 10px radius with 12px margin-top; bulk bar one row with 2 checked (all 6 buttons share one top); main tabs 10px, subtabs 7px, active subtab white, Export ZIP 10px; 0px overflow; zero console/page errors. The actual exported PNG was saved and visually verified against the reference (`~/workspace/jastip-v0-4-1-exported-png.png`): header, strip, yellow table header, totals, ledger, note bar, maroon footer all match the old format. (The smoke's element screenshot of the off-screen paper captured the viewport instead — Playwright scrolls into view first — so the downloaded PNG is the verification artifact, not that file.) |
 | push | done | Direct push to main (authorized): commit be35664, deploy workflow run 47013412956 completed success. Live site verified: https://babelvonbritton.github.io/jastip/ serves v0.4.1 (HTTP 200). |
+
+## v0.4.2 — Old-app SVG icons back on buttons and sub-menus (2026-12-03)
+
+Rein's report: buttons are mostly full text — the old Jastip's SVG icons were not carried over, not even on sub-menus like "Pesanan".
+
+**Source of truth.** The old app's `Icons` object (v18.16.9 L2917–3025, Feather-style: viewBox 0 0 24 24, fill none, stroke currentColor, stroke-width 2, round caps/joins, 18px default). New shared module `src/components/icons.tsx` (`AppIcon`, one source for all buttons) copies the exact old paths — nothing invented. Full key list verified: home, invoice, chart, cog, plus, close, edit, trash, eye, search, back, moreVertical, save, upload, download, printer, image, camera, phone, refresh, package, cart, clipboard, user, trending, layers, calendar, bookmark, tag, gift, payment, truck, logistics, currency, clock, history, shop, folder, db, mail, pin, ok, check, warn, err, info, copy, moon, sun, chevDown, arrowDown, balance, empty, alert.
+
+**Icon map used** (all exact old SVGs; sizes: 14px in the small action buttons, 18px on the print bar, 20px nav tabs / 18px FAB menu / 22px FAB):
+- Main view tabs (old L1550–1552): Pesanan = package, Customer = user, Produk = cart.
+- Omzet view tabs (old L1816–1818): Profit = trending-up, Operasional = layers, Mutasi = currency (dollar-sign). Ops mode toggle (old buildOpsContent): Per Bulan = calendar, Per Batch = package.
+- Print bar (old L1793–1796): Cetak/PDF = printer, PNG = image, JPG = camera, Salin WA = phone, Kembali = back SVG (the "←" text character is gone — no text arrows left anywhere).
+- BackupBar: save icon on the "Terakhir backup:" label (as in the old bar) and on Export ZIP (as on the old Settings export button, L1984).
+- Invoice list: "Total Sisa Tagihan" Salin = mail icon (old L1766, 14px); invoice card Bayar Ongkir = truck (old L9013).
+- Order card: Bayar = payment, Edit = edit (old L7567–7568). The "↻ Ulang" button keeps its "↻" text glyph deliberately — the old app itself uses the character there (L7569, L5185), so there is no SVG to restore.
+- Bulk-action bar (no equivalent in the old app — closest matches from the old set): Invoice = invoice (file-text, the old desktop Invoice button), Arsip = save (the old frozen/archive badge), Status = tag, CSV = download, Hapus = trash (reused), Batal = close.
+- BottomNav: FAB menu verified already correct (package / cart / clipboard / user, old L2161–2164) and now driven by the shared module; fixed two drifted nav icons found by exact path comparison — Omzet chart bars were 12→10 / 18→4 / 6→16, restored to the old 18→10 / 12→4 / 6→14, and the cog arcs used large-arc-flag 1 where the old uses 0.
+- Verified already matching, untouched: search-row Filter (funnel) and Hitung (calculator) buttons use the same custom inline SVGs as the old app (L1574–1578).
+- Deliberately text-only (old app has no icons there): the 11 status subtabs, the pay filter, the Profit subtabs (Invoice Ini / Per Batch / Per Bulan / Semua), the Mutasi range/direction chips.
+
+- Version 0.4.2 (package.json + footer badge).
+
+| Stage | Status | Result |
+|---|---|---|
+| typecheck | done | `tsc --noEmit` exit 0. |
+| tests | done | `npm test` 109/109 (104 existing + 5 new in tests/icons.test.tsx: every used icon renders an svg; main view tabs + Omzet view tabs + ops toggle each render an svg; status/pay/profit subtabs stay text-only; InvoiceCard Ubah Status + Bayar Ongkir render svgs; invoice-list Salin renders the mail svg). Two test notes: the Salin check runs in jsdom, not the browser — seed #INV1 is overpaid so the Belum Lunas summary never renders (unpaidTotal = 0); the first run of the profit-subtab assertion failed because ProfitView renders its subtabs only when an invoice exists, so the test data carries one seed-like invoice + order. |
+| build | done | `next build` exit 0, static export. |
+| smoke test | done | Playwright vs built export at 390px, exit 0: **38/38 pass** (`~/workspace/jastip-v042-smoke.mjs`) — every icon asserted by exact old-path substring (main tabs, bulk bar ×6 + still one row, FAB menu ×4, Omzet tabs + ops toggle, nav chart bar heights, Ubah Status, print bar ×5, no "←" left, 0px overflow, zero console/page errors) + 360px sanity (0 overflow, 3 main-tab svgs, 4 nav buttons, no errors). Screenshots visually verified: `~/workspace/jastip-v0-4-2-{beranda,omzet,preview,bulk-bar}-390.png`. |
+| push | pending | |
