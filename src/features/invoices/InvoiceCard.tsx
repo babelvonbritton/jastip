@@ -8,7 +8,9 @@ import type { InvoiceTotals } from "@/lib/invoices/totals";
 
 // One invoice card, mirroring the old renderInvoiceList row: number +
 // buyer, date · item count · batch, item-paid + ongkir status + sisa,
-// grand total on the right, and the old action buttons.
+// grand total on the right, and the old action buttons. The checkbox
+// (bulk select for Gabung / Pindah Batch) and the ⋮ folder menu are
+// the old invCbBox / openInvoiceFolderMenu, same positions.
 const btnSm =
   "inline-flex min-h-9 items-center justify-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.97]";
 
@@ -16,24 +18,41 @@ export default function InvoiceCard({
   inv,
   totals,
   orders,
+  checked,
+  onToggleCheck,
   onView,
   onEdit,
   onDelete,
   onStatus,
   onOngkir,
+  onFolderMenu,
 }: {
   inv: InvoiceRef;
   totals: InvoiceTotals;
   orders: Order[];
+  checked: boolean;
+  onToggleCheck: () => void;
   onView: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onStatus: () => void;
   onOngkir: () => void;
+  onFolderMenu: () => void;
 }) {
   return (
     <article id={`ivi-${inv.id}`} className="rounded-xl border border-line bg-cream p-3 shadow-sm">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start gap-2.5">
+        <button
+          type="button"
+          aria-pressed={checked}
+          aria-label={`Pilih invoice #INV${inv.invNo}`}
+          onClick={onToggleCheck}
+          className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border text-[11px] font-bold motion-safe:transition-colors ${
+            checked ? "border-maroon bg-maroon text-white" : "border-line bg-paper text-transparent"
+          }`}
+        >
+          ✓
+        </button>
         <div className="min-w-0 flex-1">
           <p className="font-serif text-base font-bold leading-5 text-maroon-deep">
             #INV{inv.invNo}
@@ -86,6 +105,14 @@ export default function InvoiceCard({
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="15" height="15" aria-hidden="true">
                 <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
               </svg>
+            </button>
+            <button
+              type="button"
+              aria-label={`Opsi folder invoice #INV${inv.invNo}`}
+              onClick={onFolderMenu}
+              className={`${btnSm} bg-paper text-ink2 ring-1 ring-line hover:bg-amber-pale`}
+            >
+              <AppIcon name="moreVertical" size={15} />
             </button>
             <button
               type="button"

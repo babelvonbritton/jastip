@@ -16,6 +16,7 @@ import InvoicesScreen from "@/features/invoices/InvoicesScreen";
 import InvoiceFormModal, { type InvoiceFormState } from "@/features/invoices/InvoiceFormModal";
 import OmzetScreen from "@/features/omzet/OmzetScreen";
 import SettingsView from "@/features/settings/SettingsView";
+import TrashView from "@/features/trash/TrashView";
 import OrdersScreen from "./OrdersScreen";
 import OrderFormModal, { type OrderFormState } from "./OrderFormModal";
 import PaymentModal from "./PaymentModal";
@@ -29,7 +30,7 @@ const upcoming = [
   { id: "modul-kalkulator", title: "Kalkulator", text: "Hitung gabungan tagihan tanpa mengubah data pesanan.", done: true, open: "kalkulator" as const },
   { id: "modul-pembeli", title: "Pembeli", text: "Daftar pembeli beserta kota dan riwayat pesanannya.", done: true, open: "pembeli" as const },
   { id: "modul-produk", title: "Produk", text: "Katalog produk titipan beserta fotonya.", done: true, open: "produk" as const },
-  { id: "modul-sampah", title: "Sampah", text: "Pulihkan atau hapus permanen pesanan dan produk yang terhapus." },
+  { id: "modul-sampah", title: "Sampah", text: "Pulihkan atau hapus permanen pesanan dan produk yang terhapus.", done: true, open: "sampah" as const },
   { id: "modul-arsip", title: "Arsip", text: "Arsipkan pesanan lama dan bersihkan foto lama secara berkala." },
   { id: "modul-backup", title: "Backup dan Restore", text: "Ekspor dan impor seluruh data sebagai file ZIP." },
 ];
@@ -44,6 +45,10 @@ export default function BerandaShell() {
   // Beranda and the back button returns. It stays mounted like the
   // other screens, so its canvas survives tab switches.
   const [calcOpen, setCalcOpen] = useState(false);
+  // Sampah is the same kind of overlay screen (old goScreen('trash')):
+  // opened from any backup bar or the Beranda roadmap, closed by its
+  // own back button or by switching tabs.
+  const [trashOpen, setTrashOpen] = useState(false);
   const [orderForm, setOrderForm] = useState<OrderFormState | null>(null);
   const [buyerForm, setBuyerForm] = useState<BuyerFormState | null>(null);
   // Bumped to switch the Beranda screen to the Customer view and
@@ -110,24 +115,27 @@ export default function BerandaShell() {
   }, [data]);
 
   // Switching tabs always starts at the top, like the old goScreen.
-  // Opening or closing the calculator scrolls to the top too.
+  // Opening or closing an overlay screen scrolls to the top too.
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [activeTab, calcOpen]);
+  }, [activeTab, calcOpen, trashOpen]);
 
   function selectTab(tab: TabId) {
     setCalcOpen(false);
+    setTrashOpen(false);
     setActiveTab(tab);
   }
 
   function openCustomers() {
     setCalcOpen(false);
+    setTrashOpen(false);
     setActiveTab("beranda");
     setCustomersNonce((n) => n + 1);
   }
 
   function openProducts() {
     setCalcOpen(false);
+    setTrashOpen(false);
     setActiveTab("beranda");
     setProductsNonce((n) => n + 1);
   }
@@ -156,7 +164,7 @@ export default function BerandaShell() {
           cheap class change; the enter animation replays because the
           class is re-added when the screen is shown. Filter/search
           state also survives a switch now. */}
-      <div className={activeTab === "beranda" && !calcOpen ? "animate-screen-enter" : "hidden"}>
+      <div className={activeTab === "beranda" && !calcOpen && !trashOpen ? "animate-screen-enter" : "hidden"}>
         <section id="beranda" aria-labelledby="judul-beranda">
             <header className="sticky top-0 z-40 -mx-4 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur-sm">
               <h1 id="judul-beranda" className="font-serif text-lg font-bold leading-6 text-maroon-deep">
@@ -181,6 +189,7 @@ export default function BerandaShell() {
                   setInvoicePreviewRequest({ id: invoiceId, nonce: Date.now() });
                   setActiveTab("invoice");
                 }}
+                onOpenTrash={() => setTrashOpen(true)}
                 customersResetNonce={customersNonce}
                 productsResetNonce={productsNonce}
                 lunasInvoiceIds={lunasIds}
@@ -205,6 +214,7 @@ export default function BerandaShell() {
                         onClick={() => {
                           if (item.open === "pembeli") openCustomers();
                           else if (item.open === "produk") openProducts();
+                          else if (item.open === "sampah") setTrashOpen(true);
                           else setCalcOpen(true);
                         }}
                         className="block w-full border-l-2 border-maroon pl-4 text-left motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.99]"
@@ -245,7 +255,19 @@ export default function BerandaShell() {
           <p className="py-10 text-center text-sm text-muted">Memuat...</p>
         )}
       </div>
-      <div className={activeTab === "invoice" ? "animate-screen-enter" : "hidden"}>
+      <div className={trashOpen ? "animate-screen-enter" : "hidden"}>
+        {data ? (
+          <TrashView
+            store={store}
+            onRefresh={refresh}
+            onBack={() => setTrashOpen(false)}
+            open={trashOpen}
+          />
+        ) : (
+          <p className="py-10 text-center text-sm text-muted">Memuat...</p>
+        )}
+      </div>
+      <div className={activeTab === "invoice" && !trashOpen ? "animate-screen-enter" : "hidden"}>
         {data ? (
           <InvoicesScreen
               data={data}
@@ -254,19 +276,20 @@ export default function BerandaShell() {
               onEdit={(form) => setInvoiceForm(form)}
               previewRequest={invoicePreviewRequest}
               onPreviewRequestConsumed={() => setInvoicePreviewRequest(null)}
+              onOpenTrash={() => setTrashOpen(true)}
             />
         ) : (
           <p className="py-10 text-center text-sm text-muted">Memuat...</p>
         )}
       </div>
-      <div className={activeTab === "omzet" ? "animate-screen-enter" : "hidden"}>
+      <div className={activeTab === "omzet" && !trashOpen ? "animate-screen-enter" : "hidden"}>
         {data ? (
-          <OmzetScreen data={data} store={store} onRefresh={refresh} />
+          <OmzetScreen data={data} store={store} onRefresh={refresh} onOpenTrash={() => setTrashOpen(true)} />
         ) : (
           <p className="py-10 text-center text-sm text-muted">Memuat...</p>
         )}
       </div>
-      <div className={activeTab === "setting" ? "animate-screen-enter" : "hidden"}>
+      <div className={activeTab === "setting" && !trashOpen ? "animate-screen-enter" : "hidden"}>
         {data ? (
           <SettingsView data={data} store={store} onRefresh={refresh} />
         ) : (

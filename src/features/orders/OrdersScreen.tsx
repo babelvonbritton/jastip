@@ -57,6 +57,7 @@ export default function OrdersScreen({
   onEditProduct,
   onQuickAddOrder,
   onOpenInvoice,
+  onOpenTrash,
   customersResetNonce,
   productsResetNonce,
   lunasInvoiceIds,
@@ -73,6 +74,7 @@ export default function OrdersScreen({
   onEditProduct: (product: Product) => void;
   onQuickAddOrder: (buyerId: number) => void;
   onOpenInvoice: (invoiceId: number) => void;
+  onOpenTrash: () => void;
   customersResetNonce: number;
   productsResetNonce: number;
   lunasInvoiceIds: Set<number>;
@@ -293,6 +295,7 @@ export default function OrdersScreen({
         trashCount={trashCount}
         trashBounce={trashBounce}
         onRefresh={onRefresh}
+        onOpenTrash={onOpenTrash}
       />
 
       <div className="mt-3 flex gap-2" role="tablist" aria-label="Tampilan utama">

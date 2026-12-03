@@ -122,6 +122,20 @@ export default function InvoiceFormModal({
   });
   const [saving, setSaving] = useState(false);
 
+  // The edit originals, captured when the form opens (old
+  // updateSplitInvoiceButton): the split button only shows when the
+  // original batch was the 🛒 default and the user moved it to a new
+  // batch while unchecking at least one original order.
+  const [original, setOriginal] = useState<{
+    orderIds: number[];
+    batch: string;
+    ongkir: number;
+    ongkir2: number;
+    ongkir3: number;
+    diskon: number;
+    manualPrice: number | null;
+  } | null>(null);
+
   const sortedBuyers = useMemo(
     () => [...buyers].sort((a, b) => (a.name || "").localeCompare(b.name || "", "id")),
     [buyers],
@@ -145,7 +159,10 @@ export default function InvoiceFormModal({
       setOngkir3("");
       setDiskon("");
       setShowOngkir2(false);
-      setBatch("");
+      // The old app defaults a new invoice's batch to 🛒 (old
+      // L6409-6411); the user may edit it freely afterwards.
+      setBatch("🛒");
+      setOriginal(null);
       const now = new Date();
       setMonth(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`);
       setNote(DEFAULT_NOTE);
@@ -166,6 +183,15 @@ export default function InvoiceFormModal({
       setDiskon(inv.diskon ? String(inv.diskon) : "");
       setShowOngkir2(Boolean(inv.ongkir2));
       setBatch(inv.batch || "");
+      setOriginal({
+        orderIds: [...inv.orderIds],
+        batch: inv.batch || "",
+        ongkir: inv.ongkir || 0,
+        ongkir2: inv.ongkir2 || 0,
+        ongkir3: inv.ongkir3 || 0,
+        diskon: inv.diskon || 0,
+        manualPrice: inv.manualPrice ?? null,
+      });
       setMonth(inv.month || "");
       setNote(inv.note || "");
       setCheckedIds(new Set(inv.orderIds));
@@ -257,15 +283,17 @@ export default function InvoiceFormModal({
       ? `≈ ${rp(Math.round(parseFloat(manualPriceInput) * kursJual))}`
       : "";
 
-  async function handleSave() {
+  // The form's values as a store input, or null (with a toast) when
+  // the buyer or the order selection is invalid.
+  function buildInput() {
     if (buyerId == null) {
       toast("Pilih customer!");
-      return;
+      return null;
     }
     const selected = available.filter((o) => checkedIds.has(o.id)).map((o) => o.id);
     if (selected.length === 0) {
       toast("Pilih minimal 1 pesanan!");
-      return;
+      return null;
     }
     const mpVal = parseFloat(manualPriceInput);
     const manualPrice =
@@ -274,20 +302,25 @@ export default function InvoiceFormModal({
         : manualCurrency === "jpy"
           ? Math.round(mpVal * kursJual)
           : mpVal;
+    return {
+      buyerId,
+      orderIds: selected,
+      manualPrice,
+      ongkir: parseFloat(ongkir) || 0,
+      ongkir2: showOngkir2 ? parseFloat(ongkir2) || 0 : 0,
+      ongkir3: parseFloat(ongkir3) || 0,
+      diskon: parseFloat(diskon) || 0,
+      batch: batch.trim(),
+      month,
+      note,
+    };
+  }
+
+  async function handleSave() {
+    const input = buildInput();
+    if (!input) return;
     setSaving(true);
     try {
-      const input = {
-        buyerId,
-        orderIds: selected,
-        manualPrice,
-        ongkir: parseFloat(ongkir) || 0,
-        ongkir2: showOngkir2 ? parseFloat(ongkir2) || 0 : 0,
-        ongkir3: parseFloat(ongkir3) || 0,
-        diskon: parseFloat(diskon) || 0,
-        batch: batch.trim(),
-        month,
-        note,
-      };
       if (form?.mode === "edit") {
         const inv = await store.updateInvoice(form.invoice.id, input);
         toast(`Invoice #${inv.invNo} diperbarui!`);
@@ -306,9 +339,68 @@ export default function InvoiceFormModal({
     }
   }
 
+  // "Simpan sebagai Invoice Baru" (old saveAsSplitInvoice): a new
+  // invoice from the current form with only the still-checked orders;
+  // the old invoice keeps the unchecked orders at the 🛒 batch.
+  async function handleSplit() {
+    const input = buildInput();
+    if (!input || !original || form?.mode !== "edit") return;
+    setSaving(true);
+    try {
+      const uncheckedCount = original.orderIds.filter(
+        (id) => !input.orderIds.includes(id),
+      ).length;
+      const newInv = await store.splitInvoice({
+        invoiceId: form.invoice.id,
+        buyerId: input.buyerId,
+        selectedOrderIds: input.orderIds,
+        batch: input.batch,
+        month: input.month,
+        note: input.note,
+        ongkir: input.ongkir,
+        ongkir2: input.ongkir2,
+        ongkir3: input.ongkir3,
+        diskon: input.diskon,
+        manualPrice: input.manualPrice,
+        originalOrderIds: original.orderIds,
+        originalOngkir: original.ongkir,
+        originalOngkir2: original.ongkir2,
+        originalOngkir3: original.ongkir3,
+        originalDiskon: original.diskon,
+        originalManualPrice: original.manualPrice,
+      });
+      toast(
+        `#INV${newInv.invNo} (${newInv.batch}) dibuat, ${newInv.orderIds.length} pesanan.` +
+          (uncheckedCount === 0
+            ? " Invoice lama kosong & dihapus."
+            : ` Sisa ${uncheckedCount} pesanan tetap di 🛒.`),
+      );
+      await onSaved(newInv.id, true);
+      onClose();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Gagal menyimpan invoice baru");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const title =
     form?.mode === "edit" ? `Edit Invoice #${form.invoice.invNo}` : "Buat Invoice Baru";
   const allOpen = Object.values(sections).every(Boolean);
+
+  // Split shows only when editing AND the original batch was the
+  // 🛒 default AND the current batch is a new non-default batch AND
+  // at least one original order is unchecked AND at least one order
+  // is still checked (old updateSplitInvoiceButton).
+  const showSplit =
+    form?.mode === "edit" &&
+    original != null &&
+    (original.batch === "" || original.batch === "🛒") &&
+    batch.trim() !== "" &&
+    batch.trim() !== "🛒" &&
+    batch.trim() !== original.batch &&
+    original.orderIds.some((id) => !checkedIds.has(id)) &&
+    checkedIds.size > 0;
 
   return (
     <Modal open={form !== null} onClose={onClose} title={title}>
@@ -590,6 +682,18 @@ export default function InvoiceFormModal({
               ) : null}
             </div>
           </Section>
+        ) : null}
+
+        {showSplit ? (
+          <button
+            type="button"
+            id="ni-split-btn"
+            onClick={() => void handleSplit()}
+            disabled={saving}
+            className="mb-2 inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-teal-brand px-4 py-2.5 text-sm font-bold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.99] disabled:opacity-60"
+          >
+            Simpan sebagai Invoice Baru
+          </button>
         ) : null}
 
         <button

@@ -9,14 +9,12 @@ export default function HomePage() {
       >
         Lewati ke konten utama
       </a>
+      {/* No footer anywhere in the app (mobile-first): the version
+          string lives in Settings > Informasi aplikasi. The main's
+          pb-28 is the floating-nav clearance. */}
       <main id="konten-utama" className="mx-auto max-w-3xl px-4 pb-28">
         <BerandaShell />
       </main>
-      <footer className="border-t border-line bg-cream pb-24">
-        <div className="mx-auto max-w-3xl px-4 py-5 text-sm">
-          <p>© 2026 Alzam A · v0.9.0</p>
-        </div>
-      </footer>
     </>
   );
 }
