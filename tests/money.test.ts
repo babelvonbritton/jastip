@@ -140,9 +140,11 @@ describe("orderTotals", () => {
     expect(before.profitKurs).toBe(16800);
   });
 
-  it("follows the current default for an order without a stored kurs", () => {
-    // No stored kurs (kursJualCustom 0, kursBeli 0) is a fallback to
-    // the current default — correct behaviour, not a violation.
+  it("prices a not-yet-saved draft at the passed default (formation)", () => {
+    // No stored kurs (kursJualCustom 0, kursBeli 0) is a draft being
+    // formed: the passed kj/kb is the formation default. The store
+    // stamps the kurs on save, so a persisted order never reaches
+    // this branch — its stored kurs always wins (see the test above).
     const o = order({ jpy: 1200, kursJualCustom: 0, kursBeli: 0 });
     expect(orderTotals(o, 130, 125).sell).toBe(156000);
     expect(orderTotals(o, 130, 125).modal).toBe(150000);

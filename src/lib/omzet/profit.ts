@@ -37,6 +37,8 @@ export function profitOfInv(
   let tExtra = 0;
   for (const o of orders) {
     const j = o.jpy || 0;
+    // Stored kurs wins (v1.0.1 freeze): the fallback is dead for a
+    // persisted order — it only covers a draft not yet saved.
     const kb = o.kursBeli || kursBeli;
     const { sell, extra } = itemSell(o, kursJual);
     const modal = itemModal(o, kb);
@@ -489,6 +491,8 @@ export function buildBatchCsv(
       .filter(Boolean) as Order[];
     for (const o of orders) {
       const j = o.jpy || 0;
+      // Stored kurs wins (v1.0.1 freeze): the fallback is dead for a
+      // persisted order — it only covers a draft not yet saved.
       const kb = o.kursBeli || kursBeli;
       const { sell, extra, qty } = itemSell(o, kursJual);
       const modal = itemModal(o, kb);

@@ -531,8 +531,10 @@ function CurrentProfit({
           {rows.map((r) => (
             <tr key={r.o.id} className="border-b border-line last:border-b-0">
               <td className={`${moneyCell} font-bold text-maroon-deep`}>
-                {r.o.code || "—"}
-                {r.qty > 1 ? <span className="font-semibold text-muted"> ×{r.qty}</span> : null}
+                <FadeMarquee>
+                  {r.o.code || "—"}
+                  {r.qty > 1 ? <span className="font-semibold text-muted"> ×{r.qty}</span> : null}
+                </FadeMarquee>
                 {r.extra > 0 ? (
                   <span className="block text-[11px] font-semibold text-teal-brand">
                     +Shipping JP-ID {rp(r.extra)}
@@ -730,8 +732,10 @@ function BatchProfit({
                           return (
                             <tr key={o.id} className="border-b border-line text-xs last:border-b-0">
                               <td className={`${moneyCell} text-muted`}>
-                                {o.code || "—"}
-                                {qty > 1 ? <span className="text-maroon-deep"> ×{qty}</span> : null}
+                                <FadeMarquee>
+                                  {o.code || "—"}
+                                  {qty > 1 ? <span className="text-maroon-deep"> ×{qty}</span> : null}
+                                </FadeMarquee>
                                 {extra > 0 ? (
                                   <span className="block text-[11px] text-teal-brand">
                                     +Shipping JP-ID {rp(extra)}
