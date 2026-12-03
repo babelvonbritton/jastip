@@ -9,4 +9,4 @@ Jangkar lama: `DataManager.exportZIP`, `DataManager.importFromText`,
 
 Status: format lama sudah diimplementasi di v0.1.0
 (`src/lib/backup/legacy.ts`, dengan unit test). UI ekspor/impor
-menyusul pada slice ini.
+landed in this slice.

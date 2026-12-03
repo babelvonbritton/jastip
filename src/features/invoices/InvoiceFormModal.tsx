@@ -208,6 +208,7 @@ export default function InvoiceFormModal({
     const buyer = buyers.find((b) => b.id === buyerId);
     const editIds = form?.mode === "edit" ? form.invoice.orderIds : [];
     const list = orders.filter((o) => {
+      if (o.archived) return false;
       const mine = o.buyerId === buyerId || (o.buyerId == null && buyer && o.buyerName === buyer.name);
       if (!mine) return false;
       if (!o.invNo) return true;

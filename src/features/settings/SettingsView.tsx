@@ -3,9 +3,9 @@
 // ZIP restore (v0.9.0) and the error log (v0.9.0) and the danger
 // zone — plus the Privacy + Terms pages, which are new in v0.8.0
 // and do not exist in the old app. The backup bar lives on Beranda
-// (and Invoice/Omzet), NOT here. The archive card, the photo-cleanup
-// card and the integrity check from the old screen are NOT here: they
-// belong to the Arsip slice (see STAGE_LOG).
+// (and Invoice/Omzet), NOT here. The archive card and the
+// photo-cleanup card from the old screen live on the Arsip screen
+// (v0.11.0); the integrity check is still not ported.
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -35,16 +35,20 @@ function Section({
   children,
   dirty = false,
   action,
+  id,
 }: {
   title: string;
   icon: IconName;
   children?: React.ReactNode;
   dirty?: boolean;
   action?: React.ReactNode;
+  // Anchor id for jump-to-section (the Backup module entry scrolls
+  // here). scroll-mt keeps the section clear of the sticky header.
+  id?: string;
 }) {
   const hasBody = children != null;
   return (
-    <section className="mb-4 rounded-xl border border-line bg-cream p-4 shadow-sm">
+    <section id={id} className="mb-4 scroll-mt-24 rounded-xl border border-line bg-cream p-4 shadow-sm">
       <h2
         className={`flex items-center gap-2 text-sm font-bold text-maroon-deep ${
           hasBody ? "mb-3" : ""
@@ -108,11 +112,28 @@ export default function SettingsView({
   data,
   store,
   onRefresh,
+  scrollToSection,
+  onScrollToSectionConsumed,
 }: {
   data: OrdersData;
   store: OrdersStore;
   onRefresh: () => Promise<unknown>;
+  // Jump target requested by the shell (the Backup module entry).
+  // Consumed once the scroll lands.
+  scrollToSection?: string | null;
+  onScrollToSectionConsumed?: () => void;
 }) {
+  // The shell's scroll-to-top effect runs after this component's
+  // effects in the same commit, so the jump is deferred a macrotask
+  // — otherwise the top-scroll would undo it.
+  useEffect(() => {
+    if (scrollToSection !== "backup") return;
+    const t = window.setTimeout(() => {
+      document.getElementById("backup-restore")?.scrollIntoView();
+      onScrollToSectionConsumed?.();
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [scrollToSection, onScrollToSectionConsumed]);
   const [view, setView] = useState<"main" | "privacy" | "terms">("main");
   const [counts, setCounts] = useState<{
     orders: number;
@@ -545,7 +566,7 @@ export default function SettingsView({
           </p>
         </Section>
 
-        <Section title="Backup &amp; Restore" icon="download">
+        <Section title="Backup &amp; Restore" icon="download" id="backup-restore">
           <div className="flex flex-col items-start gap-2">
             <button
               type="button"

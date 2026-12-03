@@ -25,6 +25,8 @@ export type IconName =
   | "phone"
   | "back"
   | "save"
+  | "archive"
+  | "clock"
   | "trash"
   | "tag"
   | "download"
@@ -175,6 +177,15 @@ const PATHS: Record<IconName, ReactNode> = {
       <polyline points="7 3 7 8 15 8" />
     </>
   ),
+  // Feather "archive" (old app's archive button + Settings card icon,
+  // v18.16.9 L1677/L2047): the box, not the floppy-disk "save".
+  archive: (
+    <>
+      <polyline points="21 8 21 21 3 21 3 8" />
+      <rect x="1" y="3" width="22" height="5" />
+      <line x1="10" y1="12" x2="14" y2="12" />
+    </>
+  ),
   trash: (
     <>
       <polyline points="3 6 5 6 21 6" />
@@ -256,6 +267,14 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
       <line x1="12" y1="9" x2="12" y2="13" />
       <line x1="12" y1="17" x2="12.01" y2="17" />
+    </>
+  ),
+  // Feather "clock" (old app's archive/photo-cleanup stat badge,
+  // v18.16.9 L2050/L2078).
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <polyline points="12 6 12 12 16 14" />
     </>
   ),
   edit: (

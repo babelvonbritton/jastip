@@ -17,22 +17,27 @@ import InvoiceFormModal, { type InvoiceFormState } from "@/features/invoices/Inv
 import OmzetScreen from "@/features/omzet/OmzetScreen";
 import SettingsView from "@/features/settings/SettingsView";
 import TrashView from "@/features/trash/TrashView";
+import ArchiveView from "@/features/archive/ArchiveView";
 import OrdersScreen from "./OrdersScreen";
 import OrderFormModal, { type OrderFormState } from "./OrderFormModal";
 import PaymentModal from "./PaymentModal";
 
-// Modules still to come, shown under the Beranda screen only. Omzet
-// and Setting have their own screens now, so they are not listed here.
-// Kalkulator landed in v0.5.0, Pembeli in v0.6.0 and Produk in
-// v0.7.0, so their entries open the real screens instead of a
-// "Segera hadir" badge.
-const upcoming = [
-  { id: "modul-kalkulator", title: "Kalkulator", text: "Hitung gabungan tagihan tanpa mengubah data pesanan.", done: true, open: "kalkulator" as const },
-  { id: "modul-pembeli", title: "Pembeli", text: "Daftar pembeli beserta kota dan riwayat pesanannya.", done: true, open: "pembeli" as const },
-  { id: "modul-produk", title: "Produk", text: "Katalog produk titipan beserta fotonya.", done: true, open: "produk" as const },
-  { id: "modul-sampah", title: "Sampah", text: "Pulihkan atau hapus permanen pesanan dan produk yang terhapus.", done: true, open: "sampah" as const },
-  { id: "modul-arsip", title: "Arsip", text: "Arsipkan pesanan lama dan bersihkan foto lama secara berkala." },
-  { id: "modul-backup", title: "Backup dan Restore", text: "Ekspor dan impor seluruh data sebagai file ZIP." },
+// Module shortcuts under the Beranda screen only. Omzet and Setting
+// have their own screens, so they are not listed here. Every module
+// is done now (Kalkulator v0.5.0, Pembeli v0.6.0, Produk v0.7.0,
+// Sampah v0.10.0, Arsip + Backup v0.11.0), so the list is a plain
+// directory with no heading and no construction badges — the
+// under-construction section went away in v0.11.0 once the last two
+// entries landed. Kalkulator has no nav tab, so this list and the
+// Hitung button are its entries; Arsip and Backup are only reachable
+// from here (Backup opens the Backup & Restore section in Settings).
+const modules = [
+  { id: "modul-kalkulator", title: "Kalkulator", text: "Hitung gabungan tagihan tanpa mengubah data pesanan.", open: "kalkulator" as const },
+  { id: "modul-pembeli", title: "Pembeli", text: "Daftar pembeli beserta kota dan riwayat pesanannya.", open: "pembeli" as const },
+  { id: "modul-produk", title: "Produk", text: "Katalog produk titipan beserta fotonya.", open: "produk" as const },
+  { id: "modul-sampah", title: "Sampah", text: "Pulihkan atau hapus permanen pesanan dan produk yang terhapus.", open: "sampah" as const },
+  { id: "modul-arsip", title: "Arsip", text: "Arsipkan pesanan lama dan bersihkan foto lama secara berkala.", open: "arsip" as const },
+  { id: "modul-backup", title: "Backup dan Restore", text: "Ekspor dan impor seluruh data sebagai file ZIP.", open: "backup" as const },
 ];
 
 // Beranda owns the lifted modal state: the add/edit/reorder form and
@@ -49,6 +54,11 @@ export default function BerandaShell() {
   // opened from any backup bar or the Beranda roadmap, closed by its
   // own back button or by switching tabs.
   const [trashOpen, setTrashOpen] = useState(false);
+  // Arsip is the same kind of overlay screen (v0.11.0).
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  // Which Settings section to scroll to after a tab switch — the
+  // Backup module entry jumps to Backup & Restore (v0.11.0).
+  const [settingsSection, setSettingsSection] = useState<string | null>(null);
   const [orderForm, setOrderForm] = useState<OrderFormState | null>(null);
   const [buyerForm, setBuyerForm] = useState<BuyerFormState | null>(null);
   // Bumped to switch the Beranda screen to the Customer view and
@@ -118,17 +128,19 @@ export default function BerandaShell() {
   // Opening or closing an overlay screen scrolls to the top too.
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [activeTab, calcOpen, trashOpen]);
+  }, [activeTab, calcOpen, trashOpen, archiveOpen]);
 
   function selectTab(tab: TabId) {
     setCalcOpen(false);
     setTrashOpen(false);
+    setArchiveOpen(false);
     setActiveTab(tab);
   }
 
   function openCustomers() {
     setCalcOpen(false);
     setTrashOpen(false);
+    setArchiveOpen(false);
     setActiveTab("beranda");
     setCustomersNonce((n) => n + 1);
   }
@@ -136,8 +148,21 @@ export default function BerandaShell() {
   function openProducts() {
     setCalcOpen(false);
     setTrashOpen(false);
+    setArchiveOpen(false);
     setActiveTab("beranda");
     setProductsNonce((n) => n + 1);
+  }
+
+  // The Backup module entry jumps to the Backup & Restore section
+  // in Settings (v0.11.0) instead of opening its own screen — the
+  // old app has no dedicated backup screen; export + restore live
+  // in the backup bar and Settings.
+  function openBackup() {
+    setCalcOpen(false);
+    setTrashOpen(false);
+    setArchiveOpen(false);
+    setActiveTab("setting");
+    setSettingsSection("backup");
   }
 
   const lunasIds = useMemo(
@@ -164,7 +189,7 @@ export default function BerandaShell() {
           cheap class change; the enter animation replays because the
           class is re-added when the screen is shown. Filter/search
           state also survives a switch now. */}
-      <div className={activeTab === "beranda" && !calcOpen && !trashOpen ? "animate-screen-enter" : "hidden"}>
+      <div className={activeTab === "beranda" && !calcOpen && !trashOpen && !archiveOpen ? "animate-screen-enter" : "hidden"}>
         <section id="beranda" aria-labelledby="judul-beranda">
             <header className="sticky top-0 z-40 -mx-4 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur-sm">
               <h1 id="judul-beranda" className="font-serif text-lg font-bold leading-6 text-maroon-deep">
@@ -197,47 +222,30 @@ export default function BerandaShell() {
             ) : (
               <p className="py-10 text-center text-sm text-muted">Memuat...</p>
             )}
-            <section aria-labelledby="judul-segera" className="border-t border-line py-8">
-              <h2 id="judul-segera" className="text-xl font-bold">
-                Yang sedang dibangun
-              </h2>
-              <p className="mt-2 text-sm leading-relaxed text-muted">
-                Pesanan sudah bisa dipakai di atas. Modul di bawah ini menyusul pada versi berikutnya,
-                dengan tampilan dan fitur yang sama seperti aplikasi lama.
-              </p>
-              <ul className="mt-6 space-y-5">
-                {upcoming.map((item) =>
-                  item.done ? (
-                    <li key={item.id} className="scroll-mt-28">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (item.open === "pembeli") openCustomers();
-                          else if (item.open === "produk") openProducts();
-                          else if (item.open === "sampah") setTrashOpen(true);
-                          else setCalcOpen(true);
-                        }}
-                        className="block w-full border-l-2 border-maroon pl-4 text-left motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.99]"
-                      >
-                        <p className="font-semibold text-maroon-deep">
-                          {item.title}{" "}
-                          <span className="ml-1 font-bold text-maroon">Buka ›</span>
-                        </p>
-                        <p className="mt-1 text-sm leading-relaxed text-muted">{item.text}</p>
-                      </button>
-                    </li>
-                  ) : (
-                    <li key={item.id} id={item.id} className="scroll-mt-28 border-l-2 border-maroon pl-4">
-                      <p className="font-semibold">
+            <section aria-label="Modul" className="border-t border-line py-8">
+              <ul className="space-y-5">
+                {modules.map((item) => (
+                  <li key={item.id} className="scroll-mt-28">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (item.open === "pembeli") openCustomers();
+                        else if (item.open === "produk") openProducts();
+                        else if (item.open === "sampah") setTrashOpen(true);
+                        else if (item.open === "arsip") setArchiveOpen(true);
+                        else if (item.open === "backup") openBackup();
+                        else setCalcOpen(true);
+                      }}
+                      className="block w-full border-l-2 border-maroon pl-4 text-left motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.99]"
+                    >
+                      <p className="font-semibold text-maroon-deep">
                         {item.title}{" "}
-                        <span className="ml-1 rounded bg-paper px-2 py-0.5 text-xs font-medium text-muted ring-1 ring-line">
-                          Segera hadir
-                        </span>
+                        <span className="ml-1 font-bold text-maroon">Buka ›</span>
                       </p>
                       <p className="mt-1 text-sm leading-relaxed text-muted">{item.text}</p>
-                    </li>
-                  ),
-                )}
+                    </button>
+                  </li>
+                ))}
               </ul>
             </section>
           </section>
@@ -267,7 +275,19 @@ export default function BerandaShell() {
           <p className="py-10 text-center text-sm text-muted">Memuat...</p>
         )}
       </div>
-      <div className={activeTab === "invoice" && !trashOpen ? "animate-screen-enter" : "hidden"}>
+      <div className={archiveOpen ? "animate-screen-enter" : "hidden"}>
+        {data ? (
+          <ArchiveView
+            store={store}
+            onRefresh={refresh}
+            onBack={() => setArchiveOpen(false)}
+            open={archiveOpen}
+          />
+        ) : (
+          <p className="py-10 text-center text-sm text-muted">Memuat...</p>
+        )}
+      </div>
+      <div className={activeTab === "invoice" && !trashOpen && !archiveOpen ? "animate-screen-enter" : "hidden"}>
         {data ? (
           <InvoicesScreen
               data={data}
@@ -282,16 +302,22 @@ export default function BerandaShell() {
           <p className="py-10 text-center text-sm text-muted">Memuat...</p>
         )}
       </div>
-      <div className={activeTab === "omzet" && !trashOpen ? "animate-screen-enter" : "hidden"}>
+      <div className={activeTab === "omzet" && !trashOpen && !archiveOpen ? "animate-screen-enter" : "hidden"}>
         {data ? (
           <OmzetScreen data={data} store={store} onRefresh={refresh} onOpenTrash={() => setTrashOpen(true)} />
         ) : (
           <p className="py-10 text-center text-sm text-muted">Memuat...</p>
         )}
       </div>
-      <div className={activeTab === "setting" && !trashOpen ? "animate-screen-enter" : "hidden"}>
+      <div className={activeTab === "setting" && !trashOpen && !archiveOpen ? "animate-screen-enter" : "hidden"}>
         {data ? (
-          <SettingsView data={data} store={store} onRefresh={refresh} />
+          <SettingsView
+            data={data}
+            store={store}
+            onRefresh={refresh}
+            scrollToSection={settingsSection}
+            onScrollToSectionConsumed={() => setSettingsSection(null)}
+          />
         ) : (
           <p className="py-10 text-center text-sm text-muted">Memuat...</p>
         )}

@@ -8,7 +8,7 @@ Jangkar lama: `goScreen('invoices')`, layar `screen-invoices`.
 
 Status: selesai diport di v0.3.0 (2026-12-03); Batch, Gabung /
 Pindah Batch, folder, menu ⋮, checkbox bulk select, dan tombol
-split menyusul di v0.10.0 (2026-12-03).
+split landed in v0.10.0 (2026-12-03).
 
 ## Port map (v18.16.9 → v0.3.0)
 

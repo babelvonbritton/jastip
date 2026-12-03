@@ -36,7 +36,7 @@ export default function CustomerProfile({
 }) {
   const [tab, setTab] = useState<ProfileTab>("orders");
   const buyerOrders = useMemo(
-    () => data.orders.filter((o) => o.buyerId === buyer.id),
+    () => data.orders.filter((o) => o.buyerId === buyer.id && !o.archived),
     [data.orders, buyer.id],
   );
   const buyerInvoices = useMemo(

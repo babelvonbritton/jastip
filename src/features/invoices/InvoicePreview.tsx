@@ -273,7 +273,7 @@ export default function InvoicePreview({
                 const due = invoiceItemDue(o, kj, t.isLunas);
                 const img = images.get(o.id);
                 return (
-                  <tr key={o.id} className={`border-b border-line ${o._archived ? "opacity-60" : ""}`}>
+                  <tr key={o.id} className={`border-b border-line ${o._archived || o.archived ? "opacity-60" : ""}`}>
                     <td className="py-2 pr-2 font-bold text-muted">{i + 1}</td>
                     <td className="py-2 pr-2">
                       {img ? (
@@ -296,7 +296,7 @@ export default function InvoicePreview({
                     </td>
                     <td className="py-2 pr-2 font-extrabold text-maroon-deep">
                       {o.code || "—"}
-                      {o._archived ? (
+                      {o._archived || o.archived ? (
                         <span className="ml-1 rounded bg-paper px-1 py-0.5 align-middle text-[9px] font-bold text-muted ring-1 ring-line">
                           Arsip
                         </span>

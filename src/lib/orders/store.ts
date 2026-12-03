@@ -66,6 +66,12 @@ import { buildFullCsv } from "./csv";
 import { SEED } from "./seed";
 import { recentCutoff, todayLocal } from "./money";
 import { trimToRecent } from "./filters";
+import {
+  archiveCutoff,
+  archivableOrders,
+  ordersBefore,
+  photoCleanupCutoff,
+} from "../archive";
 
 export interface OrdersData {
   orders: Order[];
@@ -75,6 +81,25 @@ export interface OrdersData {
   folders: InvoiceFolder[];
   meta: MetaRecord;
   trashCount: number;
+}
+
+// One photo-cleanup target from scanOldPhotos: the order id, whether
+// its own photo exists, and the payment ids whose proofs exist.
+export interface OldPhotoTarget {
+  orderId: number;
+  hasOwnPhoto: boolean;
+  proofPayIds: number[];
+}
+
+// Result of scanOldPhotos (old _scanOldPhotos): the targets plus the
+// counts shown in the confirm dialog. The scan result is what
+// cleanupOldPhotos executes, so the confirmed numbers are exactly
+// the executed numbers.
+export interface OldPhotoScan {
+  targets: OldPhotoTarget[];
+  orderPhotoCount: number;
+  proofPhotoCount: number;
+  cutoff: string;
 }
 
 // Invoice form input (old modal-new-invoice fields). manualPrice is
@@ -454,6 +479,8 @@ export class OrdersStore {
       order.id = input.editId;
       order.payments = prev.payments || [];
       order.batch = prev.batch ?? null;
+      order.archived = prev.archived ?? false;
+      order.archivedAt = prev.archivedAt;
       prevInvNo = prev.invNo ?? null;
       order.statusLog = prev.statusLog || [];
       if (prev.status && prev.status !== input.status) {
@@ -773,7 +800,7 @@ export class OrdersStore {
     const name = buyer?.name ?? "";
     return orders.filter((o) => {
       const mine = o.buyerId === buyerId || (!o.buyerId && !!name && o.buyerName === name);
-      return mine && o.status !== "DELIVERED" && o.status !== "CANCELED";
+      return mine && !o.archived && o.status !== "DELIVERED" && o.status !== "CANCELED";
     }).length;
   }
 
@@ -861,7 +888,7 @@ export class OrdersStore {
   // delete warning never misses an old order.
   async countOrdersForProduct(productId: number): Promise<number> {
     const orders = await this.ordersRepo.listAll();
-    return orders.filter((o) => o.productId === productId).length;
+    return orders.filter((o) => o.productId === productId && !o.archived).length;
   }
 
   // Delete a product to trash (old deleteProduct + TrashManager.trash):
@@ -907,7 +934,7 @@ export class OrdersStore {
     const modifiedInvoices = new Map<number, InvoiceRef>();
     for (const id of ids) {
       const order = orders.find((o) => o.id === id);
-      if (!order || order.status === newStatus || order._archived) continue;
+      if (!order || order.status === newStatus || order._archived || order.archived) continue;
       order.status = newStatus;
       order.statusLog = (order.statusLog || []).concat([
         { status: newStatus, at: new Date().toISOString(), note: "Bulk update" },
@@ -927,6 +954,163 @@ export class OrdersStore {
     }
     for (const inv of modifiedInvoices.values()) await this.invoicesRepo.put(inv);
     return { changed };
+  }
+
+  // ── Arsip (v0.11.0) ──────────────────────────────────────────
+  // Flag-based, unlike the old app's freeze-and-delete: an archived
+  // order stays in the orders table (invoice totals, profit and
+  // Mutasi keep it), hidden from the active list, and "Batalkan
+  // Arsip" brings it back. Photos survive archiving — only the
+  // separate photo cleanup deletes them, like the old app.
+
+  // Archived orders, newest-archived first (mirrors the trash list's
+  // deletedAt-desc order).
+  async listArchivedOrders(): Promise<Order[]> {
+    const archived = await this.ordersRepo.listArchived();
+    return archived.sort(
+      (a, b) =>
+        (b.archivedAt || "").localeCompare(a.archivedAt || "") ||
+        (b.date || "").localeCompare(a.date || ""),
+    );
+  }
+
+  // Archive the selected orders (old archiveSelectedOrders, flag
+  // version: no invoice freeze, no photo delete — both would make
+  // the archive irreversible).
+  async archiveOrders(ids: number[]): Promise<{ archived: number }> {
+    return this.guarded("ARCHIVE", "order.archive", () => this.archiveOrdersInner(ids));
+  }
+
+  private async archiveOrdersInner(ids: number[]): Promise<{ archived: number }> {
+    const today = todayLocal();
+    let archived = 0;
+    for (const id of ids) {
+      const order = await this.ordersRepo.get(id);
+      if (!order || order.archived) continue;
+      order.archived = true;
+      order.archivedAt = today;
+      await this.ordersRepo.put(order);
+      archived++;
+    }
+    return { archived };
+  }
+
+  async unarchiveOrders(ids: number[]): Promise<{ restored: number }> {
+    return this.guarded("ARCHIVE", "order.unarchive", () => this.unarchiveOrdersInner(ids));
+  }
+
+  private async unarchiveOrdersInner(ids: number[]): Promise<{ restored: number }> {
+    let restored = 0;
+    for (const id of ids) {
+      const order = await this.ordersRepo.get(id);
+      if (!order || !order.archived) continue;
+      order.archived = false;
+      order.archivedAt = undefined;
+      await this.ordersRepo.put(order);
+      restored++;
+    }
+    return { restored };
+  }
+
+  // How many orders are old enough to archive (old
+  // updateArchiveCount, which used an IDB date-index count because
+  // the old state was a partial load — the rebuild reads the full
+  // table, so the count comes from the same list the archive runs).
+  async countArchivable(): Promise<{ count: number; cutoff: string }> {
+    const cutoff = archiveCutoff();
+    const orders = await this.ordersRepo.listAll();
+    return { count: archivableOrders(orders, cutoff).length, cutoff };
+  }
+
+  // Archive every order older than 1 year (old archiveOldOrders,
+  // flag version: one bulkPut, no multi-stage progress overlay —
+  // the old overlay existed because freeze + delete was slow and
+  // staged; a flag update is a single atomic write).
+  async archiveOldOrders(): Promise<{ archived: number; cutoff: string }> {
+    return this.guarded("ARCHIVE", "order.archiveOld", () => this.archiveOldOrdersInner());
+  }
+
+  private async archiveOldOrdersInner(): Promise<{ archived: number; cutoff: string }> {
+    const cutoff = archiveCutoff();
+    const today = todayLocal();
+    const orders = await this.ordersRepo.listAll();
+    const targets = archivableOrders(orders, cutoff);
+    for (const o of targets) {
+      o.archived = true;
+      o.archivedAt = today;
+    }
+    if (targets.length) await this.ordersRepo.putMany(targets);
+    return { archived: targets.length, cutoff };
+  }
+
+  // Photo-cleanup scan (old _scanOldPhotos): order photos + payment
+  // proofs on orders older than 6 months. Read-only; the returned
+  // scan is what cleanupOldPhotos executes, so the confirmed numbers
+  // are exactly the executed numbers.
+  async scanOldPhotos(): Promise<OldPhotoScan> {
+    return this.guarded("S02", "photo.scan", () => this.scanOldPhotosInner());
+  }
+
+  private async scanOldPhotosInner(): Promise<OldPhotoScan> {
+    const cutoff = photoCleanupCutoff();
+    const orders = await this.ordersRepo.listAll();
+    const targets: OldPhotoTarget[] = [];
+    let orderPhotoCount = 0;
+    let proofPhotoCount = 0;
+    for (const o of ordersBefore(orders, cutoff)) {
+      const hasOwnPhoto = !!(await this.imagesRepo.get(o.id));
+      const proofPayIds = (o.payments ?? [])
+        .filter((p) => p.hasProof)
+        .map((p) => p.id);
+      if (hasOwnPhoto || proofPayIds.length) {
+        targets.push({ orderId: o.id, hasOwnPhoto, proofPayIds });
+        if (hasOwnPhoto) orderPhotoCount++;
+        proofPhotoCount += proofPayIds.length;
+      }
+    }
+    return { targets, orderPhotoCount, proofPhotoCount, cutoff };
+  }
+
+  // Execute a photo-cleanup scan (old cleanupOldPhotos): delete the
+  // images and reset hasProof on the affected payments, so the UI
+  // stops offering proof thumbnails. Order and payment records
+  // themselves are untouched.
+  async cleanupOldPhotos(scan: OldPhotoScan): Promise<{ orderPhotos: number; proofs: number }> {
+    return this.guarded("CLEANUP", "photo.cleanup", () => this.cleanupOldPhotosInner(scan));
+  }
+
+  private async cleanupOldPhotosInner(scan: OldPhotoScan): Promise<{
+    orderPhotos: number;
+    proofs: number;
+  }> {
+    let orderPhotos = 0;
+    let proofs = 0;
+    for (const t of scan.targets) {
+      const order = await this.ordersRepo.get(t.orderId);
+      if (!order) continue;
+      // The order record only changes when a proof flag flips (the
+      // order photo lives in the images store; the record stores
+      // img '' already) — save only then, like the old app.
+      let changed = false;
+      if (t.hasOwnPhoto) {
+        await this.imagesRepo.delete(t.orderId);
+        orderPhotos++;
+      }
+      if (t.proofPayIds.length) {
+        for (const payId of t.proofPayIds) {
+          await this.imagesRepo.delete(proofKey(t.orderId, payId));
+        }
+        for (const p of order.payments ?? []) {
+          if (t.proofPayIds.includes(p.id) && p.hasProof) {
+            p.hasProof = false;
+            changed = true;
+          }
+        }
+        proofs += t.proofPayIds.length;
+      }
+      if (changed) await this.ordersRepo.put(order);
+    }
+    return { orderPhotos, proofs };
   }
 
   // nextInvNo — the old rule: latest invNo + 1 from the actual data,

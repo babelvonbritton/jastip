@@ -286,7 +286,7 @@ export default function InvoicePrintPaper({
                 return (
                   <tr
                     key={o.id}
-                    className={o._archived ? "bg-paper opacity-[0.52]" : ""}
+                    className={o._archived || o.archived ? "bg-paper opacity-[0.52]" : ""}
                   >
                     <td className={`${tdCls} font-bold text-muted`}>{i + 1}</td>
                     <td className={tdCls}>
@@ -312,7 +312,7 @@ export default function InvoicePrintPaper({
                     </td>
                     <td className={`${tdCls} text-[0.7rem] font-extrabold text-maroon-deep`}>
                       {o.code || "—"}
-                      {o._archived ? (
+                      {o._archived || o.archived ? (
                         <span className="ml-1 rounded bg-paper px-1 py-0.5 align-middle text-[9px] font-bold text-muted ring-1 ring-line">
                           Arsip
                         </span>
@@ -341,7 +341,7 @@ export default function InvoicePrintPaper({
                       ) : null}
                     </td>
                     <td
-                      className={`${tdCls} text-right font-bold ${o._archived ? "text-muted" : "text-maroon-deep"}`}
+                      className={`${tdCls} text-right font-bold ${o._archived || o.archived ? "text-muted" : "text-maroon-deep"}`}
                     >
                       {rp(due)}
                     </td>

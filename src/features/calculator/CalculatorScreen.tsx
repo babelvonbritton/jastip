@@ -133,7 +133,8 @@ export default function CalculatorScreen({
   }
 
   const pickerOrders = useMemo(() => {
-    const sorted = sortCalcOrders(fullOrders);
+    // Archived orders are history, not calculable (v0.11.0).
+    const sorted = sortCalcOrders(fullOrders.filter((o) => !o.archived));
     if (!debouncedQuery.trim()) return sorted;
     return sorted.filter((o) =>
       matchesCalcQuery(o, calcOrderDetails(o, productsById), debouncedQuery),

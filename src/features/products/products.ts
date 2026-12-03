@@ -24,8 +24,10 @@ export function productPriceRp(p: Product, kursJual: number): number {
 }
 
 // Orders that use this product (old renderProductsView orderCount).
+// Archived orders don't count — the old app deleted them, so its
+// counts were active-only.
 export function productOrderCount(orders: Order[], productId: number): number {
-  return orders.filter((o) => o.productId === productId).length;
+  return orders.filter((o) => o.productId === productId && !o.archived).length;
 }
 
 // Price split on save (old saveProduct): the modal input is one
