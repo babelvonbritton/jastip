@@ -210,7 +210,7 @@ export default function InvoicesScreen({
 
   return (
     <section id="modul-invoice" aria-labelledby="judul-invoice" className="scroll-mt-28">
-      <div className="animate-screen-enter">
+      <div>
         <header className="sticky top-0 z-40 -mx-4 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur-sm">
           <h1 id="judul-invoice" className="font-serif text-lg font-bold leading-6 text-maroon-deep">
             Invoice
