@@ -7,6 +7,7 @@ import { OrdersStore, type OrdersData } from "@/lib/orders/store";
 import type { Order, Product } from "@/lib/orders/types";
 import BottomNav, { type TabId } from "@/components/BottomNav";
 import ToastHost from "@/components/ToastHost";
+import CalculatorScreen from "@/features/calculator/CalculatorScreen";
 import InvoicesScreen from "@/features/invoices/InvoicesScreen";
 import InvoiceFormModal, { type InvoiceFormState } from "@/features/invoices/InvoiceFormModal";
 import OmzetScreen from "@/features/omzet/OmzetScreen";
@@ -50,8 +51,10 @@ function PlaceholderScreen({
 
 // Modules still to come, shown under the Beranda screen only. Omzet
 // and Setting have their own screens now, so they are not listed here.
+// Kalkulator landed in v0.5.0, so its entry opens the real screen
+// instead of a "Segera hadir" badge.
 const upcoming = [
-  { id: "modul-kalkulator", title: "Kalkulator", text: "Hitung harga jual dari harga beli yen dan kurs yang berlaku." },
+  { id: "modul-kalkulator", title: "Kalkulator", text: "Hitung gabungan tagihan tanpa mengubah data pesanan.", done: true },
   { id: "modul-pembeli", title: "Pembeli", text: "Daftar pembeli beserta kota dan riwayat pesanannya." },
   { id: "modul-produk", title: "Produk", text: "Katalog produk titipan beserta fotonya." },
   { id: "modul-sampah", title: "Sampah", text: "Pulihkan atau hapus permanen pesanan dan produk yang terhapus." },
@@ -65,6 +68,10 @@ export default function BerandaShell() {
   const store = useMemo(() => OrdersStore.create(createJastipDatabase()), []);
   const [data, setData] = useState<OrdersData | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>("beranda");
+  // Kalkulator is a screen, never a nav tab (old app): it opens over
+  // Beranda and the back button returns. It stays mounted like the
+  // other screens, so its canvas survives tab switches.
+  const [calcOpen, setCalcOpen] = useState(false);
   const [orderForm, setOrderForm] = useState<OrderFormState | null>(null);
   const [paymentOrder, setPaymentOrder] = useState<Order | null>(null);
   const [invoiceForm, setInvoiceForm] = useState<InvoiceFormState | null>(null);
@@ -95,6 +102,7 @@ export default function BerandaShell() {
 
   // Switching tabs always starts at the top, like the old goScreen;
   // a FAB jump to a roadmap module lands on its entry instead.
+  // Opening or closing the calculator scrolls to the top too.
   useEffect(() => {
     const id = pendingModuleRef.current;
     pendingModuleRef.current = null;
@@ -105,7 +113,12 @@ export default function BerandaShell() {
     } else {
       window.scrollTo(0, 0);
     }
-  }, [activeTab]);
+  }, [activeTab, calcOpen]);
+
+  function selectTab(tab: TabId) {
+    setCalcOpen(false);
+    setActiveTab(tab);
+  }
 
   function jumpToModule(id: string) {
     if (activeTab === "beranda") {
@@ -140,7 +153,7 @@ export default function BerandaShell() {
           cheap class change; the enter animation replays because the
           class is re-added when the screen is shown. Filter/search
           state also survives a switch now. */}
-      <div className={activeTab === "beranda" ? "animate-screen-enter" : "hidden"}>
+      <div className={activeTab === "beranda" && !calcOpen ? "animate-screen-enter" : "hidden"}>
         <section id="beranda" aria-labelledby="judul-beranda">
             <header className="sticky top-0 z-40 -mx-4 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur-sm">
               <h1 id="judul-beranda" className="font-serif text-lg font-bold leading-6 text-maroon-deep">
@@ -157,6 +170,7 @@ export default function BerandaShell() {
                 onReorder={(product: Product) => setOrderForm({ mode: "reorder", product })}
                 onPay={(order) => setPaymentOrder(order)}
                 onCreateInvoice={(ids) => setInvoiceForm({ mode: "create", preCheckedIds: ids })}
+                onOpenCalculator={() => setCalcOpen(true)}
                 lunasInvoiceIds={lunasIds}
               />
             ) : (
@@ -171,20 +185,49 @@ export default function BerandaShell() {
                 dengan tampilan dan fitur yang sama seperti aplikasi lama.
               </p>
               <ul className="mt-6 space-y-5">
-                {upcoming.map((item) => (
-                  <li key={item.id} id={item.id} className="scroll-mt-28 border-l-2 border-maroon pl-4">
-                    <p className="font-semibold">
-                      {item.title}{" "}
-                      <span className="ml-1 rounded bg-paper px-2 py-0.5 text-xs font-medium text-muted ring-1 ring-line">
-                        Segera hadir
-                      </span>
-                    </p>
-                    <p className="mt-1 text-sm leading-relaxed text-muted">{item.text}</p>
-                  </li>
-                ))}
+                {upcoming.map((item) =>
+                  item.done ? (
+                    <li key={item.id} className="scroll-mt-28">
+                      <button
+                        type="button"
+                        onClick={() => setCalcOpen(true)}
+                        className="block w-full border-l-2 border-maroon pl-4 text-left motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.99]"
+                      >
+                        <p className="font-semibold text-maroon-deep">
+                          {item.title}{" "}
+                          <span className="ml-1 font-bold text-maroon">Buka ›</span>
+                        </p>
+                        <p className="mt-1 text-sm leading-relaxed text-muted">{item.text}</p>
+                      </button>
+                    </li>
+                  ) : (
+                    <li key={item.id} id={item.id} className="scroll-mt-28 border-l-2 border-maroon pl-4">
+                      <p className="font-semibold">
+                        {item.title}{" "}
+                        <span className="ml-1 rounded bg-paper px-2 py-0.5 text-xs font-medium text-muted ring-1 ring-line">
+                          Segera hadir
+                        </span>
+                      </p>
+                      <p className="mt-1 text-sm leading-relaxed text-muted">{item.text}</p>
+                    </li>
+                  ),
+                )}
               </ul>
             </section>
           </section>
+      </div>
+      <div className={calcOpen ? "animate-screen-enter" : "hidden"}>
+        {data ? (
+          <CalculatorScreen
+            data={data}
+            store={store}
+            lunasInvoiceIds={lunasIds}
+            open={calcOpen}
+            onBack={() => setCalcOpen(false)}
+          />
+        ) : (
+          <p className="py-10 text-center text-sm text-muted">Memuat...</p>
+        )}
       </div>
       <div className={activeTab === "invoice" ? "animate-screen-enter" : "hidden"}>
         {data ? (
@@ -217,7 +260,7 @@ export default function BerandaShell() {
       </div>
       <BottomNav
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={selectTab}
         onJumpToModule={jumpToModule}
         onAddOrder={() => setOrderForm({ mode: "add" })}
         onAddInvoice={() => setInvoiceForm({ mode: "create" })}

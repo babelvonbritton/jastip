@@ -81,6 +81,7 @@ describe("Beranda main view tabs", () => {
         onReorder={noop}
         onPay={noop}
         onCreateInvoice={noop}
+        onOpenCalculator={noop}
         lunasInvoiceIds={new Set()}
       />,
     );

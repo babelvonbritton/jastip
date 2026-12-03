@@ -44,6 +44,26 @@ type ProfitTab = "current" | "batch" | "monthly" | "all";
 const pillBtn =
   "inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]";
 
+// Old .view-toggle/.vtab and .subtabs/.stab (v18.16.9): transparent
+// text tabs riding a paper track; the active tab is a white card
+// with maroon text and a shadow. The maroon/white oval pills from
+// v0.4.0 are gone here — this is the old look.
+const tabTrackCls = "flex gap-1.5 rounded-[10px] bg-paper p-1";
+// The base tab carries no background or text colour: the active and
+// idle states are exclusive, because Tailwind emits bg-transparent
+// after bg-cream (and text-muted after text-maroon), so a base colour
+// would silently win over the active one.
+const vtabCls =
+  "inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-center text-[13px] font-extrabold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]";
+const vtabActiveCls = "bg-cream text-maroon shadow-sm";
+const vtabIdleCls = "bg-transparent text-muted";
+const subtabTrackCls =
+  "no-scrollbar flex gap-1 overflow-x-auto rounded-[10px] bg-paper p-1";
+const stabCls =
+  "shrink-0 whitespace-nowrap rounded-[7px] px-2 py-1.5 text-[11px] font-bold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]";
+const stabActiveCls = "bg-cream text-maroon shadow-sm";
+const stabIdleCls = "bg-transparent text-muted";
+
 function Card({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div className={`rounded-xl border border-line bg-cream p-3 shadow-sm ${className ?? ""}`}>
@@ -52,7 +72,12 @@ function Card({ children, className }: { children: ReactNode; className?: string
   );
 }
 
-// Old .chip: small-caps label over a bold value, optional sub-line.
+// Old .chip (v18.16.9 L494-504): small-caps label over a bold
+// value, optional sub-line. Plain chips are white; .ct is solid
+// teal, .cp solid maroon, .ca solid amber — all with white text.
+// Chips live in a 2-column grid, never three in a row.
+const chipsGridCls = "grid grid-cols-2 gap-2";
+
 function Chip({
   label,
   value,
@@ -62,60 +87,65 @@ function Chip({
   label: string;
   value: string;
   sub?: string;
-  tone?: "net" | "kurs";
+  tone?: "net" | "kurs" | "amber";
 }) {
+  const toneCls =
+    tone === "net"
+      ? "border-transparent bg-maroon text-white"
+      : tone === "kurs"
+        ? "border-transparent bg-teal-brand text-white"
+        : tone === "amber"
+          ? "border-transparent bg-amber text-white"
+          : "border-line bg-cream text-ink";
+  const labelCls = tone ? "text-white" : "text-muted";
   return (
-    <div className="min-w-0 flex-1 rounded-xl border border-line bg-cream px-3 py-2">
-      <div className="text-[10px] font-bold uppercase tracking-wide text-muted">{label}</div>
-      <div
-        className={`truncate text-sm font-extrabold ${
-          tone === "net" ? "text-maroon-deep" : tone === "kurs" ? "text-teal-brand" : "text-ink"
-        }`}
-      >
-        {value}
+    <div className={`min-w-0 rounded-lg border px-3 py-2.5 shadow-sm ${toneCls}`}>
+      <div className={`text-[10px] font-bold uppercase tracking-[0.06em] ${labelCls}`}>
+        {label}
       </div>
-      {sub ? <div className="truncate text-[11px] text-muted">{sub}</div> : null}
+      <div className="text-base font-extrabold">{value}</div>
+      {sub ? (
+        <div className={`mt-0.5 text-[10px] font-semibold ${labelCls}`}>{sub}</div>
+      ) : null}
     </div>
   );
 }
 
-// Old .profit-box: label/value rows with a big total row at the end.
+// Old .profit-box (v18.16.9 L617-626): the old app's maroon blend
+// is not used here — this is SOLID #431407 (var(--p2)), white text.
+// Rows are .81rem with a dimmed label; the big row has a faint
+// white top border and its value in Georgia serif 1.15rem.
 function ProfitBox({
   rows,
   totalLabel,
   totalValue,
 }: {
-  rows: { label: string; value: string; tone?: "neg" | "pos" }[];
+  rows: { label: string; value: string }[];
   totalLabel: string;
   totalValue: string;
 }) {
   return (
-    <Card className="mt-3">
+    <div className="mt-3 rounded-xl bg-maroon-deep px-[1.1rem] py-4 text-white">
       {rows.map((r) => (
         <div
           key={r.label}
-          className="flex items-center justify-between gap-2 border-b border-line py-2 text-sm first:pt-0 last:border-b-0"
+          className="flex items-center justify-between gap-2 py-[0.2rem] text-[13px]"
         >
-          <span className="text-ink2">{r.label}</span>
-          <span
-            className={`font-bold ${
-              r.tone === "neg" ? "text-red-600" : r.tone === "pos" ? "text-green-brand" : "text-ink"
-            }`}
-          >
-            {r.value}
-          </span>
+          <span className="font-semibold text-white/80">{r.label}</span>
+          <span className="font-extrabold">{r.value}</span>
         </div>
       ))}
-      <div className="flex items-center justify-between gap-2 border-t-2 border-maroon/30 pt-2 text-sm font-extrabold text-maroon-deep">
+      <div className="mt-[0.3rem] flex items-center justify-between gap-2 border-t border-white/20 pt-[0.45rem] text-[15px] font-extrabold">
         <span>{totalLabel}</span>
-        <span>{totalValue}</span>
+        <span className="font-serif text-[18px]">{totalValue}</span>
       </div>
-    </Card>
+    </div>
   );
 }
 
-// Old .ptbl: small table with a muted uppercase header, horizontally
-// scrollable on mobile.
+// Old .ptbl (v18.16.9 L942-955): the header is a yellow band —
+// #fef3c7 background, #431407 text, uppercase .61rem w800.
+// The table is horizontally scrollable on mobile.
 function Ptbl({ head, children }: { head: string[]; children: ReactNode }) {
   return (
     <div className="overflow-x-auto">
@@ -125,7 +155,7 @@ function Ptbl({ head, children }: { head: string[]; children: ReactNode }) {
             {head.map((h) => (
               <th
                 key={h}
-                className="whitespace-nowrap border-b border-line px-2 py-1.5 text-left text-[11px] font-bold uppercase tracking-wide text-muted"
+                className="whitespace-nowrap bg-amber-pale px-2.5 py-1.5 text-left text-[10px] font-extrabold uppercase tracking-[0.06em] text-maroon-deep"
               >
                 {h}
               </th>
@@ -138,7 +168,7 @@ function Ptbl({ head, children }: { head: string[]; children: ReactNode }) {
   );
 }
 
-const moneyCell = "px-2 py-1.5 whitespace-nowrap";
+const moneyCell = "px-2.5 py-1.5 whitespace-nowrap";
 const posNeg = (n: number) => (n >= 0 ? "text-green-brand" : "text-red-600");
 
 export default function OmzetScreen({
@@ -209,7 +239,7 @@ export default function OmzetScreen({
           await onRefresh();
         }}
       />
-      <div className="mt-3 flex gap-2" role="tablist" aria-label="Tampilan omzet">
+      <div className={`mt-3 ${tabTrackCls}`} role="tablist" aria-label="Tampilan omzet">
         {(
           [
             { value: "profit", label: "Profit", icon: "trending" as IconName },
@@ -223,9 +253,7 @@ export default function OmzetScreen({
             role="tab"
             aria-selected={view === tab.value}
             onClick={() => setView(tab.value)}
-            className={`${pillBtn} flex-1 justify-center ${
-              view === tab.value ? "bg-maroon text-white shadow-sm" : "bg-cream text-ink2 ring-1 ring-line"
-            }`}
+            className={`${vtabCls} ${view === tab.value ? vtabActiveCls : vtabIdleCls}`}
           >
             <AppIcon name={tab.icon} size={14} />
             {tab.label}
@@ -313,7 +341,7 @@ function ProfitView({
 
   return (
     <div>
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Jenis profit">
+      <div className={subtabTrackCls} role="tablist" aria-label="Jenis profit">
         {subtabs.map((t) => (
           <button
             key={t.value}
@@ -321,9 +349,7 @@ function ProfitView({
             role="tab"
             aria-selected={tab === t.value}
             onClick={() => switchTab(t.value)}
-            className={`${pillBtn} ${
-              tab === t.value ? "bg-maroon text-white shadow-sm" : "bg-cream text-ink2 ring-1 ring-line"
-            }`}
+            className={`${stabCls} ${tab === t.value ? stabActiveCls : stabIdleCls}`}
           >
             {t.label}
           </button>
@@ -411,7 +437,7 @@ function CurrentProfit({
     const modal = itemModal(o, kb);
     return { o, j, kb, sell, extra, qty, modal, pk: sell - modal };
   });
-  const breakdown: { label: string; value: string; tone?: "neg" | "pos" }[] = [
+  const breakdown: { label: string; value: string }[] = [
     { label: "Subtotal Jual", value: rp(p.tSell) },
   ];
   if (p.tExtra > 0) breakdown.push({ label: "+ Shipping JP-ID", value: `+${rp(p.tExtra)}` });
@@ -422,7 +448,7 @@ function CurrentProfit({
     if (inv.ongkir) breakdown.push({ label: "+ Ongkir JP-ID", value: `+${rp(inv.ongkir)}` });
     if (inv.ongkir3) breakdown.push({ label: "+ Ongkir Domestik JP", value: `+${rp(inv.ongkir3)}` });
     if (inv.ongkir2) breakdown.push({ label: "+ Ongkir Domestik", value: `+${rp(inv.ongkir2)}` });
-    if (inv.diskon) breakdown.push({ label: "− Diskon", value: `−${rp(inv.diskon)}`, tone: "neg" });
+    if (inv.diskon) breakdown.push({ label: "− Diskon", value: `−${rp(inv.diskon)}` });
   }
   return (
     <div>
@@ -442,7 +468,7 @@ function CurrentProfit({
           searchPlaceholder="Ketik untuk cari invoice..."
         />
       </div>
-      <div className="flex gap-2">
+      <div className={chipsGridCls}>
         <Chip label="Total ¥" value={`¥${p.tJPY.toLocaleString("id-ID")}`} />
         <Chip label="Profit Kurs" value={rp(p.tPK)} sub={`Kurs jual Rp${kursJual}`} tone="kurs" />
         <Chip label="Net Profit" value={rp(p.net)} tone="net" />
@@ -548,7 +574,7 @@ function BatchProfit({
 
   return (
     <div>
-      <div className="mb-3 flex gap-2">
+      <div className={`mb-3 ${chipsGridCls}`}>
         <Chip label="Total Net Profit" value={rp(gNet)} tone="net" />
       </div>
       {batchKeys.slice(0, shown).map((bk) => {
@@ -610,7 +636,7 @@ function BatchProfit({
                     CSV
                   </button>
                 </div>
-                <div className="mb-3 flex flex-wrap gap-2">
+                <div className={`mb-3 ${chipsGridCls}`}>
                   <Chip
                     label="Total ¥ / Modal"
                     value={`¥${bd.tJPY.toLocaleString("id-ID")} / ${rp(bd.tModal)}`}
@@ -729,7 +755,7 @@ function MonthlyProfit({
               </div>
               <div className="text-sm font-extrabold text-maroon">{rp(md.tNet)}</div>
             </div>
-            <div className="mb-2 flex gap-2">
+            <div className={`mb-2 ${chipsGridCls}`}>
               <Chip label="Total ¥" value={`¥${md.tJPY.toLocaleString("id-ID")}`} />
               <Chip label="Profit Kurs" value={rp(md.tPK)} tone="kurs" />
               <Chip label="Net Profit" value={rp(md.tNet)} tone="net" />
@@ -823,7 +849,7 @@ function AllProfit({
     ) : null;
   return (
     <div>
-      <div className="flex gap-2">
+      <div className={chipsGridCls}>
         <Chip label="Total ¥" value={`¥${gJPY.toLocaleString("id-ID")}`} />
         <Chip label="Profit Kurs" value={rp(gPK)} tone="kurs" />
         <Chip label="Net Profit" value={rp(gNet)} tone="net" />
@@ -854,16 +880,22 @@ function AllProfit({
 
 // ── Operasional ──────────────────────────────────────────────────────
 
-// OpsManager._opsRowsHtml fields, in the old order: value key, label,
-// currency key.
-const OPS_FIELDS: { id: string; label: string; valKey: keyof OpsEntry; curKey: keyof OpsEntry }[] = [
-  { id: "hc", label: "HC (Hand Carry)", valKey: "hc", curKey: "cur_hc" },
-  { id: "ship", label: "Shipping to HC", valKey: "shippingHC", curKey: "cur_ship" },
-  { id: "subongkir", label: "Subsidi Ongkir", valKey: "subsidiOngkir", curKey: "cur_subongkir" },
-  { id: "logistik", label: "Logistik", valKey: "logistik", curKey: "cur_logistik" },
-  { id: "admin", label: "Biaya Admin", valKey: "biayaAdmin", curKey: "cur_admin" },
-  { id: "gantirugi", label: "Ganti Rugi", valKey: "gantiRugi", curKey: "cur_gantirugi" },
-  { id: "diskon", label: "Diskon", valKey: "diskon", curKey: "cur_diskon" },
+// OpsManager._opsRowsHtml fields, in the old order: value key, label
+// (with the old row icon), currency key.
+const OPS_FIELDS: {
+  id: string;
+  label: string;
+  icon: IconName;
+  valKey: keyof OpsEntry;
+  curKey: keyof OpsEntry;
+}[] = [
+  { id: "hc", label: "HC (Hand Carry)", icon: "user", valKey: "hc", curKey: "cur_hc" },
+  { id: "ship", label: "Shipping to HC", icon: "truck", valKey: "shippingHC", curKey: "cur_ship" },
+  { id: "subongkir", label: "Subsidi Ongkir", icon: "gift", valKey: "subsidiOngkir", curKey: "cur_subongkir" },
+  { id: "logistik", label: "Logistik", icon: "logistics", valKey: "logistik", curKey: "cur_logistik" },
+  { id: "admin", label: "Biaya Admin", icon: "payment", valKey: "biayaAdmin", curKey: "cur_admin" },
+  { id: "gantirugi", label: "Ganti Rugi", icon: "warn", valKey: "gantiRugi", curKey: "cur_gantirugi" },
+  { id: "diskon", label: "Diskon", icon: "tag", valKey: "diskon", curKey: "cur_diskon" },
 ];
 
 function OpsView({
@@ -953,7 +985,7 @@ function OpsView({
 
   return (
     <div>
-      <div className="flex gap-2" role="tablist" aria-label="Mode operasional">
+      <div className={tabTrackCls} role="tablist" aria-label="Mode operasional">
         {(
           [
             { value: "month", label: "Per Bulan", icon: "calendar" as IconName },
@@ -966,9 +998,7 @@ function OpsView({
             role="tab"
             aria-selected={mode === t.value}
             onClick={() => switchMode(t.value)}
-            className={`${pillBtn} flex-1 justify-center ${
-              mode === t.value ? "bg-maroon text-white shadow-sm" : "bg-cream text-ink2 ring-1 ring-line"
-            }`}
+            className={`${vtabCls} ${mode === t.value ? vtabActiveCls : vtabIdleCls}`}
           >
             <AppIcon name={t.icon} size={14} />
             {t.label}
@@ -1055,56 +1085,66 @@ function OpsCard({
   return (
     <Card className="mb-3">
       <div className="mb-2 font-serif text-[15px] font-semibold text-maroon-deep">{title}</div>
-      <div>
-        {OPS_FIELDS.map((f) => (
-          <OpsRow
-            key={f.id}
-            label={f.label}
-            valueRp={ops[f.valKey] as number}
-            cur={ops[f.curKey] as OpsCurrency}
-            kursBeli={kursBeli}
-            onValue={(rpVal) => onChange({ ...ops, [f.valKey]: rpVal })}
-            onToggleCur={(nextCur) => onChange({ ...ops, [f.curKey]: nextCur })}
-          />
-        ))}
-      </div>
-      <div className="mt-2 border-t border-line pt-2">
-        <div className="flex items-center justify-between py-1 text-sm">
-          <span className="text-ink2">Omzet</span>
-          <span className="font-bold">{rp(omzet)}</span>
+      {/* Old .ops-box (v18.16.9 L998-1003): the old app's navy blend
+          is not used here — this is SOLID #1e293b. The cost rows,
+          the summary and the note all live inside the dark box. */}
+      <div className="rounded-xl bg-[#1e293b] px-[1.1rem] py-4 text-white">
+        <div>
+          {OPS_FIELDS.map((f) => (
+            <OpsRow
+              key={f.id}
+              label={f.label}
+              icon={f.icon}
+              valueRp={ops[f.valKey] as number}
+              cur={ops[f.curKey] as OpsCurrency}
+              kursBeli={kursBeli}
+              onValue={(rpVal) => onChange({ ...ops, [f.valKey]: rpVal })}
+              onToggleCur={(nextCur) => onChange({ ...ops, [f.curKey]: nextCur })}
+            />
+          ))}
         </div>
-        <div className="flex items-center justify-between py-1 text-sm">
-          <span className="text-ink2">Total Biaya Ops</span>
-          <span className="font-bold text-red-600">−{rp(result.totalOps)}</span>
-        </div>
-        <div className="flex items-center justify-between py-1 text-sm">
-          <span className="text-ink2">Profit</span>
-          <span className="font-bold text-blue-brand">{rp(result.profit)}</span>
-        </div>
-        {isBatch ? (
-          <div className="flex items-center justify-between py-1 text-sm">
-            <span className="text-ink2">Fee 15%</span>
-            <span className="font-bold text-red-600">−{rp(result.fee)}</span>
+        <div className="mt-2.5 rounded-lg bg-white/10 px-3 py-2.5">
+          <div className="flex items-center justify-between py-[0.15rem] text-[13px]">
+            <span className="text-white/80">Omzet</span>
+            <span className="font-bold">{rp(omzet)}</span>
           </div>
-        ) : null}
-        <div className="flex items-center justify-between border-t-2 border-maroon/30 pt-2 text-sm font-extrabold">
-          <span className="text-maroon-deep">Net</span>
-          <span className={result.net >= 0 ? "text-green-brand" : "text-red-600"}>
-            {rp(result.net)}
-          </span>
+          <div className="flex items-center justify-between py-[0.15rem] text-[13px]">
+            <span className="text-white/80">Total Biaya Ops</span>
+            <span className="font-bold text-[#fca5a5]">−{rp(result.totalOps)}</span>
+          </div>
+          <div className="flex items-center justify-between py-[0.15rem] text-[13px]">
+            <span className="text-white/80">Profit</span>
+            <span className="font-bold text-[#93c5fd]">{rp(result.profit)}</span>
+          </div>
+          {isBatch ? (
+            <div className="flex items-center justify-between py-[0.15rem] text-[13px]">
+              <span className="text-white/80">Fee 15%</span>
+              <span className="font-bold text-[#fca5a5]">−{rp(result.fee)}</span>
+            </div>
+          ) : null}
+          <div className="mt-1 flex items-center justify-between border-t border-white/20 pt-[0.4rem] text-[15px] font-extrabold">
+            <span>Net</span>
+            <span className={result.net >= 0 ? "text-[#86efac]" : "text-[#fca5a5]"}>
+              {rp(result.net)}
+            </span>
+          </div>
+        </div>
+        <div className="mt-1.5 text-center text-[11px] text-white/55">
+          Rp atau ¥ · Ketik untuk langsung menyimpan
         </div>
       </div>
-      <div className="mt-1 text-[11px] text-muted">Rp atau ¥ · Ketik untuk langsung menyimpan</div>
     </Card>
   );
 }
 
-// One cost row: label, a ¥/Rp toggle, and an uncontrolled number
-// input (the old app reads the DOM value on input, so the field never
-// fights the user's keystrokes). The stored value is always Rp;
-// toggling only re-expresses the displayed number at kurs beli.
+// One cost row inside the dark ops box: label with the old row
+// icon, a ¥/Rp toggle, and an uncontrolled number input (the old
+// app reads the DOM value on input, so the field never fights the
+// user's keystrokes). The stored value is always Rp; toggling only
+// re-expresses the displayed number at kurs beli.
 function OpsRow({
   label,
+  icon,
   valueRp,
   cur,
   kursBeli,
@@ -1112,6 +1152,7 @@ function OpsRow({
   onToggleCur,
 }: {
   label: string;
+  icon: IconName;
   valueRp: number;
   cur: OpsCurrency;
   kursBeli: number;
@@ -1122,9 +1163,12 @@ function OpsRow({
   const displayVal = cur === "jpy" ? (valueRp > 0 ? Math.round(valueRp / kursBeli) : 0) : valueRp;
   return (
     <div>
-      <div className="flex items-center justify-between gap-2 py-1.5">
-        <span className="min-w-0 flex-1 truncate text-sm text-ink2">{label}</span>
-        <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] py-1">
+        <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-[13px] font-semibold text-white/75">
+          <AppIcon name={icon} size={13} />
+          {label}
+        </span>
+        <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             aria-label={`Mata uang ${label}: ${cur === "jpy" ? "Yen" : "Rupiah"}`}
@@ -1144,8 +1188,10 @@ function OpsRow({
               if (inputRef.current) inputRef.current.value = String(displayNext);
               onToggleCur(nextCur);
             }}
-            className={`flex h-9 min-w-9 items-center justify-center rounded-lg px-2 text-sm font-bold motion-safe:transition-colors ${
-              cur === "jpy" ? "bg-maroon text-white" : "bg-paper text-ink2 ring-1 ring-line"
+            className={`rounded-[5px] border px-1.5 py-0.5 text-[10px] font-extrabold motion-safe:transition-colors ${
+              cur === "jpy"
+                ? "border-[#fbbf24] bg-[#fbbf24]/10 text-[#fbbf24]"
+                : "border-white/20 bg-transparent text-white/45"
             }`}
           >
             {cur === "jpy" ? "¥" : "Rp"}
@@ -1161,11 +1207,11 @@ function OpsRow({
               const raw = parseFloat(inputRef.current?.value || "") || 0;
               onValue(cur === "jpy" ? Math.round(raw * kursBeli) : raw);
             }}
-            className="h-9 w-28 rounded-lg border border-line bg-cream px-2 py-1.5 text-right text-sm text-ink outline-none focus:border-maroon"
+            className="h-8 w-[90px] rounded-md border border-white/20 bg-white/10 px-2 py-1 text-right text-[13px] text-white outline-none placeholder:text-white/40 focus:border-white/45 focus:bg-white/[0.18]"
           />
         </div>
       </div>
-      <div className="pr-1 text-right text-[11px] text-muted">
+      <div className="min-h-[0.8rem] pb-0.5 pr-1 text-right text-[9px] text-white/40">
         {cur === "jpy" && valueRp > 0 ? `= ${rp(valueRp)}` : ""}
       </div>
     </div>
@@ -1341,7 +1387,14 @@ function MutationView({
 
   return (
     <div>
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Rentang mutasi">
+      {/* Old .mrc range chips (v18.16.9 L648-650): bordered pills,
+          the active one solid teal. The month nav is a white card
+          with paper ‹ › buttons. */}
+      <div
+        className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5"
+        role="tablist"
+        aria-label="Rentang mutasi"
+      >
         {rangeChips.map((c) => (
           <button
             key={c.id}
@@ -1349,8 +1402,10 @@ function MutationView({
             role="tab"
             aria-selected={chipActive(c)}
             onClick={() => setRange(c.mode, c.offset)}
-            className={`${pillBtn} ${
-              chipActive(c) ? "bg-maroon text-white shadow-sm" : "bg-cream text-ink2 ring-1 ring-line"
+            className={`shrink-0 whitespace-nowrap rounded-full border-[1.5px] px-3.5 py-1.5 text-xs font-bold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] ${
+              chipActive(c)
+                ? "border-teal-brand bg-teal-brand text-white"
+                : "border-line bg-cream text-muted"
             }`}
           >
             {c.label}
@@ -1358,29 +1413,31 @@ function MutationView({
         ))}
       </div>
       {rangeMode === "month" ? (
-        <div className="mt-2 flex items-center justify-between">
+        <div className="mt-2 flex items-center justify-center gap-4 rounded-lg border border-line bg-cream px-2.5 py-1.5">
           <button
             type="button"
             aria-label="Bulan sebelumnya"
             onClick={() => navMonth(-1)}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-cream text-lg text-maroon-deep ring-1 ring-line motion-safe:active:scale-95"
+            className="flex h-7 w-7 items-center justify-center rounded-lg bg-paper text-base font-extrabold text-ink motion-safe:active:scale-95"
           >
             ‹
           </button>
-          <span className="text-sm font-bold text-maroon-deep">{mutationMonthLabel(monthOffset)}</span>
+          <span className="min-w-[110px] text-center text-[13px] font-extrabold text-ink">
+            {mutationMonthLabel(monthOffset)}
+          </span>
           <button
             type="button"
             aria-label="Bulan berikutnya"
             onClick={() => navMonth(1)}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-cream text-lg text-maroon-deep ring-1 ring-line motion-safe:active:scale-95"
+            className="flex h-7 w-7 items-center justify-center rounded-lg bg-paper text-base font-extrabold text-ink motion-safe:active:scale-95"
           >
             ›
           </button>
         </div>
       ) : null}
-      <div className="mt-3 flex gap-2">
+      <div className={`mt-3 ${chipsGridCls}`}>
         <Chip label="Total Masuk" value={rp(rangeTotals.masuk)} tone="kurs" />
-        <Chip label="Total Keluar" value={rp(rangeTotals.keluar)} />
+        <Chip label="Total Keluar" value={rp(rangeTotals.keluar)} tone="amber" />
       </div>
       <div className="mt-3">
         <input
@@ -1390,9 +1447,15 @@ function MutationView({
           placeholder="Cari nama customer, catatan, no. referensi..."
           autoComplete="off"
           aria-label="Cari mutasi"
-          className="min-h-11 w-full rounded-lg border border-line bg-cream px-3 py-2 text-sm text-ink outline-none placeholder:text-muted focus:border-maroon"
+          className="min-h-11 w-full rounded-lg border-[1.5px] border-line bg-cream px-3 py-2 text-sm text-ink outline-none placeholder:text-muted focus:border-maroon"
         />
-        <div className="mt-2 flex flex-wrap gap-2" role="tablist" aria-label="Filter arah mutasi">
+        {/* Old .mf filter chips: same bordered pills as the range
+            chips, but the active one is solid maroon. */}
+        <div
+          className="no-scrollbar mt-2 flex gap-1.5 overflow-x-auto pb-0.5"
+          role="tablist"
+          aria-label="Filter arah mutasi"
+        >
           {(
             [
               { value: "all", label: "Semua" },
@@ -1407,8 +1470,10 @@ function MutationView({
               role="tab"
               aria-selected={filter === f.value}
               onClick={() => setFilter(f.value)}
-              className={`${pillBtn} ${
-                filter === f.value ? "bg-maroon text-white shadow-sm" : "bg-cream text-ink2 ring-1 ring-line"
+              className={`shrink-0 whitespace-nowrap rounded-full border-[1.5px] px-3.5 py-1.5 text-xs font-bold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] ${
+                filter === f.value
+                  ? "border-maroon bg-maroon text-white"
+                  : "border-line bg-cream text-muted"
               }`}
             >
               {f.label}
@@ -1455,41 +1520,52 @@ function MutationView({
               : e.date || "—";
             const methodStr = e.method || "—";
             return (
-              <div key={e.id} className={`mb-2 rounded-xl border border-line bg-cream p-3 shadow-sm ${isReversed ? "opacity-70" : ""}`}>
-                <div className="flex items-start gap-2.5">
+              // Old .mut-item (v18.16.9 L660-676): white card, 34px
+              // direction icon, foot row with a dashed top border.
+              <div
+                key={e.id}
+                className={`mb-2 rounded-lg border border-line bg-cream px-3.5 py-2.5 shadow-sm ${
+                  isReversed ? "opacity-55" : ""
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
                   <span
                     aria-hidden="true"
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base font-bold ${
-                      isIn ? "bg-green-pale text-green-brand" : "bg-[#fee2e2] text-red-600"
+                    className={`flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full text-base font-extrabold ${
+                      isIn ? "bg-green-pale text-[#065f46]" : "bg-[#fee2e2] text-[#991b1b]"
                     }`}
                   >
                     {isIn ? "↓" : "↑"}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-bold text-ink">{e.customerName || "—"}</div>
-                    <div className="text-xs leading-5 text-muted">
+                    <div className="truncate text-[13px] font-extrabold text-ink">
+                      {e.customerName || "—"}
+                    </div>
+                    <div className="mt-0.5 truncate text-[11px] text-muted">
                       {e.type} · {e.orderCode} · {methodStr}
                       {e.note ? ` · ${e.note}` : ""}
                     </div>
                   </div>
                   <div
-                    className={`shrink-0 text-sm font-extrabold ${isIn ? "text-green-brand" : "text-red-600"}`}
+                    className={`shrink-0 text-right text-sm font-extrabold ${
+                      isIn ? "text-green-brand" : "text-red-600"
+                    }`}
                   >
                     {isIn ? "+" : "−"}
                     {rp(Math.abs(e.amount))}
                   </div>
                 </div>
-                <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-[46px]">
-                  <span className="rounded bg-paper px-1.5 py-0.5 text-[11px] text-muted ring-1 ring-line">
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 border-t border-dashed border-line pt-1.5">
+                  <span className="rounded-[5px] bg-paper px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted">
                     Input: {inputStr}
                   </span>
                   {e.actualDate ? (
-                    <span className="rounded bg-paper px-1.5 py-0.5 text-[11px] text-muted ring-1 ring-line">
+                    <span className="rounded-[5px] bg-paper px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted">
                       Waktu Bayar: {e.actualDate}
                     </span>
                   ) : null}
                   {isReversed ? (
-                    <span className="rounded bg-[#fee2e2] px-1.5 py-0.5 text-[11px] font-bold text-[#991b1b]">
+                    <span className="rounded-[5px] bg-[#fee2e2] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#991b1b]">
                       Dibalik
                     </span>
                   ) : null}
@@ -1499,12 +1575,9 @@ function MutationView({
                       aria-label="Lihat bukti transaksi"
                       title="Lihat bukti transaksi"
                       onClick={() => void openProof(e)}
-                      className="flex h-7 w-7 items-center justify-center rounded-md bg-paper text-muted ring-1 ring-line motion-safe:active:scale-95"
+                      className="ml-auto flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-md border border-line bg-paper text-muted motion-safe:active:scale-95"
                     >
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="15" height="15" aria-hidden="true">
-                        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-                        <circle cx="12" cy="13" r="4" />
-                      </svg>
+                      <AppIcon name="camera" size={12} />
                     </button>
                   ) : null}
                 </div>
