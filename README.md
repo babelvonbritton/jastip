@@ -1,4 +1,4 @@
-# Jastip Invoice Pro
+# ByShu - JP
 
 Aplikasi pencatatan pesanan dan invoice untuk jasa titip (jastip) dari Jepang.
 Rebuild dari aplikasi single-file HTML menjadi Next.js, dengan data tersimpan
