@@ -25,7 +25,7 @@
   "engines": {
     "node": ">=20"
   },
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "name": "jastip",
   "private": true,
   "scripts": {
@@ -35,5 +35,5 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
-  "version": "1.0.5"
+  "version": "1.0.6"
 }

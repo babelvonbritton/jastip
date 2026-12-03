@@ -2,7 +2,7 @@
 
 Aplikasi pencatatan pesanan dan invoice untuk jasa titip (jastip) dari Jepang.
 Rebuild dari aplikasi single-file HTML menjadi Next.js, dengan data tersimpan
-lokal di browser (IndexedDB). Lisensi MIT, © 2026 Alzam A.
+lokal di browser (IndexedDB). Lisensi proprietary, © 2026 Alzam A.
 
 ## Menjalankan
 
