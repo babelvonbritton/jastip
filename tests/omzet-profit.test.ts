@@ -20,6 +20,7 @@ import {
   defaultOps,
   filterEntriesByRange,
   formatMonthKey,
+  matchMutationDirection,
   mutationCsvFilename,
   mutationMonthLabel,
   mutationRangeBounds,
@@ -253,6 +254,45 @@ describe("mutation ledger (seed payments)", () => {
     expect(filterEntriesByRange(g.entries, "3months", 0, mar2025)).toHaveLength(2);
     expect(filterEntriesByRange(g.entries, "month", 0, new Date(2026, 11, 3))).toHaveLength(0);
     expect(filterEntriesByRange(g.entries, "all", 0, new Date(2026, 11, 3))).toHaveLength(2);
+  });
+
+  // v1.0.2: ongkir entry ids must be unique across invoices. The old
+  // bare `ik+p.id` gave every invoice's first ongkir payment the id
+  // `ik0`, and Mutasi cards are keyed by entry id — duplicate keys
+  // corrupted React's reconciliation, leaking stale rows on every
+  // filter change (Shu's data: positive cards under "Keluar", counts
+  // growing with each switch).
+  it("gives ongkir entries globally unique ids across invoices", () => {
+    const mkInv = (id: number, invNo: number): InvoiceRef => ({
+      ...inv1,
+      id,
+      invNo,
+      orderIds: [],
+      ongkirPayments: [
+        { id: 0, amount: 100000, date: "2026-12-02", at: "2026-12-02T17:49:00", note: "", status: "COMPLETED" },
+        { id: 1, amount: 50000, date: "2026-12-02", at: "2026-12-02T18:00:00", note: "", status: "COMPLETED" },
+      ],
+    });
+    const g = buildGlobalMutationLedger([mkInv(152, 152), mkInv(161, 161)], ordersById, SEED.buyers);
+    expect(g.entries).toHaveLength(4);
+    const ids = g.entries.map((e) => e.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toContain("ik152-0");
+    expect(ids).toContain("ik161-1");
+  });
+
+  it("direction filter is amount-sign based (old setMutationFilter)", () => {
+    const pos = { amount: 1000, status: "COMPLETED" };
+    const neg = { amount: -1000, status: "COMPLETED" };
+    const rev = { amount: -1000, status: "REVERSED" };
+    expect(matchMutationDirection(pos as never, "all")).toBe(true);
+    expect(matchMutationDirection(pos as never, "in")).toBe(true);
+    expect(matchMutationDirection(pos as never, "out")).toBe(false);
+    expect(matchMutationDirection(neg as never, "in")).toBe(false);
+    expect(matchMutationDirection(neg as never, "out")).toBe(true);
+    expect(matchMutationDirection(neg as never, "reversed")).toBe(false);
+    expect(matchMutationDirection(rev as never, "reversed")).toBe(true);
+    expect(matchMutationDirection(rev as never, "out")).toBe(true);
   });
 
   it("labels months in Indonesian and builds the CSV", () => {

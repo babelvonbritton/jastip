@@ -8,6 +8,8 @@ import { ScrollHint, useScrollEdges } from "@/components/ScrollHint";
 import { AppIcon, type IconName } from "@/components/icons";
 import SearchableSelect from "@/components/SearchableSelect";
 import { toast } from "@/lib/toast";
+import { failProgress, finishProgress, showProgress, updateProgress } from "@/lib/progress";
+import BatchJpgPaper, { batchFileName } from "./BatchJpgPaper";
 import { itemModal, itemSell, rp } from "@/lib/orders/money";
 import { PAGE_SIZE } from "@/lib/orders/filters";
 import type { OrdersData, OrdersStore } from "@/lib/orders/store";
@@ -22,12 +24,14 @@ import {
   defaultOps,
   filterEntriesByRange,
   formatMonthKey,
+  matchMutationDirection,
   monthKeyOf,
   mutationCsvFilename,
   mutationMonthLabel,
   normalizeOps,
   profitOfInv,
   type BatchAggregate,
+  type MutFilter,
   type MutationEntry,
   type MutationRangeMode,
   type OpsCurrency,
@@ -589,25 +593,42 @@ function BatchProfit({
   const gNet = batchKeys.reduce((s, k) => s + byBatch[k].tNet, 0);
   const shown = Math.min(pages * PAGE_SIZE, batchKeys.length);
   const hasMore = shown < batchKeys.length;
-  // Refs to the open batch-card bodies, for the JPG capture.
-  const refs = useMemo(() => new Map<string, HTMLDivElement | null>(), []);
+  // The batch being exported as JPG: the off-screen paper mounts for
+  // it (BatchJpgPaper), never the live card body — the live body's
+  // tables sit inside overflow-x-auto scrollers with ScrollHint
+  // overlays, so capturing it clips the tables and bakes the fade +
+  // chevron in (v1.0.2).
+  const [jpgBatch, setJpgBatch] = useState<string | null>(null);
+  const jpgPaperRef = useRef<HTMLDivElement>(null);
 
   async function downloadJpg(bk: string) {
-    const el = refs.get(bk);
-    if (!el) {
-      toast("Kartu batch tidak ditemukan.");
+    const bd = byBatch[bk];
+    if (!bd) {
+      toast("Data batch tidak ditemukan.");
       return;
     }
+    showProgress({ title: "Membuat JPG Batch", step: "Menyiapkan gambar...", percent: 10 });
+    setJpgBatch(bk);
     try {
+      // Let React mount the off-screen paper before capturing.
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const paper = jpgPaperRef.current;
+      if (!paper) throw new Error("paper kosong");
+      updateProgress({ step: "Menggambar...", percent: 50 });
       const html2canvas = (await import("html2canvas")).default;
-      const canvas = await html2canvas(el, { scale: 2, backgroundColor: "#fffcf5" });
+      const canvas = await html2canvas(paper, { scale: 2, backgroundColor: "#fffcf5", width: 712 });
       const blob = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob((b) => resolve(b), "image/jpeg", 0.92),
       );
       if (!blob) throw new Error("canvas kosong");
-      downloadBlob(blob, `batch-${bk.replace(/\s+/g, "_")}.jpg`);
+      downloadBlob(blob, batchFileName(bk, "jpg"));
+      finishProgress({ step: "JPG batch diexport!" });
+      toast("JPG batch diexport!");
     } catch {
+      failProgress("Gagal membuat JPG batch.");
       toast("Gagal membuat JPG batch");
+    } finally {
+      setJpgBatch(null);
     }
   }
 
@@ -620,7 +641,7 @@ function BatchProfit({
     const csv = buildBatchCsv(bd, ordersById, kursJual, kursBeli);
     downloadBlob(
       new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }),
-      `batch-${bk.replace(/\s+/g, "_")}.csv`,
+      batchFileName(bk, "csv"),
     );
     toast("CSV batch diexport!");
   }
@@ -667,12 +688,7 @@ function BatchProfit({
               </span>
             </button>
             {open ? (
-              <div
-                ref={(el) => {
-                  refs.set(bk, el);
-                }}
-                className="mt-3 border-t border-line pt-3"
-              >
+              <div className="mt-3 border-t border-line pt-3">
                 <div className="mb-3 flex gap-2">
                   <button
                     type="button"
@@ -777,6 +793,16 @@ function BatchProfit({
             ↓ Muat Lebih Banyak <span className="opacity-60">{batchKeys.length - shown} lagi</span>
           </button>
         </div>
+      ) : null}
+      {jpgBatch !== null && byBatch[jpgBatch] ? (
+        <BatchJpgPaper
+          bk={jpgBatch}
+          bd={byBatch[jpgBatch]}
+          ordersById={ordersById}
+          kursJual={kursJual}
+          kursBeli={kursBeli}
+          paperRef={jpgPaperRef}
+        />
       ) : null}
     </div>
   );
@@ -1283,8 +1309,6 @@ function OpsRow({
 
 // ── Mutasi ───────────────────────────────────────────────────────────
 
-type MutFilter = "all" | "in" | "out" | "reversed";
-
 // PaymentManager.renderMutationList: the global ledger (every invoice)
 // with range chips, a month navigator, search + direction filters,
 // and a PAGE_SIZE sentinel. Totals follow the active range, not
@@ -1341,9 +1365,7 @@ function MutationView({
     const q = debouncedSearch.trim().toLowerCase();
     return inRange
       .filter((e) => {
-        if (filter === "in" && e.amount < 0) return false;
-        if (filter === "out" && e.amount >= 0) return false;
-        if (filter === "reversed" && e.status !== "REVERSED") return false;
+        if (!matchMutationDirection(e, filter)) return false;
         if (q) {
           const hay = `${e.note || ""} ${e.orderCode || ""} ${e.type || ""} ${e.customerName || ""}`.toLowerCase();
           if (!hay.includes(q)) return false;
@@ -1420,9 +1442,7 @@ function MutationView({
     rangeMode !== "all" &&
     filtered.length === 0 &&
     ledger.entries.some((e) => {
-      if (filter === "in" && e.amount < 0) return false;
-      if (filter === "out" && e.amount >= 0) return false;
-      if (filter === "reversed" && e.status !== "REVERSED") return false;
+      if (!matchMutationDirection(e, filter)) return false;
       const hay = `${e.note || ""} ${e.orderCode || ""} ${e.type || ""} ${e.customerName || ""}`.toLowerCase();
       return hay.includes(q);
     });
