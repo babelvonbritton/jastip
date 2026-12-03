@@ -283,4 +283,4 @@ Rein's two reports, both measured rather than guessed.
 | tests | done | `npm test` 109/109. |
 | build | done | `next build` exit 0, static export. |
 | smoke test | done | Playwright vs built export at 390px, exit 0: **15/15 pass** (`~/workspace/jastip-v043-smoke.mjs`) — status strip scrollbar-width none + still scrolls (later tab scrolls into view), bulk bar one row + scrollable + scrollbar hidden, PNG downloads as invoice-INV1-Sarah.png with every row |offset| < 2 CSS px (measured in-script), JPG downloads as invoice-INV1-Sarah.jpg, 0px overflow at 390px and 360px, zero console/page errors. Screenshots visually verified: `~/workspace/jastip-v0-4-3-beranda-390.png` (strip scrolled to the end, no grey bar), `~/workspace/jastip-v0-4-3-preview-390.png` (preview unchanged), `~/workspace/jastip-v0-4-3-exported-png.png` (measured export). |
-| push | pending | |
+| push | done | Direct push to main (authorized): commit d27bdbe, deploy workflow run 47016999987 completed success. Live site verified: https://babelvonbritton.github.io/jastip/ serves v0.4.3 (HTTP 200). |
