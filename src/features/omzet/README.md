@@ -6,4 +6,9 @@ ongkir bersih.
 
 Jangkar lama: `goScreen('profit')`, layar `screen-profit`.
 
-Status: belum diport. Slice ini dikerjakan setelah v0.1.0.
+Status: diport di v0.4.0 (`OmzetScreen.tsx`, logika murni di
+`src/lib/omzet/profit.ts`, tes di `tests/omzet-profit.test.ts`).
+Profit (Invoice Ini / Per Batch / Per Bulan / Semua), Operasional
+(Per Bulan / Per Batch + Fee 15% per batch), Mutasi (rentang + filter +
+Export CSV). Biaya ops tersimpan di meta (`meta.ops` / `meta.opsBatch`)
+via `OrdersStore.saveOps`.

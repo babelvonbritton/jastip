@@ -174,3 +174,48 @@ Rein's report: tab transitions felt heavy, "like the app is heavy on performance
 | build | done | `next build` exit 0, static export (default basePath `/jastip`; asset URLs `/jastip/_next/static/...` confirmed). Custom-domain build `JASTIP_BASE_PATH=""` also exit 0, root-relative assets, zero `/jastip` references. |
 | smoke test | done | Playwright vs built export under /jastip at 390px, exit 0: **31/31 pass** (`~/workspace/jastip-v033-smoke.mjs` — the v0.3.2 suite with visibility checks) + 360px overflow/nav sanity. Frame probes: animation replays (opacity curve above); remaining first-frame gaps are raster-bound on this VM (no longtasks), also present for modal open/close. Root build smoke (`/tmp/root-smoke2.mjs`): orders render at `/`, Invoice tab shows #INV1, Beranda hidden, zero failed requests, zero console errors. |
 | push | done | Direct push to main (authorized): commit 93e9894, deploy workflow run 47007692914 completed success. Live site verified: https://babelvonbritton.github.io/jastip/ serves v0.3.3 (HTTP 200). |
+
+## v0.4.0 — Omzet screen port (2026-12-03)
+
+### What
+- Port of the old app's Omzet screen (`screen-profit`): three views — **Profit**
+  (Invoice Ini / Per Batch / Per Bulan / Semua), **Operasional** (Per Bulan /
+  Per Batch, 7 biaya ops dengan toggle Rp/¥, Fee 15% per batch), **Mutasi**
+  (range chips Bulan Ini / Bulan Lalu / 3 Bulan / Semua Waktu, month nav,
+  search + filter arah, Export CSV, proof lightbox) — replacing the Omzet
+  PlaceholderScreen in BerandaShell. Header keeps the shared BackupBar +
+  trash count, like the old header.
+- Pure money math in `src/lib/omzet/profit.ts`, unit-tested in
+  `tests/omzet-profit.test.ts` (18 tests): `profitOfInv` (profit kurs =
+  sell−modal per order + flat Shipping JP-ID + ongkirNet; manual-price
+  invoices contribute to tManualPrice only), `_buildBatchMap` (key =
+  inv.batch || '#INV'+invNo, month desc then key desc), monthly aggregates
+  reuse the batch map, `buildOpsResult` (profit = omzet − totalOps, fee =
+  batch ? round(profit×0.15) : 0, net = profit − fee), mutation ledger
+  (order + ongkir payments, sorted by `at`, REFUND already negative,
+  range bounds month/3months/all, CSV with 11 columns).
+- Ops persist via `OrdersStore.saveOps` / `saveOpsMode` into meta
+  (`meta.ops` / `meta.opsBatch` / `meta._opsMode`), debounced 250ms per
+  group so overlapping Dexie writes can't clobber each other.
+- Seed anchors verified end-to-end: #INV1 Total ¥ ¥2.100, Net Profit
+  Rp9.300 (profit kurs Rp9.300 = Rp4.800 B-401 + Rp4.500 B-402); batch
+  "Batch 1 - Maret 2025" net Rp9.300; ops Per Batch Fee Rp1.395, Net
+  Rp7.905; Mutasi Semua Waktu 2 entries, Total Masuk Rp400.000.
+- No native select/date/time pickers in the new module (grep clean);
+  invoice picker is the SearchableSelect; table headers are
+  `whitespace-nowrap` inside the scrollable table, like the old `.ptbl`.
+- Modern Web Guidance: components reuse the v0.2.0/v0.3.0 patterns
+  (screen layout, pill buttons, popover pickers, sentinel pagination);
+  no new guide IDs recorded for this slice — do not fabricate them.
+- Known gap carried over: JPG export uses the same handler as PNG but
+  only the PNG download path was tested in the invoices slice; the
+  batch JPG button was smoke-checked for presence only, not its
+  download.
+
+### Stage table
+| Stage | Status | Evidence |
+| typecheck | done | `tsc --noEmit` exit 0. |
+| tests | done | `vitest run` 100/100 (82 existing + 18 omzet-profit). |
+| build | done | `next build` exit 0, static export. |
+| smoke test | done | Playwright vs built export under /jastip at 390px, exit 0: **35/35 pass** (`~/workspace/jastip-v040-smoke.mjs`): all three views switch, each Profit subtab with seed-anchored numbers, batch CSV download (B-401 row + TOTAL 9300), ops edit updates summary and persists across reload, ops Per Batch Fee 15% / Net Rp7.905, Mutasi range chips + search + filter + CSV (`mutasi-semua.csv`, Sarah + 200000), 0px horizontal overflow, zero console/page errors; 360px sanity pass. Screenshots `~/workspace/jastip-v0-4-0-{profit,batch,ops,mutasi}-390.png` visually verified (profit, ops, mutasi). One test bug fixed during the run: a nested `#modul-omzet` locator that matched nothing (test, not app). One app fix from visual review: table headers no longer wrap (`whitespace-nowrap`, scrollable table like the old `.ptbl`). |
+| push | pending | |

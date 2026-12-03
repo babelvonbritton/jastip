@@ -145,6 +145,8 @@ export interface Product {
 }
 
 // One ongkir payment on an invoice (old inv.ongkirPayments entries).
+// method/actualDate exist on legacy records (the Mutasi ledger shows
+// them); the rebuild's own Bayar Ongkir form does not collect them.
 export interface OngkirPayment {
   id: number;
   amount: number;
@@ -152,6 +154,8 @@ export interface OngkirPayment {
   note: string;
   status: string;
   at: string;
+  method?: string;
+  actualDate?: string;
 }
 
 export interface InvoiceRef {
