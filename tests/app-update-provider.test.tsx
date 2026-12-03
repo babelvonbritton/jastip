@@ -39,6 +39,9 @@ function Harness() {
   );
 }
 
+// The "newer manifest" fixtures below must stay one minor above
+// the running package version (AppUpdateProvider reads it from
+// package.json) — bump them together with the release version.
 function mockManifest(manifest: unknown) {
   return vi.fn().mockImplementation(async () => {
     if (manifest === null) throw new Error("offline");
@@ -60,7 +63,7 @@ describe("AppUpdateProvider", () => {
   it("shows the banner for a newer manifest, dismiss hides it but the Settings entry keeps the version", async () => {
     vi.stubGlobal(
       "fetch",
-      mockManifest({ version: "1.0.5", notes: "Catatan tes." }),
+      mockManifest({ version: "1.0.6", notes: "Catatan tes." }),
     );
     render(
       <AppUpdateProvider>
@@ -68,10 +71,10 @@ describe("AppUpdateProvider", () => {
       </AppUpdateProvider>,
     );
     await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("available"));
-    expect(screen.getByTestId("avail").textContent).toBe("1.0.5");
+    expect(screen.getByTestId("avail").textContent).toBe("1.0.6");
     expect(screen.getByTestId("notes").textContent).toBe("Catatan tes.");
     const banner = screen.getByTestId("update-banner");
-    expect(banner.textContent).toContain("Pembaruan tersedia — v1.0.5");
+    expect(banner.textContent).toContain("Pembaruan tersedia — v1.0.6");
     expect(banner.textContent).toContain("Catatan tes.");
     await act(async () => {
       screen.getByRole("button", { name: "dismiss" }).click();
@@ -79,12 +82,12 @@ describe("AppUpdateProvider", () => {
     expect(screen.queryByTestId("update-banner")).toBeNull();
     // Dismissed only for this session: the pending version is still
     // known, so the Settings entry can still offer Perbarui.
-    expect(screen.getByTestId("avail").textContent).toBe("1.0.5");
+    expect(screen.getByTestId("avail").textContent).toBe("1.0.6");
     expect(screen.getByTestId("status").textContent).toBe("available");
   });
 
   it("stays up-to-date when the manifest matches the running version", async () => {
-    vi.stubGlobal("fetch", mockManifest({ version: "1.0.4", notes: "" }));
+    vi.stubGlobal("fetch", mockManifest({ version: "1.0.5", notes: "" }));
     render(
       <AppUpdateProvider>
         <Harness />
@@ -108,7 +111,7 @@ describe("AppUpdateProvider", () => {
   it("apply reloads when no modal is open", async () => {
     vi.stubGlobal(
       "fetch",
-      mockManifest({ version: "1.0.5", notes: "" }),
+      mockManifest({ version: "1.0.6", notes: "" }),
     );
     render(
       <AppUpdateProvider>
@@ -125,7 +128,7 @@ describe("AppUpdateProvider", () => {
   it("apply warns first when a modal is open, and only reloads after Perbarui", async () => {
     vi.stubGlobal(
       "fetch",
-      mockManifest({ version: "1.0.5", notes: "" }),
+      mockManifest({ version: "1.0.6", notes: "" }),
     );
     const dlg = document.createElement("dialog");
     dlg.setAttribute("open", "");

@@ -69,7 +69,10 @@ split landed in v0.10.0 (2026-12-03).
   nama turun; status filter Semua/Belum Tuntas/Batch Tuntas (tuntas =
   semua order di batch DELIVERED/CANCELED dan batch punya > 0 order);
   per kartu batch: nama, badge Tuntas/Belum Tuntas, "N invoice ·
-  M item", sisa Rp + "sisa tagihan", kartu bisa diciutkan (▾);
+  M item", sisa Rp + "sisa tagihan"; kartu tertutup semua secara
+  default (v1.0.5, seperti aplikasi lama — `.bp-body` lama
+  `display:none`), dibuka satu per satu lewat header (▾), dan
+  pencarian tidak pernah membuka batch secara otomatis;
   pagination PAGE_SIZE batch + "Muat Lebih Banyak". Total per batch
   = Σ grand dan Σ (paid + ongkirPaid) memakai `invoiceTotals`
   yang sama dengan status Lunas per invoice.

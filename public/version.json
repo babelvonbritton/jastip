@@ -1,4 +1,4 @@
 {
-  "version": "1.0.4",
-  "notes": "Pembaruan kini dipilih sendiri: banner & tombol Perbarui di Setting."
+  "version": "1.0.5",
+  "notes": "Batch di menu Invoice kini tertutup semua secara default; buka satu per satu sesuai kebutuhan."
 }
