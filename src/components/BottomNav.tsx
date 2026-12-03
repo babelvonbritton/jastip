@@ -13,7 +13,13 @@ export type TabId = "beranda" | "invoice" | "omzet" | "setting";
 // old file. Kalkulator is a screen in the old app, not a nav tab.
 // Tabs are buttons switching the shell's active screen — the old app
 // shows one screen at a time, never a long scrolling page.
-// All icons come from the shared old-app set (src/components/icons.tsx).
+// When the FAB menu opens (Part C, v0.7.0), the pill shrinks toward
+// the FAB and hides — same 0.25s ease as the menu appearing, so both
+// run simultaneously; the FAB stays visible as the close control.
+// Outside taps close via the full-screen .fab-backdrop button,
+// Escape via the keydown listener below, picking an action via
+// handleOption. All icons come from the shared old-app set
+// (src/components/icons.tsx).
 const tabs: { id: TabId; label: string; icon: IconName }[] = [
   { id: "beranda", label: "Beranda", icon: "home" },
   { id: "invoice", label: "Invoice", icon: "invoice" },

@@ -221,8 +221,24 @@ dialog.closing::backdrop {
   align-items: center;
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
   height: 60px;
+  /* Shrink/fade when the FAB menu opens (Part C, v0.7.0): same
+     trigger (menuOpen), same ~0.25s, same ease as the menu's own
+     slide+fade, zero delay on the moving parts — the two animations
+     run SIMULTANEOUSLY, never one after the other. The visibility
+     flip is the only delayed piece (0.25s, only while hiding) so the
+     pill stays visible while it shrinks and only becomes hidden at
+     the end; on the way back it flips visible immediately. */
+  transition: transform 0.25s ease, opacity 0.25s ease, visibility 0s linear;
 }
-.bottom-nav.menu-open { z-index: 499; }
+.bottom-nav.menu-open {
+  z-index: 499;
+  transform: scaleX(0);
+  transform-origin: center;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform 0.25s ease, opacity 0.25s ease, visibility 0s linear 0.25s;
+}
 .nav-item {
   position: relative;
   z-index: 1;
@@ -370,6 +386,7 @@ dialog.closing::backdrop {
   backdrop-filter: blur(6px);
 }
 @media (prefers-reduced-motion: reduce) {
+  .bottom-nav,
   .nav-item,
   .nav-item .ni,
   .fab,
