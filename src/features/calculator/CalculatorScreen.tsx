@@ -23,6 +23,7 @@ import {
 import { PAGE_SIZE } from "@/lib/orders/filters";
 import { rp } from "@/lib/orders/money";
 import type { OrdersData, OrdersStore } from "@/lib/orders/store";
+import { FadeMarquee } from "@/components/FadeMarquee";
 import { AppIcon } from "@/components/icons";
 
 // The old "Order Calculator" screen (v18.16.9, screen-calculator):
@@ -336,12 +337,12 @@ export default function CalculatorScreen({
                     className="flex items-center gap-2.5 rounded-[10px] border border-line bg-paper px-3 py-2.5 motion-safe:transition-colors"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-extrabold text-ink" title={d.name}>
-                        {d.name}
-                      </div>
-                      <div className="mt-0.5 truncate text-[10px] text-muted" title={meta}>
-                        {meta || "Tanpa detail tambahan"}
-                      </div>
+                      <FadeMarquee className="text-xs font-extrabold text-ink">
+                        <span title={d.name}>{d.name}</span>
+                      </FadeMarquee>
+                      <FadeMarquee className="mt-0.5 text-[10px] text-muted">
+                        <span title={meta}>{meta || "Tanpa detail tambahan"}</span>
+                      </FadeMarquee>
                       <div className="mt-1 flex flex-col gap-0.5 text-[10px] text-ink2">
                         <span>
                           {amountLabel}:{" "}
@@ -490,13 +491,13 @@ export default function CalculatorScreen({
                 <div key={it.order.id}>
                   <div className="flex items-center gap-2.5 rounded-[10px] border border-line bg-cream px-3 py-2.5">
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-extrabold text-ink">
+                      <FadeMarquee className="text-xs font-extrabold text-ink">
                         {it.details.name}
-                      </div>
-                      <div className="mt-0.5 truncate text-[10px] text-muted">
+                      </FadeMarquee>
+                      <FadeMarquee className="mt-0.5 text-[10px] text-muted">
                         {it.details.customer}
                         {it.details.code ? ` · ${it.details.code}` : ""}
-                      </div>
+                      </FadeMarquee>
                     </div>
                     <div className="shrink-0 text-right text-xs font-extrabold text-maroon-deep">
                       {rp(it.amounts.amount)}

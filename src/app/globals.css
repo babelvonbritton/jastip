@@ -106,6 +106,47 @@ img {
   display: none;
 }
 
+/* ── Fade + marquee for long names (v18.16.9 .td-mq pattern) ── */
+/* A truncated line shows a fade at its end; the text scrolls only
+   while its item is tapped (touch) or hovered (desktop) — never
+   all at once. The fade is a mask on the clipping container, not
+   a painted gradient: no new colour gradients anywhere. Desktop
+   hover is gated by @media(hover:hover) so it never fires on
+   touch screens; the .fm-play class is the mobile tap state.
+   Timing (pause 18% → scroll linear → hold → snap back) and the
+   --fm-ov/--fm-dur variables are the old app's td-mq-scroll. */
+.fm { display: block; min-width: 0; overflow: hidden; }
+.fm-inner { display: inline-block; white-space: nowrap; will-change: transform; }
+.fm-overflow {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent 100%);
+}
+@media (hover: hover) {
+  .fm-overflow:hover .fm-inner { animation: fm-scroll var(--fm-dur, 7s) linear infinite; }
+}
+.fm-overflow.fm-play .fm-inner { animation: fm-scroll var(--fm-dur, 7s) linear infinite; }
+@keyframes fm-scroll {
+  0% { transform: translateX(0); }
+  18% { transform: translateX(0); animation-timing-function: linear; }
+  78% { transform: translateX(var(--fm-ov, 0px)); }
+  89% { transform: translateX(var(--fm-ov, 0px)); }
+  89.5% { transform: translateX(0); }
+  100% { transform: translateX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fm-inner { animation: none !important; }
+}
+
+/* Old .ptbl column widths (v18.16.9 L946-955): fixed layout so a
+   long name clips inside the Kode column instead of widening the
+   whole table. Money columns stay left-aligned, as the rebuild
+   has them — the old app right-aligns them, out of scope here. */
+.ptbl { table-layout: fixed; }
+.ptbl th:nth-child(1), .ptbl td:nth-child(1) { width: 30%; }
+.ptbl th:nth-child(2), .ptbl td:nth-child(2) { width: 22%; }
+.ptbl th:nth-child(3), .ptbl th:nth-child(4), .ptbl th:nth-child(5),
+.ptbl td:nth-child(3), .ptbl td:nth-child(4), .ptbl td:nth-child(5) { width: 16%; }
+
 /* Native <dialog> modals: enter with mx-in, exit with mx-out (the
    Modal component adds .closing and closes after 220ms). Backdrop
    fades with mx-bg-in/out. Scroll behind the modal is contained by
@@ -141,15 +182,21 @@ dialog.closing::backdrop {
 /* The nav floats with 12px margins on all sides; it is NOT a
    full-width bottom bar. Gradients from the old file are replaced
    with solid colors (anti-slop); the motion and the color states
-   (teal FAB, maroon when open) are kept verbatim. */
+   (teal FAB, maroon when open) are kept verbatim. The pill itself
+   is glass (Rein's request, iOS-like): translucent paper over a
+   backdrop blur, so content scrolling underneath shows through
+   blurred. Glass is nav-only — the FAB menu and the bulk-action
+   bar stay solid. */
 .bottom-nav {
   position: fixed;
   bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
   left: 12px;
   right: 12px;
   z-index: 400;
-  background: var(--color-cream);
-  border: 1.5px solid var(--color-line);
+  background: rgb(255 252 245 / 0.72);
+  border: 1.5px solid rgb(231 224 212 / 0.6);
+  -webkit-backdrop-filter: blur(18px) saturate(1.8);
+  backdrop-filter: blur(18px) saturate(1.8);
   border-radius: 24px;
   display: flex;
   align-items: center;

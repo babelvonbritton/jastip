@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import BackupBar, { downloadBlob } from "@/components/BackupBar";
+import { FadeMarquee } from "@/components/FadeMarquee";
 import { AppIcon, type IconName } from "@/components/icons";
 import SearchableSelect from "@/components/SearchableSelect";
 import { toast } from "@/lib/toast";
@@ -149,7 +150,7 @@ function ProfitBox({
 function Ptbl({ head, children }: { head: string[]; children: ReactNode }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[380px] border-collapse text-sm">
+      <table className="ptbl w-full min-w-[380px] border-collapse text-sm">
         <thead>
           <tr>
             {head.map((h) => (
@@ -480,28 +481,36 @@ function CurrentProfit({
           {rows.map((r) => (
             <tr key={r.o.id} className="border-b border-line last:border-b-0">
               <td className={`${moneyCell} font-bold text-maroon-deep`}>
-                {r.o.code || "—"}
-                {r.qty > 1 ? <span className="font-semibold text-muted"> ×{r.qty}</span> : null}
-                {r.extra > 0 ? (
-                  <span className="block text-[11px] font-semibold text-teal-brand">
-                    +Shipping JP-ID {rp(r.extra)}
-                  </span>
-                ) : null}
+                <FadeMarquee>
+                  {r.o.code || "—"}
+                  {r.qty > 1 ? <span className="font-semibold text-muted"> ×{r.qty}</span> : null}
+                  {r.extra > 0 ? (
+                    <span className="block text-[11px] font-semibold text-teal-brand">
+                      +Shipping JP-ID {rp(r.extra)}
+                    </span>
+                  ) : null}
+                </FadeMarquee>
               </td>
               <td className={moneyCell}>
                 ¥{r.j.toLocaleString("id-ID")}
                 <span className="block text-[11px] text-muted">KB: Rp{r.kb}</span>
               </td>
-              <td className={moneyCell}>{rp(r.sell)}</td>
-              <td className={`${moneyCell} text-muted`}>
-                {rp(r.modal)}
-                {Number(r.o.diskonModal) > 0 ? (
-                  <span className="block text-[11px] text-teal-brand">
-                    −{r.o.diskonModal}% Diskon Modal
-                  </span>
-                ) : null}
+              <td className={moneyCell}>
+                <FadeMarquee>{rp(r.sell)}</FadeMarquee>
               </td>
-              <td className={`${moneyCell} font-bold ${posNeg(r.pk)}`}>{rp(r.pk)}</td>
+              <td className={`${moneyCell} text-muted`}>
+                <FadeMarquee>
+                  {rp(r.modal)}
+                  {Number(r.o.diskonModal) > 0 ? (
+                    <span className="block text-[11px] text-teal-brand">
+                      −{r.o.diskonModal}% Diskon Modal
+                    </span>
+                  ) : null}
+                </FadeMarquee>
+              </td>
+              <td className={`${moneyCell} font-bold ${posNeg(r.pk)}`}>
+                <FadeMarquee>{rp(r.pk)}</FadeMarquee>
+              </td>
             </tr>
           ))}
         </Ptbl>
@@ -590,10 +599,10 @@ function BatchProfit({
               className="flex w-full items-center justify-between gap-2 text-left"
             >
               <span className="min-w-0">
-                <span className="block truncate text-sm font-bold text-maroon-deep">{bk}</span>
-                <span className="block truncate text-xs text-muted">
+                <FadeMarquee className="text-sm font-bold text-maroon-deep">{bk}</FadeMarquee>
+                <FadeMarquee className="text-xs text-muted">
                   {bd.invs.length} invoice · ¥{bd.tJPY.toLocaleString("id-ID")} · {invLinks}
-                </span>
+                </FadeMarquee>
               </span>
               <span className="flex shrink-0 items-center gap-1">
                 <span
@@ -679,25 +688,33 @@ function BatchProfit({
                           return (
                             <tr key={o.id} className="border-b border-line text-xs last:border-b-0">
                               <td className={`${moneyCell} text-muted`}>
-                                {o.code || "—"}
-                                {qty > 1 ? <span className="text-maroon-deep"> ×{qty}</span> : null}
-                                {extra > 0 ? (
-                                  <span className="text-teal-brand"> +Shipping JP-ID {rp(extra)}</span>
-                                ) : null}
+                                <FadeMarquee>
+                                  {o.code || "—"}
+                                  {qty > 1 ? <span className="text-maroon-deep"> ×{qty}</span> : null}
+                                  {extra > 0 ? (
+                                    <span className="text-teal-brand"> +Shipping JP-ID {rp(extra)}</span>
+                                  ) : null}
+                                </FadeMarquee>
                               </td>
                               <td className={`${moneyCell} text-muted`}>
                                 ¥{j.toLocaleString("id-ID")} · KB {kb}
                               </td>
-                              <td className={moneyCell}>{rp(sell)}</td>
-                              <td className={`${moneyCell} text-muted`}>
-                                {rp(modal)}
-                                {Number(o.diskonModal) > 0 ? (
-                                  <span className="block text-[11px] text-teal-brand">
-                                    −{o.diskonModal}% Diskon Modal
-                                  </span>
-                                ) : null}
+                              <td className={moneyCell}>
+                                <FadeMarquee>{rp(sell)}</FadeMarquee>
                               </td>
-                              <td className={`${moneyCell} font-bold ${posNeg(pk)}`}>{rp(pk)}</td>
+                              <td className={`${moneyCell} text-muted`}>
+                                <FadeMarquee>
+                                  {rp(modal)}
+                                  {Number(o.diskonModal) > 0 ? (
+                                    <span className="block text-[11px] text-teal-brand">
+                                      −{o.diskonModal}% Diskon Modal
+                                    </span>
+                                  ) : null}
+                                </FadeMarquee>
+                              </td>
+                              <td className={`${moneyCell} font-bold ${posNeg(pk)}`}>
+                                <FadeMarquee>{rp(pk)}</FadeMarquee>
+                              </td>
                             </tr>
                           );
                         })}
@@ -768,9 +785,9 @@ function MonthlyProfit({
                 key={b.key}
                 className="flex items-center justify-between gap-2 border-b border-dashed border-line py-1.5 text-sm last:border-b-0"
               >
-                <span className="min-w-0 truncate text-muted">
+                <FadeMarquee className="text-muted">
                   {b.key} <span className="opacity-70">({b.invCount} invoice)</span>
-                </span>
+                </FadeMarquee>
                 <span className={`shrink-0 font-bold ${posNeg(b.net)}`}>{rp(b.net)}</span>
               </div>
             ))}
@@ -864,10 +881,16 @@ function AllProfit({
             return (
               <tr key={inv.id} className="border-b border-line last:border-b-0">
                 <td className={`${moneyCell} font-bold text-maroon-deep`}>#INV{inv.invNo}</td>
-                <td className={moneyCell}>{inv.buyerName}</td>
+                <td className={moneyCell}>
+                  <FadeMarquee>{inv.buyerName}</FadeMarquee>
+                </td>
                 <td className={`${moneyCell} text-muted`}>{inv.date || ""}</td>
-                <td className={`${moneyCell} font-bold ${posNeg(p?.tPK ?? 0)}`}>{rp(p?.tPK ?? 0)}</td>
-                <td className={`${moneyCell} font-bold ${posNeg(p?.net ?? 0)}`}>{rp(p?.net ?? 0)}</td>
+                <td className={`${moneyCell} font-bold ${posNeg(p?.tPK ?? 0)}`}>
+                  <FadeMarquee>{rp(p?.tPK ?? 0)}</FadeMarquee>
+                </td>
+                <td className={`${moneyCell} font-bold ${posNeg(p?.net ?? 0)}`}>
+                  <FadeMarquee>{rp(p?.net ?? 0)}</FadeMarquee>
+                </td>
               </tr>
             );
           })}
@@ -1164,9 +1187,9 @@ function OpsRow({
   return (
     <div>
       <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] py-1">
-        <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-[13px] font-semibold text-white/75">
+        <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[13px] font-semibold text-white/75">
           <AppIcon name={icon} size={13} />
-          {label}
+          <FadeMarquee className="flex-1">{label}</FadeMarquee>
         </span>
         <div className="flex shrink-0 items-center gap-1">
           <button
@@ -1538,13 +1561,13 @@ function MutationView({
                     {isIn ? "↓" : "↑"}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[13px] font-extrabold text-ink">
+                    <FadeMarquee className="text-[13px] font-extrabold text-ink">
                       {e.customerName || "—"}
-                    </div>
-                    <div className="mt-0.5 truncate text-[11px] text-muted">
+                    </FadeMarquee>
+                    <FadeMarquee className="mt-0.5 text-[11px] text-muted">
                       {e.type} · {e.orderCode} · {methodStr}
                       {e.note ? ` · ${e.note}` : ""}
-                    </div>
+                    </FadeMarquee>
                   </div>
                   <div
                     className={`shrink-0 text-right text-sm font-extrabold ${

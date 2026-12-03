@@ -1,5 +1,6 @@
 "use client";
 
+import { FadeMarquee } from "@/components/FadeMarquee";
 import { rp } from "@/lib/orders/money";
 import { AppIcon } from "@/components/icons";
 import type { InvoiceRef, Order } from "@/lib/orders/types";
@@ -37,7 +38,9 @@ export default function InvoiceCard({
           <p className="font-serif text-base font-bold leading-5 text-maroon-deep">
             #INV{inv.invNo}
           </p>
-          <p className="mt-0.5 truncate text-sm font-semibold text-ink">{inv.buyerName || "—"}</p>
+          <FadeMarquee className="mt-0.5 text-sm font-semibold text-ink">
+            {inv.buyerName || "—"}
+          </FadeMarquee>
           <p className="mt-0.5 text-xs text-muted">
             {inv.date} · {orders.length} item{inv.batch ? ` · ${inv.batch}` : ""}
           </p>

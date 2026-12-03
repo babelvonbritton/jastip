@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { FadeMarquee } from "@/components/FadeMarquee";
 import Modal from "@/components/Modal";
 import { AppIcon } from "@/components/icons";
 import { toast } from "@/lib/toast";
@@ -273,7 +274,7 @@ export default function OrderCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <p className="truncate text-[15px] font-bold text-maroon-deep">
+              <FadeMarquee className="text-[15px] font-bold text-maroon-deep">
                 {order.code || product?.name || "Tanpa kode"}
                 {sell.qty > 1 ? (
                   <span className="ml-1 rounded bg-amber-pale px-1.5 py-0.5 align-middle text-[11px] font-bold text-amber-brand">
@@ -285,11 +286,11 @@ export default function OrderCard({
                     #INV{order.invNo}
                   </span>
                 ) : null}
-              </p>
-              <p className="mt-0.5 truncate text-xs text-muted">
+              </FadeMarquee>
+              <FadeMarquee className="mt-0.5 text-xs text-muted">
                 {order.buyerName}
                 {order.buyerCity ? ` · ${order.buyerCity}` : ""}
-              </p>
+              </FadeMarquee>
               {order.reseller ? (
                 <span className="mt-1 inline-block rounded bg-amber-pale px-1.5 py-0.5 text-[11px] font-semibold text-amber-brand">
                   RS: {order.reseller}
