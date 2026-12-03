@@ -25,8 +25,8 @@ const BASE_PATH = process.env.JASTIP_BASE_PATH ?? "/jastip";
 export function buildManifest(basePath) {
   const base = basePath === "" ? "/" : `${basePath}/`;
   return {
-    name: "Jastip Invoice Pro",
-    short_name: "Jastip",
+    name: "ByShu - JP",
+    short_name: "ByShu - JP",
     description:
       "Aplikasi pencatatan pesanan dan invoice untuk jasa titip (jastip) dari Jepang. Data tersimpan lokal di browser.",
     lang: "id",

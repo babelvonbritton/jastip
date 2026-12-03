@@ -7,8 +7,8 @@ import { buildManifest, buildServiceWorker } from "@/../scripts/pwa.mjs";
 describe("buildManifest", () => {
   it("derives start_url/scope from the /jastip base path", () => {
     const m = buildManifest("/jastip");
-    expect(m.name).toBe("Jastip Invoice Pro");
-    expect(m.short_name).toBe("Jastip");
+    expect(m.name).toBe("ByShu - JP");
+    expect(m.short_name).toBe("ByShu - JP");
     expect(m.display).toBe("standalone");
     expect(m.start_url).toBe("/jastip/");
     expect(m.scope).toBe("/jastip/");
