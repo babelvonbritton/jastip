@@ -284,3 +284,23 @@ Rein's two reports, both measured rather than guessed.
 | build | done | `next build` exit 0, static export. |
 | smoke test | done | Playwright vs built export at 390px, exit 0: **15/15 pass** (`~/workspace/jastip-v043-smoke.mjs`) — status strip scrollbar-width none + still scrolls (later tab scrolls into view), bulk bar one row + scrollable + scrollbar hidden, PNG downloads as invoice-INV1-Sarah.png with every row |offset| < 2 CSS px (measured in-script), JPG downloads as invoice-INV1-Sarah.jpg, 0px overflow at 390px and 360px, zero console/page errors. Screenshots visually verified: `~/workspace/jastip-v0-4-3-beranda-390.png` (strip scrolled to the end, no grey bar), `~/workspace/jastip-v0-4-3-preview-390.png` (preview unchanged), `~/workspace/jastip-v0-4-3-exported-png.png` (measured export). |
 | push | done | Direct push to main (authorized): commit d27bdbe, deploy workflow run 47016999987 completed success. Live site verified: https://babelvonbritton.github.io/jastip/ serves v0.4.3 (HTTP 200). |
+
+## v0.4.4 — Stale order-card photo after edit (2026-12-03)
+
+Rein's report: after attaching a photo to an order via Edit and saving, the Beranda card kept showing the empty-photo placeholder until reload. The photo itself saved fine (preview/export showed it).
+
+**Root cause (traced, not guessed).** `OrderCard.tsx` lazy-loads the photo once via IntersectionObserver, gated by `imgLoaded`: after the first load `imgLoaded` stays true and `imgSrc` stays "" (empty), so the effect early-returns forever. The edit-save path writes the photo into the separate images store (`store.saveOrder` → orders repo `put` stores the order LEAN with `img: ''` and `images.put(img, order.id)`), and the parent refresh (`BerandaShell.refresh` → `store.load()`) hands the card a fresh order object with `img` still '' — so the new photo was never in the prop and nothing re-fetched it.
+
+**Fix (minimal, in `OrderCard.tsx`).** A `lastOrderRef` tracks the order object identity; when the parent hands the card a fresh object (same id, new identity — only a reload does that, since filter/search/sort reuse the same objects) and the card had already loaded, reset `imgLoaded`/`imgSrc` so the lazy loader re-fetches from the images store. No card remount (lightbox/status-log state kept), no refetch storm (untouched cards keep their cached result; only already-loaded cards refetch once, as local IndexedDB gets). The lightbox reads the same `imgSrc`, so it shows the new photo too. A deleted photo cannot come back: its delete clears the images store, so the re-fetch still returns ''.
+
+**Also fixed (found by the smoke test, same photo flow).** Picking the SAME file twice in a row (e.g. the same product photo for another order) did nothing: the modal's file input kept its value across opens, so `onChange` never fired. `OrderFormModal.tsx` now clears `fileRef.current.value` in the form (re)initialize effect.
+
+- Version 0.4.4 (package.json + footer badge).
+
+| Stage | Status | Result |
+|---|---|---|
+| typecheck | done | `tsc --noEmit` exit 0. |
+| tests | done | `npm test` 111/111 (109 existing + 2 new in `tests/order-card-photo.test.tsx`: re-fetch on fresh order object shows the photo; re-fetch with no photo shows the placeholder again). |
+| build | done | `next build` exit 0, static export. |
+| smoke test | done | Playwright vs built export at 390px, exit 0: **13/13 pass** (`~/workspace/jastip-v044-smoke.mjs`) — attach photo to #7 via Edit → thumb shows a real `<img>` with no reload; lightbox shows the same photo; delete photo → placeholder returns with no reload; attach to #8 → reload at 390x360 → no img before scrolling into view (lazy), img loads after scrolling; 0px overflow, zero console/page errors. Two smoke-script fixes were test bugs, not app bugs (confirm-dialog selector needed the `#oi-7` scope — both cards render a matching hidden dialog; the `#oi-8 img` count is 2 once loaded because the always-mounted lightbox dialog holds a second img). Screenshots visually verified: `~/workspace/jastip-v0-4-4-{before,after-photo,after-delete}-390.png` (red test photo as the #7 thumb, placeholder back after delete). |
+| push | pending | |
