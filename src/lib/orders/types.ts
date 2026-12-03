@@ -202,6 +202,7 @@ export interface AppSettings {
   kursJual: number;
   kursBeli: number;
   lastBackup: string | null; // ISO timestamp
+  darkMode: boolean;
 }
 
 export interface MetaRecord {
@@ -226,6 +227,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   kursJual: 130,
   kursBeli: 125,
   lastBackup: null,
+  darkMode: false,
 };
 
 export const DEFAULT_META: MetaRecord = {

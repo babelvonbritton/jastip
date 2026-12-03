@@ -16,6 +16,10 @@ export type TabId = "beranda" | "invoice" | "omzet" | "setting";
 // When the FAB menu opens (Part C, v0.7.0), the pill shrinks toward
 // the FAB and hides — same 0.25s ease as the menu appearing, so both
 // run simultaneously; the FAB stays visible as the close control.
+// The FAB also rises (-30px, .fab-open) and its "+" icon alone
+// rotates 45° into a symmetric "×" (v0.8.0, .fab svg rule) — the
+// rise and the rotation compose because they live on different
+// elements; neither overwrites the other.
 // Outside taps close via the full-screen .fab-backdrop button,
 // Escape via the keydown listener below, picking an action via
 // handleOption. All icons come from the shared old-app set

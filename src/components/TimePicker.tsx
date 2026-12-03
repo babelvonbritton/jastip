@@ -100,7 +100,7 @@ export default function TimePicker({
         <button
           type="button"
           onClick={() => popoverRef.current?.hidePopover?.()}
-          className="mt-2 min-h-11 w-full rounded-full bg-maroon px-4 py-2 text-sm font-medium text-white hover:bg-maroon-deep motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
+          className="mt-2 min-h-11 w-full rounded-full bg-maroon px-4 py-2 text-sm font-medium text-white hover:bg-maroon-dark motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
         >
           Selesai
         </button>

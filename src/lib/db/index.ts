@@ -43,3 +43,7 @@ export class JastipDatabase extends Dexie {
 export function createJastipDatabase(name = "JastipDB"): JastipDatabase {
   return new JastipDatabase(name);
 }
+
+// The Dexie schema version; IndexedDB stores it ×10 (v11 → IDB 110),
+// which is what the Setting screen's "IDB Schema" line shows.
+export const DEXIE_SCHEMA_VERSION = 11;

@@ -171,7 +171,7 @@ export default function InvoiceStatusModal({
               type="button"
               onClick={() => void apply()}
               disabled={checked.size === 0}
-              className="min-h-11 rounded-full bg-maroon px-4 py-2 text-sm font-semibold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:bg-maroon-deep disabled:opacity-60"
+              className="min-h-11 rounded-full bg-maroon px-4 py-2 text-sm font-semibold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:bg-maroon-dark disabled:opacity-60"
             >
               Terapkan ke {checked.size} Pesanan
             </button>

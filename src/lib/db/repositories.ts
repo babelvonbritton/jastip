@@ -170,6 +170,7 @@ export interface OrderRepository {
   putMany(orders: Order[]): Promise<void>;
   deleteRecordOnly(id: number): Promise<void>;
   deleteRecord(id: number): Promise<void>;
+  clear(): Promise<void>;
 }
 
 export class DexieOrderRepository implements OrderRepository {
@@ -223,6 +224,10 @@ export class DexieOrderRepository implements OrderRepository {
       }
     });
   }
+
+  async clear(): Promise<void> {
+    await this.db.orders.clear();
+  }
 }
 
 export interface BuyerRepository {
@@ -230,6 +235,7 @@ export interface BuyerRepository {
   put(buyer: Buyer): Promise<void>;
   putMany(buyers: Buyer[]): Promise<void>;
   delete(id: number): Promise<void>;
+  clear(): Promise<void>;
 }
 
 export class DexieBuyerRepository implements BuyerRepository {
@@ -252,6 +258,10 @@ export class DexieBuyerRepository implements BuyerRepository {
   async delete(id: number): Promise<void> {
     await this.db.buyers.delete(id);
   }
+
+  async clear(): Promise<void> {
+    await this.db.buyers.clear();
+  }
 }
 
 export interface ProductRepository {
@@ -260,6 +270,7 @@ export interface ProductRepository {
   put(product: Product): Promise<void>;
   putMany(products: Product[]): Promise<void>;
   delete(id: number): Promise<void>;
+  clear(): Promise<void>;
 }
 
 export class DexieProductRepository implements ProductRepository {
@@ -287,6 +298,10 @@ export class DexieProductRepository implements ProductRepository {
   async delete(id: number): Promise<void> {
     await this.db.products.delete(id);
   }
+
+  async clear(): Promise<void> {
+    await this.db.products.clear();
+  }
 }
 
 export interface InvoiceRepository {
@@ -294,6 +309,7 @@ export interface InvoiceRepository {
   put(invoice: InvoiceRef): Promise<void>;
   putMany(invoices: InvoiceRef[]): Promise<void>;
   deleteRecord(id: number): Promise<void>;
+  clear(): Promise<void>;
 }
 
 export class DexieInvoiceRepository implements InvoiceRepository {
@@ -318,12 +334,17 @@ export class DexieInvoiceRepository implements InvoiceRepository {
   async deleteRecord(id: number): Promise<void> {
     await this.db.invoices.delete(id);
   }
+
+  async clear(): Promise<void> {
+    await this.db.invoices.clear();
+  }
 }
 
 export interface MetaRepository {
   lastBackupAt(): Promise<string | null>;
   getMeta(): Promise<MetaRecord>;
   putMeta(meta: MetaRecord): Promise<void>;
+  exists(): Promise<boolean>;
 }
 
 export class DexieMetaRepository implements MetaRepository {
@@ -345,12 +366,20 @@ export class DexieMetaRepository implements MetaRepository {
   async putMeta(meta: MetaRecord): Promise<void> {
     await this.db.meta.put(meta as unknown as Record<string, unknown>, "meta");
   }
+
+  // Whether a meta row exists at all (first run vs. wiped): getMeta()
+  // merges defaults, so it cannot tell the two apart. The seed guard
+  // in the store needs the raw answer.
+  async exists(): Promise<boolean> {
+    return (await this.db.meta.get("meta")) !== undefined;
+  }
 }
 
 export interface TrashRepository {
   count(): Promise<number>;
   listAll(): Promise<LegacyTrashEntry[]>;
   put(entry: LegacyTrashEntry): Promise<void>;
+  clear(): Promise<void>;
 }
 
 export class DexieTrashRepository implements TrashRepository {
@@ -367,12 +396,20 @@ export class DexieTrashRepository implements TrashRepository {
   async put(entry: LegacyTrashEntry): Promise<void> {
     await this.db.trash.put(entry);
   }
+
+  async clear(): Promise<void> {
+    await this.db.trash.clear();
+  }
 }
 
 export interface ImageRepository {
   get(key: string | number): Promise<string>;
   put(key: string | number, dataUrl: string): Promise<void>;
   delete(key: string | number): Promise<void>;
+  clear(): Promise<void>;
+  // Total stored bytes, counting each base64 value at 0.75 byte per
+  // char (the old Storage.getStorageInfo estimate).
+  totalBytes(): Promise<number>;
 }
 
 export function proofKey(orderId: number, payId: number): string {
@@ -392,5 +429,17 @@ export class DexieImageRepository implements ImageRepository {
 
   async delete(key: string | number): Promise<void> {
     await this.db.images.delete(key);
+  }
+
+  async clear(): Promise<void> {
+    await this.db.images.clear();
+  }
+
+  async totalBytes(): Promise<number> {
+    const values = await this.db.images.toArray();
+    return values.reduce(
+      (sum, v) => sum + (typeof v === "string" ? Math.ceil(v.length * 0.75) : 0),
+      0,
+    );
   }
 }

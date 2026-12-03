@@ -31,15 +31,24 @@ export default function Modal({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
-  const requestClose = useCallback(() => {
+  // Close with the exit animation (220ms) instead of instantly.
+  // `notify` is false when the PARENT closed the modal (the `open`
+  // prop flipped): the parent already knows, and notifying it would
+  // overwrite whatever newer state it moved to — e.g. the Setting
+  // danger zone swaps confirm-1 for confirm-2 in one state change,
+  // and the stale notification from modal 1 used to cancel modal 2.
+  // User-initiated closes (×, backdrop, Esc) always notify.
+  const notifyRef = useRef(true);
+  const requestClose = useCallback((notify = true) => {
     const dialog = dialogRef.current;
     if (!dialog || !dialog.open) return;
     closingIntent.current = true;
+    notifyRef.current = notify;
     dialog.classList.add("closing");
     window.setTimeout(() => {
       dialog.classList.remove("closing");
       dialog.close();
-      onCloseRef.current();
+      if (notifyRef.current) onCloseRef.current();
     }, 220);
   }, []);
 
@@ -53,7 +62,8 @@ export default function Modal({
     } else if (!open && dialog.open) {
       // The parent closed it (e.g. after a successful save): play
       // the exit animation instead of leaving the dialog open.
-      requestClose();
+      // No notification — the parent already moved on.
+      requestClose(false);
     }
   }, [open, requestClose]);
 
@@ -99,7 +109,7 @@ export default function Modal({
           type="button"
           aria-label="Tutup"
           autoFocus={autofocusClose}
-          onClick={requestClose}
+          onClick={() => requestClose()}
           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-paper text-muted transition-colors duration-150 hover:bg-amber-pale hover:text-maroon motion-safe:active:scale-95"
         >
           ✕

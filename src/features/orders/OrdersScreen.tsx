@@ -635,7 +635,7 @@ export default function OrdersScreen({
                 setPages(1);
                 setFilterOpen(false);
               }}
-              className="min-h-11 flex-1 rounded-full bg-maroon px-4 py-2 text-sm font-semibold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:bg-maroon-deep"
+              className="min-h-11 flex-1 rounded-full bg-maroon px-4 py-2 text-sm font-semibold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:bg-maroon-dark"
             >
               Terapkan Filter
             </button>
@@ -669,7 +669,7 @@ export default function OrdersScreen({
           <button
             type="button"
             onClick={() => void applyBulkStatus()}
-            className="min-h-11 rounded-full bg-maroon px-4 py-2 text-sm font-semibold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:bg-maroon-deep"
+            className="min-h-11 rounded-full bg-maroon px-4 py-2 text-sm font-semibold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:bg-maroon-dark"
           >
             Terapkan
           </button>

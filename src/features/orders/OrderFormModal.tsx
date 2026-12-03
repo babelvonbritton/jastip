@@ -28,7 +28,7 @@ const inputCls =
   "min-h-11 w-full rounded-lg border border-line bg-cream px-3 py-2 text-sm text-ink outline-none motion-safe:transition-all motion-safe:duration-150 focus:border-maroon focus:shadow-[0_0_0_3px_rgba(124,45,18,0.15)]";
 const labelCls = "mb-1 block text-xs font-semibold text-ink2";
 const primaryBtn =
-  "min-h-11 w-full rounded-full bg-maroon px-4 py-2.5 text-sm font-semibold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:bg-maroon-deep";
+  "min-h-11 w-full rounded-full bg-maroon px-4 py-2.5 text-sm font-semibold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:bg-maroon-dark";
 
 type SectionKey = "customer" | "harga" | "modal" | "bayar" | "lain";
 
@@ -79,7 +79,16 @@ function Section({
         style={{ gridTemplateRows: open ? "1fr" : "0fr" }}
       >
         <div className="overflow-hidden">
-          <div className="grid grid-cols-1 gap-3 px-3 pb-3 sm:grid-cols-2">{children}</div>
+          {/* Collapsed sections do not mount their fields: the form
+              opens with far fewer nodes (the "lain" section alone
+              hides the whole DatePicker calendar), so the open
+              animation no longer competes with mounting them. Values
+              live in the modal's state, not the inputs, so nothing
+              is lost while a section is closed; the date falls back
+              to state when its hidden input is unmounted. */}
+          {open ? (
+            <div className="grid grid-cols-1 gap-3 px-3 pb-3 sm:grid-cols-2">{children}</div>
+          ) : null}
         </div>
       </div>
     </div>

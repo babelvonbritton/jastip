@@ -269,7 +269,7 @@ export default function CustomersView({
                   <button
                     type="button"
                     onClick={() => onEditBuyer(b)}
-                    className={`${btnSm} bg-green-pale text-[#065f46]`}
+                    className={`${btnSm} bg-green-pale text-[#065f46] dark:text-green-brand`}
                   >
                     <AppIcon name="edit" size={14} />
                     Edit Profil
