@@ -215,10 +215,12 @@ export default function OmzetScreen({
   data,
   store,
   onRefresh,
+  onOpenTrash,
 }: {
   data: OrdersData;
   store: OrdersStore;
   onRefresh: () => Promise<OrdersData>;
+  onOpenTrash: () => void;
 }) {
   const { orders, buyers, invoices, meta, trashCount } = data;
   const settings = meta.settings;
@@ -278,6 +280,7 @@ export default function OmzetScreen({
         onRefresh={async () => {
           await onRefresh();
         }}
+        onOpenTrash={onOpenTrash}
       />
       <div className={`mt-3 ${tabTrackCls}`} role="tablist" aria-label="Tampilan omzet">
         {(

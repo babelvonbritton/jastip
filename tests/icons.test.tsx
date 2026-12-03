@@ -26,6 +26,7 @@ const data: OrdersData = {
   buyers: [],
   products: [],
   invoices: [],
+  folders: [],
   meta: DEFAULT_META,
   trashCount: 0,
 };
@@ -89,6 +90,7 @@ describe("Beranda main view tabs", () => {
         customersResetNonce={0}
         productsResetNonce={0}
         lunasInvoiceIds={new Set()}
+        onOpenTrash={noop}
       />,
     );
     const mainTabs = within(screen.getByLabelText("Tampilan utama")).getAllByRole("tab");
@@ -170,11 +172,14 @@ describe("Invoice card buttons", () => {
         inv={inv as Parameters<typeof InvoiceCard>[0]["inv"]}
         totals={totals}
         orders={orders as Parameters<typeof InvoiceCard>[0]["orders"]}
+        checked={false}
+        onToggleCheck={noop}
         onView={noop}
         onEdit={noop}
         onDelete={noop}
         onStatus={noop}
         onOngkir={noop}
+        onFolderMenu={noop}
       />,
     );
     for (const name of ["Ubah Status", "Bayar Ongkir"]) {
@@ -251,6 +256,7 @@ describe("Invoice list Salin button", () => {
         onEdit={noop}
         previewRequest={null}
         onPreviewRequestConsumed={noop}
+        onOpenTrash={noop}
       />,
     );
     fireEvent.click(screen.getByRole("tab", { name: "Belum Lunas" }));
@@ -318,7 +324,7 @@ describe("Omzet view tabs", () => {
         },
       ],
     };
-    render(<OmzetScreen data={omzetData} store={store} onRefresh={async () => omzetData} />);
+    render(<OmzetScreen data={omzetData} store={store} onRefresh={async () => omzetData} onOpenTrash={noop} />);
     const viewTabs = screen.getAllByRole("tab", { name: /Profit|Operasional|Mutasi/ });
     expect(viewTabs.map((t) => t.textContent)).toEqual(["Profit", "Operasional", "Mutasi"]);
     for (const tab of viewTabs) expect(tab.querySelector("svg")).not.toBeNull();

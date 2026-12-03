@@ -11,8 +11,9 @@
 // first (settings + kurs + logo preserved, like the danger zone)
 // and imports the backup with its original ids.
 //
-// Backup folders are ignored: the rebuild never writes the folders
-// table, and no invoice folders exist in the new app.
+// Backup folders: replace restores them with their original ids;
+// merge ignores them and lands merged-in invoices at root, so no
+// invoice can hide inside a folder that does not exist locally.
 import type { LegacyBackupData } from "../db/types";
 
 export interface BackupKindCounts {

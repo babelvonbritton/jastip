@@ -187,11 +187,28 @@ export interface InvoiceRef {
   note: string;
   orderIds: number[];
   ongkirPayments?: OngkirPayment[];
+  // Folder assignment (old FolderManager): null = di root/tanpa
+  // folder. An invoice lives in at most one folder at a time.
+  folderId?: number | null;
+  // Merge marker (old MergeManager): a merged source stays stored
+  // for audit but is hidden from the list; mergedInto is the target
+  // invoice number.
+  merged?: boolean;
+  mergedInto?: number;
+  mergedAt?: string;
   frozen?: boolean;
   frozenAt?: string;
   // Snapshot of orders at archive time (array in the old app); the
   // status of each frozen item is synced when a live order changes status.
   frozenItems?: { id: number; status: OrderStatus }[];
+}
+
+// An invoice folder (old FolderManager): name + creation time only;
+// membership lives on the invoice's folderId.
+export interface InvoiceFolder {
+  id: number;
+  name: string;
+  createdAt: string;
 }
 
 export interface AppSettings {

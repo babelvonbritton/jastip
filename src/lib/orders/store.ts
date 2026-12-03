@@ -7,6 +7,7 @@
 import type { JastipDatabase } from "../db/index";
 import {
   DexieBuyerRepository,
+  DexieFoldersRepository,
   DexieImageRepository,
   DexieInvoiceRepository,
   DexieMetaRepository,
@@ -14,11 +15,13 @@ import {
   DexieProductRepository,
   DexieTrashRepository,
   normalizeBuyer,
+  normalizeFolder,
   normalizeInvoice,
   normalizeOrder,
   normalizeProduct,
   proofKey,
   type BuyerRepository,
+  type FoldersRepository,
   type ImageRepository,
   type InvoiceRepository,
   type MetaRepository,
@@ -50,6 +53,7 @@ import type { OpsEntry } from "../omzet/profit";
 import type {
   AppSettings,
   Buyer,
+  InvoiceFolder,
   InvoiceRef,
   MetaRecord,
   Order,
@@ -68,6 +72,7 @@ export interface OrdersData {
   buyers: Buyer[];
   products: Product[];
   invoices: InvoiceRef[];
+  folders: InvoiceFolder[];
   meta: MetaRecord;
   trashCount: number;
 }
@@ -204,6 +209,7 @@ export class OrdersStore {
     private readonly trashRepo: TrashRepository,
     private readonly imagesRepo: ImageRepository,
     private readonly errorsRepo: ErrorLogRepository,
+    private readonly foldersRepo: FoldersRepository,
   ) {}
 
   static create(db: JastipDatabase): OrdersStore {
@@ -216,6 +222,7 @@ export class OrdersStore {
       new DexieTrashRepository(db),
       new DexieImageRepository(db),
       new DexieErrorLogRepository(db),
+      new DexieFoldersRepository(db),
     );
   }
 
@@ -290,11 +297,12 @@ export class OrdersStore {
       await this.invoicesRepo.put(SEED.invoice);
       await this.metaRepo.putMeta(DEFAULT_META);
     }
-    const [orders, buyers, products, invoices, meta, trashCount] = await Promise.all([
+    const [orders, buyers, products, invoices, folders, meta, trashCount] = await Promise.all([
       this.ordersRepo.listAll(),
       this.buyersRepo.listAll(),
       this.productsRepo.listAll(),
       this.invoicesRepo.listAll(),
+      this.foldersRepo.listAll(),
       this.metaRepo.getMeta(),
       this.trashRepo.count(),
     ]);
@@ -303,6 +311,7 @@ export class OrdersStore {
       buyers,
       products,
       invoices,
+      folders,
       meta,
       trashCount,
     };
@@ -310,15 +319,16 @@ export class OrdersStore {
 
   // Full, untrimmed data for backup export (the old loadAllOrders()).
   async loadFull(): Promise<OrdersData> {
-    const [orders, buyers, products, invoices, meta, trashCount] = await Promise.all([
+    const [orders, buyers, products, invoices, folders, meta, trashCount] = await Promise.all([
       this.ordersRepo.listAll(),
       this.buyersRepo.listAll(),
       this.productsRepo.listAll(),
       this.invoicesRepo.listAll(),
+      this.foldersRepo.listAll(),
       this.metaRepo.getMeta(),
       this.trashRepo.count(),
     ]);
-    return { orders, buyers, products, invoices, meta, trashCount };
+    return { orders, buyers, products, invoices, folders, meta, trashCount };
   }
 
   async getOrderImage(orderId: number): Promise<string> {
@@ -1076,6 +1086,457 @@ export class OrdersStore {
     for (const o of unlinked) await this.ordersRepo.put(o);
   }
 
+  // ── Sampah (old TrashManager) ───────────────────────────────
+  // List, restore, permanent delete, empty, and the 7-day
+  // auto-purge (old purgeExpired — called on boot and when the
+  // trash screen opens). Restore mirrors the old restore() per
+  // kind, including re-linking orders unlinked by an invoice
+  // delete and re-filing invoices unfiled by a folder delete.
+
+  async listTrash(): Promise<LegacyTrashEntry[]> {
+    const entries = await this.trashRepo.listAll();
+    return entries.sort((a, b) =>
+      String(b.deletedAt || "").localeCompare(String(a.deletedAt || "")),
+    );
+  }
+
+  async purgeExpiredTrash(): Promise<number> {
+    return this.guarded("S01", "trash.purge", () => this.purgeExpiredTrashInner());
+  }
+
+  private async purgeExpiredTrashInner(): Promise<number> {
+    const now = Date.now();
+    const expired = (await this.trashRepo.listAll()).filter(
+      (e) => new Date(String(e.expiresAt || "")).getTime() <= now,
+    );
+    for (const e of expired) await this.deleteTrashForeverInner(e.id);
+    return expired.length;
+  }
+
+  // Restore one trashed item. Returns false when the live record
+  // already exists (nothing restored) or the entry is unknown.
+  async restoreTrash(id: string): Promise<boolean> {
+    return this.guarded("S01", "trash.restore", () => this.restoreTrashInner(id));
+  }
+
+  private async restoreTrashInner(id: string): Promise<boolean> {
+    const item = await this.trashRepo.get(id);
+    if (!item) return false;
+    const kind = item.kind;
+    const data = (item.data ?? {}) as Record<string, unknown>;
+    const liveId = Number(data.id);
+    const liveExists =
+      kind === "order"
+        ? (await this.ordersRepo.listAll()).some((x) => x.id === liveId)
+        : kind === "invoice"
+          ? (await this.invoicesRepo.listAll()).some((x) => x.id === liveId)
+          : kind === "product"
+            ? (await this.productsRepo.listAll()).some((x) => x.id === liveId)
+            : kind === "buyer"
+              ? (await this.buyersRepo.listAll()).some((x) => x.id === liveId)
+              : kind === "folder"
+                ? (await this.foldersRepo.listAll()).some((x) => x.id === liveId)
+                : true;
+    if (liveExists) return false;
+    const meta = (item.meta ?? {}) as Record<string, unknown>;
+    if (kind === "order") {
+      const order = normalizeOrder(data as unknown as LegacyOrder);
+      if (order.invNo) {
+        const invoices = await this.invoicesRepo.listAll();
+        if (!invoices.some((i) => i.invNo === order.invNo)) {
+          order.invNo = null;
+          order.batch = "🛒";
+        }
+      }
+      await this.ordersRepo.put(order);
+    } else if (kind === "invoice") {
+      const inv = normalizeInvoice(data);
+      await this.invoicesRepo.put(inv);
+      const unlinked = (meta.unlinkedOrderIds as number[] | undefined) ?? [];
+      const orders = await this.ordersRepo.listAll();
+      for (const oid of unlinked) {
+        const o = orders.find((x) => x.id === oid);
+        if (o && !o.invNo) {
+          o.invNo = inv.invNo;
+          o.batch = null;
+          await this.ordersRepo.put(o);
+        }
+      }
+    } else if (kind === "product") {
+      await this.productsRepo.put(normalizeProduct(data as unknown as LegacyProduct));
+    } else if (kind === "buyer") {
+      await this.buyersRepo.put(normalizeBuyer(data));
+    } else if (kind === "folder") {
+      const folder = normalizeFolder(data);
+      await this.foldersRepo.put(folder);
+      const memberIds = (meta.memberInvoiceIds as number[] | undefined) ?? [];
+      const invoices = await this.invoicesRepo.listAll();
+      for (const iid of memberIds) {
+        const iv = invoices.find((x) => x.id === iid);
+        if (iv && !iv.folderId) {
+          iv.folderId = folder.id;
+          await this.invoicesRepo.put(iv);
+        }
+      }
+    } else {
+      return false;
+    }
+    await this.trashRepo.delete(id);
+    return true;
+  }
+
+  async restoreAllTrash(): Promise<number> {
+    return this.guarded("S01", "trash.restoreAll", async () => {
+      const ids = (await this.trashRepo.listAll()).map((e) => e.id);
+      let restored = 0;
+      for (const id of ids) {
+        if (await this.restoreTrashInner(id)) restored++;
+      }
+      return restored;
+    });
+  }
+
+  async deleteTrashForever(id: string): Promise<void> {
+    return this.guarded("S01", "trash.deleteForever", () =>
+      this.deleteTrashForeverInner(id),
+    );
+  }
+
+  private async deleteTrashForeverInner(id: string): Promise<void> {
+    const item = await this.trashRepo.get(id);
+    if (!item) return;
+    const d = (item.data ?? {}) as Record<string, unknown>;
+    try {
+      if (item.kind === "order") {
+        await this.imagesRepo.delete(Number(d.id));
+        const payments = (d.payments as { id: number; hasProof?: boolean }[] | undefined) ?? [];
+        for (const p of payments) {
+          if (p.hasProof) await this.imagesRepo.delete(proofKey(Number(d.id), p.id));
+        }
+      } else if (item.kind === "product") {
+        await this.imagesRepo.delete(`prod-${d.id}`);
+      }
+    } catch {
+      // Image cleanup is best-effort; the trash entry still goes.
+    }
+    await this.trashRepo.delete(id);
+  }
+
+  async emptyTrash(): Promise<number> {
+    return this.guarded("S01", "trash.empty", async () => {
+      const ids = (await this.trashRepo.listAll()).map((e) => e.id);
+      for (const id of ids) await this.deleteTrashForeverInner(id);
+      return ids.length;
+    });
+  }
+
+  // ── Invoice folders (old FolderManager) ─────────────────────
+  // A folder only groups invoices visually; it never touches
+  // money math. One invoice lives in at most one folder
+  // (folderId null = at root).
+
+  async createFolder(name: string): Promise<InvoiceFolder> {
+    return this.guarded("I01", "folder.create", async () => {
+      const trimmed = name.trim();
+      if (!trimmed) throw new UserError("Nama folder tidak boleh kosong.");
+      const meta = await this.metaRepo.getMeta();
+      const folder: InvoiceFolder = {
+        id: meta.nextFolderId++,
+        name: trimmed,
+        createdAt: new Date().toISOString(),
+      };
+      await this.foldersRepo.put(folder);
+      await this.metaRepo.putMeta(meta);
+      return folder;
+    });
+  }
+
+  async renameFolder(id: number, name: string): Promise<void> {
+    return this.guarded("I01", "folder.rename", async () => {
+      const trimmed = name.trim();
+      if (!trimmed) throw new UserError("Nama folder tidak boleh kosong.");
+      const folders = await this.foldersRepo.listAll();
+      const folder = folders.find((f) => f.id === id);
+      if (!folder) throw new UserError("Folder tidak ditemukan.");
+      folder.name = trimmed;
+      await this.foldersRepo.put(folder);
+    });
+  }
+
+  // Delete a folder to trash (old deleteFolder): its invoices go
+  // back to root first, and their ids are remembered in the trash
+  // entry so a restore can re-file the ones still at root.
+  async deleteFolderToTrash(id: number): Promise<void> {
+    return this.guarded("I02", "folder.delete", async () => {
+      const folders = await this.foldersRepo.listAll();
+      const folder = folders.find((f) => f.id === id);
+      if (!folder) return;
+      const invoices = await this.invoicesRepo.listAll();
+      const members = invoices.filter((iv) => iv.folderId === id);
+      const now = new Date();
+      const expires = new Date(now.getTime() + TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+      const entry: LegacyTrashEntry = {
+        id: `folder:${id}`,
+        kind: "folder",
+        origId: id,
+        data: { ...folder },
+        deletedAt: now.toISOString(),
+        expiresAt: expires.toISOString(),
+        meta: { memberInvoiceIds: members.map((iv) => iv.id) },
+      };
+      await this.trashRepo.put(entry);
+      for (const iv of members) {
+        iv.folderId = null;
+        await this.invoicesRepo.put(iv);
+      }
+      await this.foldersRepo.delete(id);
+    });
+  }
+
+  async moveInvoiceToFolder(invId: number, folderId: number | null): Promise<void> {
+    return this.guarded("I03", "invoice.folder", async () => {
+      const invoices = await this.invoicesRepo.listAll();
+      const inv = invoices.find((x) => x.id === invId);
+      if (!inv) throw new UserError("Invoice tidak ditemukan.");
+      if (folderId != null) {
+        const folders = await this.foldersRepo.listAll();
+        if (!folders.some((f) => f.id === folderId)) {
+          throw new UserError("Folder tidak ditemukan.");
+        }
+      }
+      inv.folderId = folderId;
+      await this.invoicesRepo.put(inv);
+    });
+  }
+
+  // ── Gabung invoice (old MergeManager.executeMerge) ──────────
+  // Target receives the source's orderIds, ongkir, diskon, note and
+  // ongkir payments (ids renumbered); the source is marked
+  // merged:true and hidden from the list; the source's orders are
+  // tagged to the target's invoice number. Validation failures are
+  // UserErrors (toast, not logged); a mid-write failure is MERGE.
+  // Undo (old merge snapshot) is NOT ported — see STAGE_LOG.
+  async mergeInvoices(targetId: number, sourceId: number): Promise<InvoiceRef> {
+    return this.guarded("MERGE", "invoice.merge", () =>
+      this.mergeInvoicesInner(targetId, sourceId),
+    );
+  }
+
+  private async mergeInvoicesInner(targetId: number, sourceId: number): Promise<InvoiceRef> {
+    const invoices = await this.invoicesRepo.listAll();
+    const target = invoices.find((x) => x.id === targetId);
+    const source = invoices.find((x) => x.id === sourceId);
+    if (!target || !source) throw new UserError("Invoice tidak ditemukan.");
+    if (target.id === source.id) {
+      throw new UserError("Tidak bisa menggabungkan invoice dengan dirinya sendiri.");
+    }
+    if (target.merged) throw new UserError("Invoice tujuan sudah pernah di-merge sebelumnya.");
+    if (source.merged) throw new UserError("Invoice sumber sudah pernah di-merge sebelumnya.");
+    if (target.buyerId !== source.buyerId) {
+      throw new UserError("Invoice harus milik customer yang sama.");
+    }
+    const tgtIds = new Set(target.orderIds ?? []);
+    if ((source.orderIds ?? []).some((id) => tgtIds.has(id))) {
+      throw new UserError(
+        "Ditemukan pesanan yang sama di kedua invoice — data tidak konsisten, merge dibatalkan demi keamanan.",
+      );
+    }
+    const orders = await this.ordersRepo.listAll();
+    const tgtOngkirMaxId = (target.ongkirPayments ?? []).length
+      ? Math.max(...(target.ongkirPayments ?? []).map((p) => p.id))
+      : 0;
+    const newTarget: InvoiceRef = {
+      ...target,
+      orderIds: [...(target.orderIds ?? []), ...(source.orderIds ?? [])],
+      frozenItems: [...(target.frozenItems ?? []), ...(source.frozenItems ?? [])],
+      ongkirPayments: [
+        ...(target.ongkirPayments ?? []),
+        ...(source.ongkirPayments ?? []).map((p, idx) => ({ ...p, id: tgtOngkirMaxId + idx + 1 })),
+      ],
+      ongkir: (target.ongkir || 0) + (source.ongkir || 0),
+      ongkir2: (target.ongkir2 || 0) + (source.ongkir2 || 0),
+      ongkir3: (target.ongkir3 || 0) + (source.ongkir3 || 0),
+      diskon: (target.diskon || 0) + (source.diskon || 0),
+      note: [target.note, source.note].filter(Boolean).join(" | "),
+    };
+    const newSource: InvoiceRef = {
+      ...source,
+      orderIds: [],
+      frozenItems: [],
+      ongkirPayments: [],
+      merged: true,
+      mergedInto: target.invNo,
+      mergedAt: new Date().toISOString(),
+    };
+    const updatedOrders: Order[] = [];
+    for (const oid of source.orderIds ?? []) {
+      const o = orders.find((x) => x.id === oid);
+      if (o) {
+        o.invNo = target.invNo;
+        updatedOrders.push(o);
+      }
+    }
+    await this.invoicesRepo.put(newTarget);
+    await this.invoicesRepo.put(newSource);
+    for (const o of updatedOrders) await this.ordersRepo.put(o);
+    return newTarget;
+  }
+
+  // ── Pindah Batch (old InvoiceManager.executeBatchMove) ──────
+  // Only the batch and/or month fields change — orderIds, ongkir,
+  // diskon, payments and everything else are untouched. An empty
+  // field means "don't change it". Merged invoices are skipped; a
+  // write failure is BATCHMOVE (old catalog L3476).
+  async moveInvoicesBatch(ids: number[], newBatch: string, newMonth: string): Promise<number> {
+    return this.guarded("BATCHMOVE", "invoice.batchMove", async () => {
+      const invoices = await this.invoicesRepo.listAll();
+      const updated: InvoiceRef[] = [];
+      for (const id of ids) {
+        const inv = invoices.find((x) => x.id === id);
+        if (!inv || inv.merged) continue;
+        const next = { ...inv };
+        if (newBatch) next.batch = newBatch;
+        if (newMonth) next.month = newMonth;
+        updated.push(next);
+      }
+      if (!updated.length) throw new UserError("Tidak ada invoice yang bisa diperbarui.");
+      for (const inv of updated) await this.invoicesRepo.put(inv);
+      return updated.length;
+    });
+  }
+
+  // ── Simpan sebagai Invoice Baru / split (old saveAsSplitInvoice)
+  // ──
+  // Split an edited default-batch (🛒) invoice: the still-checked
+  // orders become a NEW invoice with the form's batch/month/
+  // ongkir/diskon/manual-price/note; the old invoice keeps only
+  // the unchecked orders, its ongkir/diskon/manual-price restored
+  // to the values from before the form opened, and its batch stays
+  // 🛒. An old invoice left empty is deleted permanently (not to
+  // trash — like the old app).
+  async splitInvoice(input: {
+    invoiceId: number;
+    buyerId: number;
+    selectedOrderIds: number[];
+    batch: string;
+    month: string;
+    note: string;
+    ongkir: number;
+    ongkir2: number;
+    ongkir3: number;
+    diskon: number;
+    manualPrice: number | null;
+    originalOrderIds: number[];
+    originalOngkir: number;
+    originalOngkir2: number;
+    originalOngkir3: number;
+    originalDiskon: number;
+    originalManualPrice: number | null;
+  }): Promise<InvoiceRef> {
+    return this.guarded("I01", "invoice.split", () => this.splitInvoiceInner(input));
+  }
+
+  private async splitInvoiceInner(input: {
+    invoiceId: number;
+    buyerId: number;
+    selectedOrderIds: number[];
+    batch: string;
+    month: string;
+    note: string;
+    ongkir: number;
+    ongkir2: number;
+    ongkir3: number;
+    diskon: number;
+    manualPrice: number | null;
+    originalOrderIds: number[];
+    originalOngkir: number;
+    originalOngkir2: number;
+    originalOngkir3: number;
+    originalDiskon: number;
+    originalManualPrice: number | null;
+  }): Promise<InvoiceRef> {
+    const [orders, invoices, buyers, meta] = await Promise.all([
+      this.ordersRepo.listAll(),
+      this.invoicesRepo.listAll(),
+      this.buyersRepo.listAll(),
+      this.metaRepo.getMeta(),
+    ]);
+    const inv = invoices.find((x) => x.id === input.invoiceId);
+    if (!inv) throw new UserError("Invoice tidak ditemukan.");
+    const buyer = buyers.find((b) => b.id === input.buyerId);
+    if (!buyer) throw new UserError("Pilih customer!");
+    const selected = input.selectedOrderIds.filter((id) =>
+      orders.some((o) => o.id === id),
+    );
+    if (selected.length === 0) {
+      throw new UserError("Pilih minimal 1 pesanan untuk invoice baru!");
+    }
+    const newBatch = input.batch.trim();
+    if (!newBatch) throw new UserError("Isi Nama Batch untuk invoice baru!");
+    const invNo = this.nextInvNo(invoices);
+    meta.nextInvId = invNo + 1;
+    const now = new Date();
+    const month =
+      input.month || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const newInv: InvoiceRef = {
+      id: invoices.length ? Math.max(...invoices.map((x) => x.id)) + 1 : 1,
+      invNo,
+      buyerId: buyer.id,
+      buyerName: buyer.name,
+      buyerCity: buyer.city || "",
+      kursJual: meta.settings.kursJual,
+      ongkir: input.ongkir,
+      ongkir2: input.ongkir2,
+      ongkir3: input.ongkir3,
+      manualPrice: input.manualPrice,
+      diskon: input.diskon,
+      batch: newBatch,
+      month,
+      date: todayLocal(now),
+      note: input.note.trim(),
+      orderIds: selected.slice(),
+    };
+    const unchecked = input.originalOrderIds.filter((id) => !selected.includes(id));
+    const newInvOrders: Order[] = [];
+    for (const oid of selected) {
+      const o = orders.find((x) => x.id === oid);
+      if (o) {
+        o.invNo = invNo;
+        o.batch = null;
+        newInvOrders.push(o);
+      }
+    }
+    const touched = new Map<number, InvoiceRef>();
+    for (const oid of selected) {
+      for (const other of invoices) {
+        if (other.id === inv.id) continue;
+        const at = other.orderIds.indexOf(oid);
+        if (at !== -1) {
+          other.orderIds.splice(at, 1);
+          touched.set(other.id, other);
+        }
+      }
+    }
+    inv.orderIds = unchecked;
+    inv.ongkir = input.originalOngkir;
+    inv.ongkir2 = input.originalOngkir2;
+    inv.ongkir3 = input.originalOngkir3;
+    inv.diskon = input.originalDiskon;
+    inv.manualPrice = input.originalManualPrice;
+    // batch TIDAK diubah — tetap 🛒 (default awal).
+    const deletedOld = unchecked.length === 0;
+    await this.invoicesRepo.put(newInv);
+    for (const o of newInvOrders) await this.ordersRepo.put(o);
+    for (const iv of touched.values()) await this.invoicesRepo.put(iv);
+    if (deletedOld) {
+      await this.invoicesRepo.deleteRecord(inv.id);
+    } else {
+      await this.invoicesRepo.put(inv);
+    }
+    await this.metaRepo.putMeta(meta);
+    return newInv;
+  }
+
   // Bayar Ongkir (old addOngkirPayment): appends a COMPLETED ongkir
   // payment, dated today. Returns the updated invoice.
   async addOngkirPayment(invId: number, amount: number, note: string): Promise<InvoiceRef> {
@@ -1149,7 +1610,7 @@ export class OrdersStore {
       trash,
       buyers: data.buyers,
       invoices: data.invoices,
-      folders: [],
+      folders: data.folders,
       meta: data.meta,
       settings: data.meta.settings,
     };
@@ -1295,11 +1756,9 @@ export class OrdersStore {
 
   // The old DataManager._doDeleteAll, after the double confirmation:
   // PERMANENT (not to trash) — every order, invoice, buyer, product,
-  // photo and trash entry is cleared and the four id counters reset to
-  // 1. Settings, kurs, logo and ops survive in meta, so the next load
-  // does not re-seed (see the load() guard). The folders table has no
-  // repository — nothing in the rebuild ever writes to it — so it is
-  // left alone.
+  // folder, photo and trash entry is cleared and the id counters reset
+  // to 1. Settings, kurs, logo and ops survive in meta, so the next
+  // load does not re-seed (see the load() guard).
   async clearAllData(): Promise<void> {
     return this.guarded("S01", "data.wipe", () => this.clearAllDataInner());
   }
@@ -1312,12 +1771,14 @@ export class OrdersStore {
       this.productsRepo.clear(),
       this.imagesRepo.clear(),
       this.trashRepo.clear(),
+      this.foldersRepo.clear(),
     ]);
     const meta = await this.metaRepo.getMeta();
     meta.nextOrderId = 1;
     meta.nextInvId = 1;
     meta.nextBuyerId = 1;
     meta.nextProductId = 1;
+    meta.nextFolderId = 1;
     await this.metaRepo.putMeta(meta);
   }
 
@@ -1470,6 +1931,10 @@ export class OrdersStore {
       }
       inv.id = meta.nextInvId++;
       invoiceIdMap.set(raw.id as number | string, inv.id);
+      // Merge ignores folders (v0.10.0): a merged-in invoice lands
+      // at root, so it can never hide inside a folder that does
+      // not exist locally.
+      inv.folderId = null;
       inv.orderIds = (inv.orderIds ?? []).map((oid) =>
         orderIdMap.has(oid) ? orderIdMap.get(oid)! : oid,
       );
@@ -1660,6 +2125,15 @@ export class OrdersStore {
       added.invoices++;
     }
 
+    // Folders come back with their original ids (replace only —
+    // merge ignores them, see restoreMergeInner).
+    const folders: InvoiceFolder[] = [];
+    for (const raw of legacyArray(data.folders)) {
+      const f = normalizeFolder(raw as Record<string, unknown>);
+      if (!f.id || !f.name) continue;
+      folders.push(f);
+    }
+
     const trash: LegacyTrashEntry[] = [];
     for (const raw of legacyArray(data.trash)) {
       const entry = raw as unknown as LegacyTrashEntry;
@@ -1708,11 +2182,13 @@ export class OrdersStore {
     meta.nextInvId = Math.max(savedNext("nextInvId"), maxId(invoices) + 1);
     meta.nextBuyerId = Math.max(savedNext("nextBuyerId"), maxId(buyers) + 1);
     meta.nextProductId = Math.max(savedNext("nextProductId"), maxId(products) + 1);
+    meta.nextFolderId = Math.max(savedNext("nextFolderId"), maxId(folders) + 1);
 
     await this.buyersRepo.putMany(buyers);
     await this.ordersRepo.putMany(orders);
     await this.productsRepo.putMany(products);
     await this.invoicesRepo.putMany(invoices);
+    for (const f of folders) await this.foldersRepo.put(f);
     for (const t of trash) await this.trashRepo.put(t);
     for (const img of pendingImages) await this.imagesRepo.put(img.key, img.imgData);
     for (const proof of pendingProofs) {

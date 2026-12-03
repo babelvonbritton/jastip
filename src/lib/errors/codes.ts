@@ -24,6 +24,8 @@ export const ERROR_CODES = [
   "D05",
   "D06",
   "T01",
+  "MERGE",
+  "BATCHMOVE",
   "UNKNOWN",
 ] as const;
 
@@ -51,6 +53,8 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   D05: "Gagal membaca file.",
   D06: "Gagal membuat backup ZIP.",
   T01: "Gagal menyimpan pengaturan.",
+  MERGE: "Gagal menggabungkan invoice.",
+  BATCHMOVE: "Gagal memindahkan batch invoice.",
   UNKNOWN: "Terjadi kesalahan yang tidak diketahui.",
 };
 

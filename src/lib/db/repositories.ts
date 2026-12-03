@@ -1,6 +1,13 @@
 import type { JastipDatabase } from "./index";
 import type { LegacyBuyer, LegacyOrder, LegacyProduct, LegacyTrashEntry } from "./types";
-import type { Buyer, InvoiceRef, MetaRecord, Order, Product } from "../orders/types";
+import type {
+  Buyer,
+  InvoiceFolder,
+  InvoiceRef,
+  MetaRecord,
+  Order,
+  Product,
+} from "../orders/types";
 import { DEFAULT_META } from "../orders/types";
 
 // Data access goes through these interfaces with the Dexie client
@@ -137,6 +144,11 @@ export function normalizeInvoice(raw: Record<string, unknown>): InvoiceRef {
           at: str(p.at),
         }))
       : undefined,
+    folderId:
+      raw.folderId == null ? null : num(raw.folderId) || null,
+    merged: Boolean(raw.merged),
+    mergedInto: raw.mergedInto == null ? undefined : num(raw.mergedInto),
+    mergedAt: str(raw.mergedAt) || undefined,
     frozen: Boolean(raw.frozen),
     frozenAt: str(raw.frozenAt) || undefined,
     frozenItems: Array.isArray(raw.frozenItems)
@@ -145,6 +157,14 @@ export function normalizeInvoice(raw: Record<string, unknown>): InvoiceRef {
           status: (f.status as Order["status"]) ?? "ORDERED",
         }))
       : undefined,
+  };
+}
+
+export function normalizeFolder(raw: Record<string, unknown>): InvoiceFolder {
+  return {
+    id: num(raw.id),
+    name: str(raw.name),
+    createdAt: str(raw.createdAt),
   };
 }
 
@@ -378,7 +398,18 @@ export class DexieMetaRepository implements MetaRepository {
 export interface TrashRepository {
   count(): Promise<number>;
   listAll(): Promise<LegacyTrashEntry[]>;
+  get(id: string): Promise<LegacyTrashEntry | undefined>;
   put(entry: LegacyTrashEntry): Promise<void>;
+  delete(id: string): Promise<void>;
+  clear(): Promise<void>;
+}
+
+// One invoice folder: name + creation time; membership lives on the
+// invoice's folderId (old FolderManager).
+export interface FoldersRepository {
+  listAll(): Promise<InvoiceFolder[]>;
+  put(folder: InvoiceFolder): Promise<void>;
+  delete(id: number): Promise<void>;
   clear(): Promise<void>;
 }
 
@@ -393,12 +424,45 @@ export class DexieTrashRepository implements TrashRepository {
     return this.db.trash.toArray();
   }
 
+  async get(id: string): Promise<LegacyTrashEntry | undefined> {
+    return this.db.trash.get(id);
+  }
+
   async put(entry: LegacyTrashEntry): Promise<void> {
     await this.db.trash.put(entry);
   }
 
+  async delete(id: string): Promise<void> {
+    await this.db.trash.delete(id);
+  }
+
   async clear(): Promise<void> {
     await this.db.trash.clear();
+  }
+}
+
+export class DexieFoldersRepository implements FoldersRepository {
+  constructor(private readonly db: JastipDatabase) {}
+
+  async listAll(): Promise<InvoiceFolder[]> {
+    const rows = await this.db.folders.toArray();
+    return rows.map((r) => ({
+      id: num(r.id),
+      name: str(r.name),
+      createdAt: str(r.createdAt),
+    }));
+  }
+
+  async put(folder: InvoiceFolder): Promise<void> {
+    await this.db.folders.put(folder as unknown as Record<string, unknown>);
+  }
+
+  async delete(id: number): Promise<void> {
+    await this.db.folders.delete(id);
+  }
+
+  async clear(): Promise<void> {
+    await this.db.folders.clear();
   }
 }
 

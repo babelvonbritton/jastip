@@ -26,20 +26,30 @@ const inputCls =
   "min-h-11 w-full rounded-lg border border-line bg-cream px-3 py-2 text-sm text-ink outline-none motion-safe:transition-all motion-safe:duration-150 focus:border-maroon focus:shadow-[0_0_0_3px_rgba(124,45,18,0.15)]";
 const labelCls = "mb-1 block text-xs font-semibold text-ink2";
 
+// A section card. `action` puts one small control on the title
+// row (right-aligned); a section with an action and no children is
+// a single tight row, not a hollow card.
 function Section({
   title,
   icon,
   children,
   dirty = false,
+  action,
 }: {
   title: string;
   icon: IconName;
-  children: React.ReactNode;
+  children?: React.ReactNode;
   dirty?: boolean;
+  action?: React.ReactNode;
 }) {
+  const hasBody = children != null;
   return (
     <section className="mb-4 rounded-xl border border-line bg-cream p-4 shadow-sm">
-      <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-maroon-deep">
+      <h2
+        className={`flex items-center gap-2 text-sm font-bold text-maroon-deep ${
+          hasBody ? "mb-3" : ""
+        }`}
+      >
         <AppIcon name={icon} size={16} />
         {title}
         {dirty ? (
@@ -49,6 +59,7 @@ function Section({
             className="h-2 w-2 rounded-full bg-maroon"
           />
         ) : null}
+        {action ? <span className="ml-auto flex shrink-0 items-center">{action}</span> : null}
       </h2>
       {children}
     </section>
@@ -151,6 +162,7 @@ export default function SettingsView({
 
   // ── Export ──
   const [csvExporting, setCsvExporting] = useState(false);
+  const [zipExporting, setZipExporting] = useState(false);
   // Bumps whenever a restore attempt may have written to the error
   // log, so the Log Error section reloads without leaving Settings.
   const [logNonce, setLogNonce] = useState(0);
@@ -237,6 +249,25 @@ export default function SettingsView({
     }
   }
 
+  // The same real legacy ZIP export as the Beranda backup bar
+  // (Rein's 2026-12-03 14:26 WIB clarification): the button sits
+  // above Export CSV in this section.
+  async function exportZip() {
+    if (zipExporting) return;
+    setZipExporting(true);
+    try {
+      const { blob, filename } = await store.exportZip();
+      downloadBlob(blob, filename);
+      await store.markBackedUp();
+      toast("Backup ZIP berhasil diexport!");
+      await onRefresh();
+    } catch {
+      toast("Gagal export ZIP");
+    } finally {
+      setZipExporting(false);
+    }
+  }
+
   async function wipe(withBackup: boolean) {
     if (wiping) return;
     setWiping(true);
@@ -298,8 +329,10 @@ export default function SettingsView({
           ))}
         </div>
 
-        <Section title="Mode Gelap" icon="moon">
-          <div className="flex items-center justify-end gap-3">
+        <Section
+          title="Mode Gelap"
+          icon="moon"
+          action={
             <button
               type="button"
               role="switch"
@@ -318,8 +351,8 @@ export default function SettingsView({
                 <AppIcon name={dark ? "moon" : "sun"} size={14} />
               </span>
             </button>
-          </div>
-        </Section>
+          }
+        />
 
         <Section title="Info Toko" icon="user" dirty={profileDirty}>
           <div className="mb-3 flex items-center gap-3">
@@ -513,7 +546,16 @@ export default function SettingsView({
         </Section>
 
         <Section title="Backup &amp; Restore" icon="download">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-col items-start gap-2">
+            <button
+              type="button"
+              onClick={() => void exportZip()}
+              disabled={zipExporting}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line bg-cream px-3 py-2 text-sm font-semibold text-ink motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] disabled:opacity-60"
+            >
+              <AppIcon name="save" size={16} />
+              {zipExporting ? "Mengexport..." : "Export ZIP"}
+            </button>
             <button
               type="button"
               onClick={() => void exportCsv()}
@@ -524,10 +566,6 @@ export default function SettingsView({
               {csvExporting ? "Mengexport..." : "Export CSV"}
             </button>
           </div>
-          <p className="mt-3 text-xs leading-5 text-muted">
-            Export ZIP tersedia di bilah backup pada Beranda. File backup ZIP bisa
-            dipulihkan di bawah ini.
-          </p>
           <div className="mt-4 border-t border-line pt-4">
             <RestoreSection
               store={store}
@@ -567,9 +605,7 @@ export default function SettingsView({
             </div>
             <div className="flex justify-between gap-3">
               <dt className="text-muted">IDB Schema</dt>
-              <dd className="font-semibold text-ink">
-                v{DEXIE_SCHEMA_VERSION * 10} (Dexie v{DEXIE_SCHEMA_VERSION})
-              </dd>
+              <dd className="font-semibold text-ink">v{DEXIE_SCHEMA_VERSION}</dd>
             </div>
             <div className="flex justify-between gap-3">
               <dt className="text-muted">Data di Memori</dt>

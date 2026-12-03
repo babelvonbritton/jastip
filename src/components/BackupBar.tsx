@@ -5,11 +5,12 @@ import { toast } from "@/lib/toast";
 import type { OrdersStore } from "@/lib/orders/store";
 import { AppIcon } from "./icons";
 
-// The sticky backup bar shared by the Beranda and Invoice screens
-// (the old app repeats it on every screen): last-backup label,
-// Export ZIP wired to the real legacy export, and the trash button
-// with its live count. The trash button bounces (tb-bounce) when the
-// parent bumps trashBounce after an item lands in trash.
+// The sticky backup bar shared by the Beranda, Invoice and Omzet
+// screens (the old app repeats it on every screen): last-backup
+// label, Export ZIP wired to the real legacy export, and the trash
+// button with its live count, opening the Sampah screen. The trash
+// button bounces (tb-bounce) when the parent bumps trashBounce
+// after an item lands in trash.
 export function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -27,12 +28,14 @@ export default function BackupBar({
   trashCount,
   trashBounce,
   onRefresh,
+  onOpenTrash,
 }: {
   store: OrdersStore;
   lastBackupLabel: string;
   trashCount: number;
   trashBounce: number;
   onRefresh: () => Promise<void>;
+  onOpenTrash: () => void;
 }) {
   const [exporting, setExporting] = useState(false);
 
@@ -78,7 +81,7 @@ export default function BackupBar({
           type="button"
           aria-label={`Sampah, ${trashCount} item`}
           title="Sampah"
-          onClick={() => toast("Modul Sampah segera hadir")}
+          onClick={onOpenTrash}
           className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-cream text-muted motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95 ${
             trashBounce > 0 ? "animate-tb-bounce" : ""
           }`}

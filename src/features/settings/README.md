@@ -42,9 +42,11 @@ Status: diport di v0.8.0.
   300ms — aplikasi lama menyimpan tiap keystroke; debounce supaya
   nilai setengah ketik tidak sempat jadi default baru), Selisih Kurs
   (jual − beli, mis. "+Rp5 / ¥").
-- Backup & Restore (v0.9.0): Export CSV (format 20 kolom lama,
-  `buildFullCsv` di `src/lib/orders/csv.ts`); Export ZIP tinggal di
-  bilah backup Beranda. Pulihkan dari ZIP: pilih file .zip → tabel
+- Backup & Restore (v0.9.0, Export ZIP ditambah v0.10.0): Export ZIP
+  (tombol di atas Export CSV; ekspor ZIP legacy yang sama seperti
+  bilah backup Beranda — `store.exportZip()` + `markBackedUp()`),
+  Export CSV (format 20 kolom lama, `buildFullCsv` di
+  `src/lib/orders/csv.ts`). Pulihkan dari ZIP: pilih file .zip → tabel
   perbandingan (isi backup vs data sekarang vs yang akan ditambah
   saat Gabung) → Gabungkan Data (semantik aplikasi lama: id yang
   sudah ada dilewati, yang baru dapat id segar + referensi di-remap)
@@ -60,7 +62,9 @@ Status: diport di v0.8.0.
   `metaRepo.exists()` di `store.load()` — tabel orders kosong +
   meta masih ada = sudah pernah dipakai, bukan first run).
 - Informasi Aplikasi: Versi (dari `package.json`), IDB Schema
-  (Dexie v12 → IDB 120), Data di Memori (hitungan penuh),
+  (ditampilkan sebagai versi schema Dexie, v12 — bukan versi IDB
+  mentah 120; Dexie mengalikan versi yang dideklarasikan ×10 saat
+  membuka IndexedDB), Data di Memori (hitungan penuh),
   "© {tahun} Alzam A. Hak cipta dilindungi." Baris "Dibuat oleh
   Rein Arzenia" DIHAPUS di v0.9.0 (Rein).
 - Log Error (v0.9.0): log error tahan lama di IndexedDB (retensi

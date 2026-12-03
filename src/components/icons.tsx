@@ -46,7 +46,9 @@ export type IconName =
   | "moon"
   | "sun"
   | "copy"
-  | "info";
+  | "info"
+  | "folder"
+  | "moreVertical";
 
 const PATHS: Record<IconName, ReactNode> = {
   package: (
@@ -303,6 +305,18 @@ const PATHS: Record<IconName, ReactNode> = {
       <circle cx="12" cy="12" r="10" />
       <line x1="12" y1="16" x2="12" y2="12" />
       <line x1="12" y1="8" x2="12.01" y2="8" />
+    </>
+  ),
+  folder: (
+    <>
+      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+    </>
+  ),
+  moreVertical: (
+    <>
+      <circle cx="12" cy="12" r="1" />
+      <circle cx="12" cy="5" r="1" />
+      <circle cx="12" cy="19" r="1" />
     </>
   ),
 };
