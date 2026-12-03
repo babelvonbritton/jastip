@@ -4,13 +4,16 @@ name: Deploy Jastip
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'STAGE_LOG.md'
+      - 'README.md'
   pull_request:
   workflow_dispatch:
     inputs:
       base_path:
-        description: "basePath for the build ('/jastip' for the project site, '' for a custom domain root)"
+        description: "basePath for the build ('' for the custom domain root, '/jastip' for the retired project site)"
         required: false
-        default: "/jastip"
+        default: ""
 
 permissions:
   contents: read
@@ -34,14 +37,18 @@ jobs:
       # Resolve the base path explicitly: `${{ inputs.base_path || '/jastip' }}`
       # would swallow an empty dispatch input back to '/jastip' (empty
       # is falsy in GitHub expressions), but '' is a valid value — it
-      # means "serve from a domain root". Pushes always build /jastip.
+      # means "serve from a domain root". Pushes build the root (the
+      # custom domain is live since v1.0.0); the /jastip project-site
+      # build is retired — dispatch can still build it explicitly.
+      # (This matters: a push that deployed a /jastip build would
+      # break the apex, so the push default must stay root.)
       - name: Resolve base path
         id: basepath
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "value=${{ inputs.base_path }}" >> "$GITHUB_OUTPUT"
           else
-            echo "value=/jastip" >> "$GITHUB_OUTPUT"
+            echo "value=" >> "$GITHUB_OUTPUT"
           fi
       - run: npm run build
         env:
