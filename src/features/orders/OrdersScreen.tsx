@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import BackupBar, { downloadBlob } from "@/components/BackupBar";
 import Modal from "@/components/Modal";
 import Select from "@/components/Select";
 import { toast } from "@/lib/toast";
@@ -34,17 +35,6 @@ const labelCls = "mb-1 block text-xs font-semibold text-ink2";
 const pillBtn =
   "inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]";
 
-function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 export default function OrdersScreen({
   data,
   store,
@@ -52,6 +42,7 @@ export default function OrdersScreen({
   onEdit,
   onReorder,
   onPay,
+  onCreateInvoice,
   lunasInvoiceIds,
 }: {
   data: OrdersData;
@@ -60,6 +51,7 @@ export default function OrdersScreen({
   onEdit: (order: Order) => void;
   onReorder: (product: Product) => void;
   onPay: (order: Order) => void;
+  onCreateInvoice: (orderIds: number[]) => void;
   lunasInvoiceIds: Set<number>;
 }) {
   const { orders, buyers, products, invoices, meta, trashCount } = data;
@@ -76,7 +68,6 @@ export default function OrdersScreen({
   const [filterOpen, setFilterOpen] = useState(false);
   const [checked, setChecked] = useState<Set<number>>(new Set());
   const [pages, setPages] = useState(1);
-  const [exporting, setExporting] = useState(false);
   const [trashBounce, setTrashBounce] = useState(0);
   const [bulkStatusOpen, setBulkStatusOpen] = useState(false);
   const [bulkStatusValue, setBulkStatusValue] = useState("");
@@ -188,22 +179,6 @@ export default function OrdersScreen({
     });
   }
 
-  async function handleExport() {
-    if (exporting) return;
-    setExporting(true);
-    try {
-      const { blob, filename } = await store.exportZip();
-      downloadBlob(blob, filename);
-      await store.markBackedUp();
-      toast("Backup ZIP berhasil diexport!");
-      await onRefresh();
-    } catch {
-      toast("Gagal export ZIP");
-    } finally {
-      setExporting(false);
-    }
-  }
-
   function bumpTrash() {
     setTrashBounce((k) => k + 1);
   }
@@ -268,46 +243,13 @@ export default function OrdersScreen({
 
   return (
     <div className="animate-screen-enter">
-      <div className="sticky top-[56px] z-30 -mx-4 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur-sm">
-        <div className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate text-xs text-muted">
-            Terakhir backup: {lastBackupLabel}
-          </span>
-          <button
-            type="button"
-            onClick={() => void handleExport()}
-            disabled={exporting}
-            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full bg-maroon px-3 py-1.5 text-xs font-bold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] disabled:opacity-60"
-          >
-            {exporting ? (
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" width="14" height="14" aria-hidden="true" className="animate-imp-spin">
-                <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-              </svg>
-            ) : null}
-            Export ZIP
-          </button>
-          <button
-            key={trashBounce}
-            type="button"
-            aria-label={`Sampah, ${trashCount} item`}
-            title="Sampah"
-            onClick={() => toast("Modul Sampah segera hadir")}
-            className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-cream text-muted motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95 ${
-              trashBounce > 0 ? "animate-tb-bounce" : ""
-            }`}
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18" aria-hidden="true">
-              <polyline points="3 6 5 6 21 6" />
-              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-            </svg>
-            {trashCount > 0 ? (
-              <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-maroon px-1 text-[10px] font-bold text-white">
-                {trashCount}
-              </span>
-            ) : null}
-          </button>
-        </div>
-      </div>
+      <BackupBar
+        store={store}
+        lastBackupLabel={lastBackupLabel}
+        trashCount={trashCount}
+        trashBounce={trashBounce}
+        onRefresh={onRefresh}
+      />
 
       <div className="mt-3 flex gap-2" role="tablist" aria-label="Tampilan utama">
         {(
@@ -500,6 +442,7 @@ export default function OrdersScreen({
                   onEdit={onEdit}
                   onReorder={onReorder}
                   onPay={onPay}
+                  onCreateInvoice={() => onCreateInvoice([order.id])}
                   onTrashed={() => void handleRefreshAfterTrash()}
                   store={store}
                 />
@@ -517,7 +460,11 @@ export default function OrdersScreen({
       {checked.size > 0 ? (
         <div className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+84px)] z-30 flex flex-wrap items-center gap-1.5 border-t-[1.5px] border-line bg-cream px-4 py-2.5 shadow-[0_-2px_12px_rgba(0,0,0,0.08)]">
           <span className="mr-auto text-xs font-bold">{checked.size} dipilih</span>
-          <button type="button" onClick={() => toast("Buat Invoice segera hadir")} className={`${pillBtn} bg-maroon text-white`}>
+          <button
+            type="button"
+            onClick={() => onCreateInvoice(selectedOrders.map((o) => o.id))}
+            className={`${pillBtn} bg-maroon text-white`}
+          >
             Invoice
           </button>
           <button type="button" onClick={() => toast("Arsip segera hadir")} className={`${pillBtn} bg-ink text-white`}>

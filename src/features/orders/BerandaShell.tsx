@@ -7,6 +7,8 @@ import { OrdersStore, type OrdersData } from "@/lib/orders/store";
 import type { Order, Product } from "@/lib/orders/types";
 import BottomNav from "@/components/BottomNav";
 import ToastHost from "@/components/ToastHost";
+import InvoicesScreen from "@/features/invoices/InvoicesScreen";
+import InvoiceFormModal, { type InvoiceFormState } from "@/features/invoices/InvoiceFormModal";
 import OrdersScreen from "./OrdersScreen";
 import OrderFormModal, { type OrderFormState } from "./OrderFormModal";
 import PaymentModal from "./PaymentModal";
@@ -18,15 +20,23 @@ export default function BerandaShell() {
   const [data, setData] = useState<OrdersData | null>(null);
   const [orderForm, setOrderForm] = useState<OrderFormState | null>(null);
   const [paymentOrder, setPaymentOrder] = useState<Order | null>(null);
+  const [invoiceForm, setInvoiceForm] = useState<InvoiceFormState | null>(null);
+  const [invoicePreviewRequest, setInvoicePreviewRequest] = useState<{
+    id: number;
+    nonce: number;
+  } | null>(null);
 
   // Reload after every mutation; the payment modal keeps pointing at
   // the fresh copy of its order so its Sisa updates after each payment.
+  // Returns the fresh snapshot so a caller can re-point its own
+  // modal state (e.g. the ongkir modal, which stays open after a save).
   const refresh = useCallback(async () => {
     const next = await store.load();
     setData(next);
     setPaymentOrder((current) =>
       current ? (next.orders.find((o) => o.id === current.id) ?? null) : current,
     );
+    return next;
   }, [store]);
 
   useEffect(() => {
@@ -57,17 +67,31 @@ export default function BerandaShell() {
           <OrdersScreen
             data={data}
             store={store}
-            onRefresh={refresh}
+            onRefresh={async () => { await refresh(); }}
             onEdit={(order) => setOrderForm({ mode: "edit", order })}
             onReorder={(product: Product) => setOrderForm({ mode: "reorder", product })}
             onPay={(order) => setPaymentOrder(order)}
+            onCreateInvoice={(ids) => setInvoiceForm({ mode: "create", preCheckedIds: ids })}
             lunasInvoiceIds={lunasIds}
           />
         ) : (
           <p className="py-10 text-center text-sm text-muted">Memuat...</p>
         )}
       </section>
-      <BottomNav onAddOrder={() => setOrderForm({ mode: "add" })} />
+      {data ? (
+        <InvoicesScreen
+          data={data}
+          store={store}
+          onRefresh={refresh}
+          onEdit={(form) => setInvoiceForm(form)}
+          previewRequest={invoicePreviewRequest}
+          onPreviewRequestConsumed={() => setInvoicePreviewRequest(null)}
+        />
+      ) : null}
+      <BottomNav
+        onAddOrder={() => setOrderForm({ mode: "add" })}
+        onAddInvoice={() => setInvoiceForm({ mode: "create" })}
+      />
       <ToastHost />
       {data ? (
         <OrderFormModal
@@ -75,7 +99,19 @@ export default function BerandaShell() {
           data={data}
           store={store}
           onClose={() => setOrderForm(null)}
-          onSaved={refresh}
+          onSaved={async () => { await refresh(); }}
+        />
+      ) : null}
+      {data ? (
+        <InvoiceFormModal
+          form={invoiceForm}
+          data={data}
+          store={store}
+          onClose={() => setInvoiceForm(null)}
+          onSaved={async (invoiceId, isNew) => {
+            await refresh();
+            if (isNew) setInvoicePreviewRequest({ id: invoiceId, nonce: Date.now() });
+          }}
         />
       ) : null}
       {data ? (
@@ -86,7 +122,7 @@ export default function BerandaShell() {
           invoiceLunas={paymentInvoiceLunas}
           store={store}
           onClose={() => setPaymentOrder(null)}
-          onSaved={refresh}
+          onSaved={async () => { await refresh(); }}
         />
       ) : null}
     </>

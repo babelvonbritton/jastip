@@ -90,7 +90,7 @@ describe("applyOrderFilters", () => {
   it("counts a fully-lunas parent invoice as lunas for the pay filter", () => {
     const inv: InvoiceRef = {
       id: 1, invNo: 1, buyerId: 4, buyerName: "Sarah", buyerCity: "Surabaya",
-      kursJual: 130, ongkir: 0, diskon: 0, batch: "B1", month: "2025-03",
+      kursJual: 130, ongkir: 0, ongkir2: 0, ongkir3: 0, manualPrice: null, diskon: 0, batch: "B1", month: "2025-03",
       date: "2025-03-25", note: "", orderIds: [7, 8],
     };
     const a = order({ id: 7, jpy: 1200, invNo: 1, payments: [{ id: 1, amount: 100000, type: "DP", date: "2025-03-22", note: "" }] });
@@ -133,7 +133,7 @@ describe("trimToRecent", () => {
   it("keeps recent, undated, and invoice-pinned orders only", () => {
     const inv: InvoiceRef = {
       id: 1, invNo: 1, buyerId: 4, buyerName: "Sarah", buyerCity: "Surabaya",
-      kursJual: 130, ongkir: 0, diskon: 0, batch: "B1", month: "2025-03",
+      kursJual: 130, ongkir: 0, ongkir2: 0, ongkir3: 0, manualPrice: null, diskon: 0, batch: "B1", month: "2025-03",
       date: "2025-03-25", note: "", orderIds: [3],
     };
     const kept = trimToRecent(

@@ -112,13 +112,27 @@ export function normalizeInvoice(raw: Record<string, unknown>): InvoiceRef {
     buyerCity: str(raw.buyerCity),
     kursJual: num(raw.kursJual, 130),
     ongkir: num(raw.ongkir),
+    ongkir2: num(raw.ongkir2),
+    ongkir3: num(raw.ongkir3),
+    manualPrice: raw.manualPrice == null ? null : num(raw.manualPrice),
     diskon: num(raw.diskon),
     batch: str(raw.batch),
     month: str(raw.month),
     date: str(raw.date),
     note: str(raw.note),
     orderIds: Array.isArray(raw.orderIds) ? (raw.orderIds as unknown[]).map((x) => num(x)) : [],
+    ongkirPayments: Array.isArray(raw.ongkirPayments)
+      ? (raw.ongkirPayments as Record<string, unknown>[]).map((p) => ({
+          id: num(p.id),
+          amount: num(p.amount),
+          date: str(p.date),
+          note: str(p.note),
+          status: str(p.status),
+          at: str(p.at),
+        }))
+      : undefined,
     frozen: Boolean(raw.frozen),
+    frozenAt: str(raw.frozenAt) || undefined,
     frozenItems: Array.isArray(raw.frozenItems)
       ? (raw.frozenItems as Record<string, unknown>[]).map((f) => ({
           id: num(f.id),
@@ -263,6 +277,7 @@ export interface InvoiceRepository {
   listAll(): Promise<InvoiceRef[]>;
   put(invoice: InvoiceRef): Promise<void>;
   putMany(invoices: InvoiceRef[]): Promise<void>;
+  deleteRecord(id: number): Promise<void>;
 }
 
 export class DexieInvoiceRepository implements InvoiceRepository {
@@ -282,6 +297,10 @@ export class DexieInvoiceRepository implements InvoiceRepository {
     await this.db.invoices.bulkPut(
       invoices as unknown as Record<string, unknown>[],
     );
+  }
+
+  async deleteRecord(id: number): Promise<void> {
+    await this.db.invoices.delete(id);
   }
 }
 

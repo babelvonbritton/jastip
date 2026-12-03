@@ -144,6 +144,16 @@ export interface Product {
   kursJual?: number;
 }
 
+// One ongkir payment on an invoice (old inv.ongkirPayments entries).
+export interface OngkirPayment {
+  id: number;
+  amount: number;
+  date: string;
+  note: string;
+  status: string;
+  at: string;
+}
+
 export interface InvoiceRef {
   id: number;
   invNo: number;
@@ -152,13 +162,20 @@ export interface InvoiceRef {
   buyerCity: string;
   kursJual: number;
   ongkir: number;
+  ongkir2: number;
+  ongkir3: number;
+  // Harga Khusus: when set it replaces ongkir+ongkir2+ongkir3-discon
+  // in the totals (old manualPrice, always stored as IDR).
+  manualPrice: number | null;
   diskon: number;
   batch: string;
   month: string;
   date: string;
   note: string;
   orderIds: number[];
+  ongkirPayments?: OngkirPayment[];
   frozen?: boolean;
+  frozenAt?: string;
   // Snapshot of orders at archive time (array in the old app); the
   // status of each frozen item is synced when a live order changes status.
   frozenItems?: { id: number; status: OrderStatus }[];

@@ -48,6 +48,7 @@ export default function OrderCard({
   onEdit,
   onReorder,
   onPay,
+  onCreateInvoice,
   onTrashed,
   store,
 }: {
@@ -62,6 +63,7 @@ export default function OrderCard({
   onEdit: (order: Order) => void;
   onReorder: (product: Product) => void;
   onPay: (order: Order) => void;
+  onCreateInvoice: () => void;
   onTrashed: () => void;
   store: OrdersStore;
 }) {
@@ -320,7 +322,7 @@ export default function OrderCard({
             {statusFilter === "noinv" ? (
               <button
                 type="button"
-                onClick={() => toast("Buat Invoice segera hadir")}
+                onClick={onCreateInvoice}
                 className={`${btnSm} bg-maroon text-white`}
               >
                 Invoice

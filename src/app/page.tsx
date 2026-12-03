@@ -1,7 +1,6 @@
 import BerandaShell from "@/features/orders/BerandaShell";
 
 const upcoming = [
-  { id: "modul-invoice", title: "Invoice", text: "Susun invoice per customer dengan rincian barang dan shipping JP-ID." },
   { id: "modul-kalkulator", title: "Kalkulator", text: "Hitung harga jual dari harga beli yen dan kurs yang berlaku." },
   { id: "modul-omzet", title: "Omzet", text: "Ringkasan pemasukan dan keuntungan dari pesanan yang sudah selesai." },
   { id: "modul-pembeli", title: "Pembeli", text: "Daftar pembeli beserta kota dan riwayat pesanannya." },
@@ -48,7 +47,7 @@ export default function HomePage() {
       </main>
       <footer className="border-t border-line bg-cream pb-24">
         <div className="mx-auto max-w-3xl px-4 py-5 text-sm">
-          <p>© 2026 Alzam A · v0.2.1</p>
+          <p>© 2026 Alzam A · v0.3.0</p>
         </div>
       </footer>
     </>
