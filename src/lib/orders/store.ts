@@ -94,6 +94,27 @@ export interface SaveOrderInput {
   productId: number | null;
 }
 
+// Buyer form input (old buyer modal fields).
+export interface SaveBuyerInput {
+  editId: number | null;
+  name: string;
+  city: string;
+  wa: string;
+  note: string;
+}
+
+export type SaveBuyerResult =
+  | { ok: true; buyer: Buyer }
+  | { ok: false; reason: "duplicate" | "empty" | "not-found" };
+
+// Change-log field labels, in the old app's order.
+const BUYER_CHANGE_FIELDS: { key: "name" | "city" | "wa" | "note"; label: string }[] = [
+  { key: "name", label: "Nama" },
+  { key: "city", label: "Kota" },
+  { key: "wa", label: "WhatsApp" },
+  { key: "note", label: "Catatan" },
+];
+
 export interface AddPaymentInput {
   amount: number;
   type: "DP" | "LUNAS" | "PELUNASAN" | "REFUND";
@@ -366,6 +387,7 @@ export class OrdersStore {
           note: "",
           custId: custIdFor(meta.nextBuyerId - 1),
           createdDate: todayLocal(),
+          changeLog: [],
         };
         await this.buyersRepo.put(newB);
         order.buyerId = newB.id;
@@ -489,6 +511,116 @@ export class OrdersStore {
       await this.trashRepo.put(entry);
       await this.ordersRepo.deleteRecordOnly(id);
     }
+  }
+
+  // Save a buyer (old BuyerManager.saveBuyer): duplicate check first
+  // (case-insensitive, excluding the edited id), name required. A new
+  // buyer gets id = nextBuyerId++ and custId 'CUST-YYYYMMDD-NNN'. An
+  // edit keeps id/custId/createdDate, appends a changeLog entry per
+  // changed field (Nama / Kota / WhatsApp / Catatan), and propagates a
+  // name change to orders & invoices (match by buyerId OR old name;
+  // repairs a missing buyerId). All writes go through the full Dexie
+  // data, not the trimmed in-memory list, so historical orders
+  // outside the 6-month window sync too.
+  async saveBuyer(input: SaveBuyerInput): Promise<SaveBuyerResult> {
+    const name = input.name.trim();
+    if (!name) return { ok: false, reason: "empty" };
+    const [buyers, orders, invoices, meta] = await Promise.all([
+      this.buyersRepo.listAll(),
+      this.ordersRepo.listAll(),
+      this.invoicesRepo.listAll(),
+      this.metaRepo.getMeta(),
+    ]);
+    const duplicate = buyers.some(
+      (b) => b.name && b.name.toLowerCase() === name.toLowerCase() && b.id !== input.editId,
+    );
+    if (duplicate) return { ok: false, reason: "duplicate" };
+    const now = new Date().toISOString();
+    if (input.editId == null) {
+      const buyer: Buyer = {
+        id: meta.nextBuyerId++,
+        name,
+        city: input.city.trim(),
+        wa: input.wa.trim(),
+        note: input.note.trim(),
+        custId: custIdFor(meta.nextBuyerId - 1),
+        createdDate: todayLocal(),
+        changeLog: [],
+      };
+      await this.buyersRepo.put(buyer);
+      await this.metaRepo.putMeta(meta);
+      return { ok: true, buyer };
+    }
+    const old = buyers.find((b) => b.id === input.editId);
+    if (!old) return { ok: false, reason: "not-found" };
+    const next: Buyer = {
+      ...old,
+      name,
+      city: input.city.trim(),
+      wa: input.wa.trim(),
+      note: input.note.trim(),
+    };
+    const changed = BUYER_CHANGE_FIELDS.filter((f) => (old[f.key] || "") !== next[f.key]);
+    next.changeLog = [...(old.changeLog || []), ...changed.map((f) => ({ field: f.label, at: now }))];
+    if (old.name !== name) {
+      const oldName = old.name;
+      for (const o of orders) {
+        if (o.buyerId === next.id || (!o.buyerId && o.buyerName === oldName)) {
+          o.buyerName = name;
+          if (!o.buyerId) o.buyerId = next.id;
+          await this.ordersRepo.put(o);
+        }
+      }
+      for (const inv of invoices) {
+        if (inv.buyerId === next.id || (!inv.buyerId && inv.buyerName === oldName)) {
+          inv.buyerName = name;
+          if (!inv.buyerId) inv.buyerId = next.id;
+          await this.invoicesRepo.put(inv);
+        }
+      }
+    }
+    await this.buyersRepo.put(next);
+    return { ok: true, buyer: next };
+  }
+
+  // Active orders for a buyer (old deleteBuyer): buyer match (buyerId
+  // OR name fallback when buyerId is null) AND status not DELIVERED /
+  // CANCELED. Counted from the full Dexie data, not the trimmed list,
+  // so the delete warning never misses an old active order.
+  async countActiveOrdersForBuyer(buyerId: number): Promise<number> {
+    const [orders, buyers] = await Promise.all([
+      this.ordersRepo.listAll(),
+      this.buyersRepo.listAll(),
+    ]);
+    const buyer = buyers.find((b) => b.id === buyerId);
+    const name = buyer?.name ?? "";
+    return orders.filter((o) => {
+      const mine = o.buyerId === buyerId || (!o.buyerId && !!name && o.buyerName === name);
+      return mine && o.status !== "DELIVERED" && o.status !== "CANCELED";
+    }).length;
+  }
+
+  // Delete a buyer to trash (old deleteBuyer + TrashManager.trash):
+  // the buyer record moves to the trash store with a 7-day expiry;
+  // its orders are NOT deleted. No fly-to-trash animation in the
+  // rebuild (toast only, like the order delete flow).
+  async deleteBuyerToTrash(id: number): Promise<void> {
+    const buyers = await this.buyersRepo.listAll();
+    const buyer = buyers.find((b) => b.id === id);
+    if (!buyer) return;
+    const now = new Date();
+    const expires = new Date(now.getTime() + TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+    const entry: LegacyTrashEntry = {
+      id: `buyer:${id}`,
+      kind: "buyer",
+      origId: id,
+      data: { ...buyer },
+      deletedAt: now.toISOString(),
+      expiresAt: expires.toISOString(),
+      meta: {},
+    };
+    await this.trashRepo.put(entry);
+    await this.buyersRepo.delete(id);
   }
 
   // Bulk status (old _applyStatus): only orders whose status actually

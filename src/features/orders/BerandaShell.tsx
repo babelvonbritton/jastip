@@ -4,10 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createJastipDatabase } from "@/lib/db/index";
 import { lunasInvoiceIds } from "@/lib/orders/filters";
 import { OrdersStore, type OrdersData } from "@/lib/orders/store";
-import type { Order, Product } from "@/lib/orders/types";
+import type { Buyer, Order, Product } from "@/lib/orders/types";
 import BottomNav, { type TabId } from "@/components/BottomNav";
 import { MarqueeProvider } from "@/components/FadeMarquee";
 import ToastHost from "@/components/ToastHost";
+import BuyerModal, { type BuyerFormState } from "@/features/buyers/BuyerModal";
 import CalculatorScreen from "@/features/calculator/CalculatorScreen";
 import InvoicesScreen from "@/features/invoices/InvoicesScreen";
 import InvoiceFormModal, { type InvoiceFormState } from "@/features/invoices/InvoiceFormModal";
@@ -52,11 +53,11 @@ function PlaceholderScreen({
 
 // Modules still to come, shown under the Beranda screen only. Omzet
 // and Setting have their own screens now, so they are not listed here.
-// Kalkulator landed in v0.5.0, so its entry opens the real screen
-// instead of a "Segera hadir" badge.
+// Kalkulator landed in v0.5.0 and Pembeli in v0.6.0, so their entries
+// open the real screens instead of a "Segera hadir" badge.
 const upcoming = [
-  { id: "modul-kalkulator", title: "Kalkulator", text: "Hitung gabungan tagihan tanpa mengubah data pesanan.", done: true },
-  { id: "modul-pembeli", title: "Pembeli", text: "Daftar pembeli beserta kota dan riwayat pesanannya." },
+  { id: "modul-kalkulator", title: "Kalkulator", text: "Hitung gabungan tagihan tanpa mengubah data pesanan.", done: true, open: "kalkulator" as const },
+  { id: "modul-pembeli", title: "Pembeli", text: "Daftar pembeli beserta kota dan riwayat pesanannya.", done: true, open: "pembeli" as const },
   { id: "modul-produk", title: "Produk", text: "Katalog produk titipan beserta fotonya." },
   { id: "modul-sampah", title: "Sampah", text: "Pulihkan atau hapus permanen pesanan dan produk yang terhapus." },
   { id: "modul-arsip", title: "Arsip", text: "Arsipkan pesanan lama dan bersihkan foto lama secara berkala." },
@@ -74,6 +75,11 @@ export default function BerandaShell() {
   // other screens, so its canvas survives tab switches.
   const [calcOpen, setCalcOpen] = useState(false);
   const [orderForm, setOrderForm] = useState<OrderFormState | null>(null);
+  const [buyerForm, setBuyerForm] = useState<BuyerFormState | null>(null);
+  // Bumped to switch the Beranda screen to the Customer view and
+  // reset its filter + page (after a buyer save, or from the
+  // roadmap "Pembeli" entry).
+  const [customersNonce, setCustomersNonce] = useState(0);
   const [paymentOrder, setPaymentOrder] = useState<Order | null>(null);
   const [invoiceForm, setInvoiceForm] = useState<InvoiceFormState | null>(null);
   const [invoicePreviewRequest, setInvoicePreviewRequest] = useState<{
@@ -121,7 +127,18 @@ export default function BerandaShell() {
     setActiveTab(tab);
   }
 
+  function openCustomers() {
+    setCalcOpen(false);
+    setActiveTab("beranda");
+    setCustomersNonce((n) => n + 1);
+  }
+
   function jumpToModule(id: string) {
+    // "Pembeli" is a real view now, not a roadmap entry to scroll to.
+    if (id === "modul-pembeli") {
+      openCustomers();
+      return;
+    }
     if (activeTab === "beranda") {
       requestAnimationFrame(() => {
         document.getElementById(id)?.scrollIntoView();
@@ -174,6 +191,13 @@ export default function BerandaShell() {
                 onPay={(order) => setPaymentOrder(order)}
                 onCreateInvoice={(ids) => setInvoiceForm({ mode: "create", preCheckedIds: ids })}
                 onOpenCalculator={() => setCalcOpen(true)}
+                onEditBuyer={(buyer: Buyer) => setBuyerForm({ mode: "edit", buyer })}
+                onQuickAddOrder={(buyerId: number) => setOrderForm({ mode: "add", buyerId })}
+                onOpenInvoice={(invoiceId: number) => {
+                  setInvoicePreviewRequest({ id: invoiceId, nonce: Date.now() });
+                  setActiveTab("invoice");
+                }}
+                customersResetNonce={customersNonce}
                 lunasInvoiceIds={lunasIds}
               />
             ) : (
@@ -193,7 +217,10 @@ export default function BerandaShell() {
                     <li key={item.id} className="scroll-mt-28">
                       <button
                         type="button"
-                        onClick={() => setCalcOpen(true)}
+                        onClick={() => {
+                          if (item.open === "pembeli") openCustomers();
+                          else setCalcOpen(true);
+                        }}
                         className="block w-full border-l-2 border-maroon pl-4 text-left motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.99]"
                       >
                         <p className="font-semibold text-maroon-deep">
@@ -267,6 +294,7 @@ export default function BerandaShell() {
         onJumpToModule={jumpToModule}
         onAddOrder={() => setOrderForm({ mode: "add" })}
         onAddInvoice={() => setInvoiceForm({ mode: "create" })}
+        onAddBuyer={() => setBuyerForm({ mode: "add" })}
       />
       <ToastHost />
       {data ? (
@@ -276,6 +304,18 @@ export default function BerandaShell() {
           store={store}
           onClose={() => setOrderForm(null)}
           onSaved={async () => { await refresh(); }}
+        />
+      ) : null}
+      {data ? (
+        <BuyerModal
+          form={buyerForm}
+          buyers={data.buyers}
+          store={store}
+          onClose={() => setBuyerForm(null)}
+          onSaved={async () => {
+            await refresh();
+            setCustomersNonce((n) => n + 1);
+          }}
         />
       ) : null}
       {data ? (

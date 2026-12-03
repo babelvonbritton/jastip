@@ -82,6 +82,10 @@ describe("Beranda main view tabs", () => {
         onPay={noop}
         onCreateInvoice={noop}
         onOpenCalculator={noop}
+        onEditBuyer={noop}
+        onQuickAddOrder={noop}
+        onOpenInvoice={noop}
+        customersResetNonce={0}
         lunasInvoiceIds={new Set()}
       />,
     );

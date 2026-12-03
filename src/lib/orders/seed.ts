@@ -45,10 +45,10 @@ function orderBase(partial: Partial<Order> & { id: number }): Order {
 
 export const SEED: SeedData = {
   buyers: [
-    { id: 1, name: "Felencia", city: "Kyoto", wa: "", note: "", custId: "CUST-20250101-001", createdDate: "2025-01-01" },
-    { id: 2, name: "Manda", city: "Jakarta", wa: "", note: "", custId: "CUST-20250101-002", createdDate: "2025-01-01" },
-    { id: 3, name: "Yuli", city: "Bandung", wa: "", note: "", custId: "CUST-20250101-003", createdDate: "2025-01-01" },
-    { id: 4, name: "Sarah", city: "Surabaya", wa: "", note: "", custId: "CUST-20250101-004", createdDate: "2025-01-01" },
+    { id: 1, name: "Felencia", city: "Kyoto", wa: "", note: "", custId: "CUST-20250101-001", createdDate: "2025-01-01", changeLog: [] },
+    { id: 2, name: "Manda", city: "Jakarta", wa: "", note: "", custId: "CUST-20250101-002", createdDate: "2025-01-01", changeLog: [] },
+    { id: 3, name: "Yuli", city: "Bandung", wa: "", note: "", custId: "CUST-20250101-003", createdDate: "2025-01-01", changeLog: [] },
+    { id: 4, name: "Sarah", city: "Surabaya", wa: "", note: "", custId: "CUST-20250101-004", createdDate: "2025-01-01", changeLog: [] },
   ],
   products: [
     { id: 1, code: "B-121", name: "Lip Tint Etude", currency: "jpy", jpy: 500, idr: 0, hargaBeli: 0, kursBeli: 124, weight: 166, note: "", img: "" },

@@ -19,7 +19,7 @@ import {
 import { orderToSaveInput } from "./saveInput";
 
 export type OrderFormState =
-  | { mode: "add" }
+  | { mode: "add"; buyerId?: number }
   | { mode: "edit"; order: Order }
   | { mode: "reorder"; product: Product };
 
@@ -202,10 +202,13 @@ export default function OrderFormModal({
     if (fileRef.current) fileRef.current.value = "";
     setSections({ customer: true, harga: true, modal: true, bayar: false, lain: false });
     if (form.mode === "add") {
-      setBuyerPickerValue("");
-      setBuyerId(null);
-      setBuyerName("");
-      setBuyerCity("");
+      // "+ Pesanan" from a buyer card prefills that buyer (old
+      // quickAddOrder); a plain add starts with no buyer.
+      const prefilled = form.buyerId != null ? buyers.find((b) => b.id === form.buyerId) : undefined;
+      setBuyerPickerValue(prefilled ? String(prefilled.id) : "");
+      setBuyerId(prefilled ? prefilled.id : null);
+      setBuyerName(prefilled ? prefilled.name : "");
+      setBuyerCity(prefilled ? prefilled.city || "" : "");
       setCode("");
       setPriceCurrencyState("jpy");
       setPriceInput("");

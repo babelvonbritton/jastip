@@ -115,6 +115,14 @@ export interface Order {
   _archived?: boolean;
 }
 
+// One recorded profile change (old BuyerManager.saveBuyer):
+// the changed field's label (Nama / Kota / WhatsApp / Catatan)
+// with an ISO timestamp. Shown newest-first on the buyer card.
+export interface BuyerChangeLogEntry {
+  field: string;
+  at: string; // ISO timestamp
+}
+
 export interface Buyer {
   id: number;
   name: string;
@@ -123,6 +131,7 @@ export interface Buyer {
   note: string;
   custId: string;
   createdDate: string;
+  changeLog: BuyerChangeLogEntry[];
 }
 
 export interface Product {

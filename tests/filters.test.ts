@@ -45,8 +45,8 @@ function order(partial: Partial<Order> = {}): Order {
 }
 
 const BUYERS: Buyer[] = [
-  { id: 4, name: "Sarah", city: "Surabaya", wa: "", note: "", custId: "CUST-20250101-004", createdDate: "2025-01-01" },
-  { id: 1, name: "Felencia", city: "Kyoto", wa: "", note: "", custId: "CUST-20250101-001", createdDate: "2025-01-01" },
+  { id: 4, name: "Sarah", city: "Surabaya", wa: "", note: "", custId: "CUST-20250101-004", createdDate: "2025-01-01", changeLog: [] },
+  { id: 1, name: "Felencia", city: "Kyoto", wa: "", note: "", custId: "CUST-20250101-001", createdDate: "2025-01-01", changeLog: [] },
 ];
 
 const PRODUCTS = [

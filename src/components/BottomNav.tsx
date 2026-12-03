@@ -22,18 +22,18 @@ const tabs: { id: TabId; label: string; icon: IconName }[] = [
 ];
 
 // Same four quick-add actions as the old app's FAB menu. "Tambah
-// Pesanan" and "Buat Invoice Baru" open their real modals (via
-// onAddOrder / onAddInvoice); the other two jump to their
-// "Segera hadir" entries on the Beranda screen (via onJumpToModule)
-// until their slices land.
+// Pesanan", "Buat Invoice Baru" and "Tambah Pembeli" open their real
+// modals (via onAddOrder / onAddInvoice / onAddBuyer); "Tambah
+// Produk" jumps to its "Segera hadir" entry on the Beranda screen
+// (via onJumpToModule) until its slice lands.
 const fabOptions: (
-  | { label: string; action: "add-order" | "add-invoice"; icon: IconName }
+  | { label: string; action: "add-order" | "add-invoice" | "add-buyer"; icon: IconName }
   | { label: string; moduleId: string; icon: IconName }
 )[] = [
   { label: "Tambah Pesanan", action: "add-order", icon: "package" },
   { label: "Tambah Produk", moduleId: "modul-produk", icon: "cart" },
   { label: "Buat Invoice Baru", action: "add-invoice", icon: "clipboard" },
-  { label: "Tambah Pembeli", moduleId: "modul-pembeli", icon: "user" },
+  { label: "Tambah Pembeli", action: "add-buyer", icon: "user" },
 ];
 
 export default function BottomNav({
@@ -42,12 +42,14 @@ export default function BottomNav({
   onJumpToModule,
   onAddOrder,
   onAddInvoice,
+  onAddBuyer,
 }: {
   activeTab: TabId;
   onSelectTab: (tab: TabId) => void;
   onJumpToModule: (id: string) => void;
   onAddOrder?: () => void;
   onAddInvoice?: () => void;
+  onAddBuyer?: () => void;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -65,6 +67,7 @@ export default function BottomNav({
     if ("action" in option) {
       if (option.action === "add-order" && onAddOrder) onAddOrder();
       if (option.action === "add-invoice" && onAddInvoice) onAddInvoice();
+      if (option.action === "add-buyer" && onAddBuyer) onAddBuyer();
     } else {
       onJumpToModule(option.moduleId);
     }

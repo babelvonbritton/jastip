@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import BackupBar, { downloadBlob } from "@/components/BackupBar";
 import { FadeMarquee } from "@/components/FadeMarquee";
+import { ScrollHint, useScrollEdges } from "@/components/ScrollHint";
 import { AppIcon, type IconName } from "@/components/icons";
 import SearchableSelect from "@/components/SearchableSelect";
 import { toast } from "@/lib/toast";
@@ -79,16 +80,20 @@ function Card({ children, className }: { children: ReactNode; className?: string
 // Chips live in a 2-column grid, never three in a row.
 const chipsGridCls = "grid grid-cols-2 gap-2";
 
-function Chip({
+// Shared with the customer profile stat chips (same component,
+// same tones — teal for Total Belanja, amber for a positive Sisa).
+export function Chip({
   label,
   value,
   sub,
   tone,
+  className,
 }: {
   label: string;
   value: string;
   sub?: string;
   tone?: "net" | "kurs" | "amber";
+  className?: string;
 }) {
   const toneCls =
     tone === "net"
@@ -100,7 +105,7 @@ function Chip({
           : "border-line bg-cream text-ink";
   const labelCls = tone ? "text-white" : "text-muted";
   return (
-    <div className={`min-w-0 rounded-lg border px-3 py-2.5 shadow-sm ${toneCls}`}>
+    <div className={`min-w-0 rounded-lg border px-3 py-2.5 shadow-sm ${toneCls}${className ? ` ${className}` : ""}`}>
       <div className={`text-[10px] font-bold uppercase tracking-[0.06em] ${labelCls}`}>
         {label}
       </div>
@@ -146,17 +151,45 @@ function ProfitBox({
 
 // Old .ptbl (v18.16.9 L942-955): the header is a yellow band —
 // #fef3c7 background, #431407 text, uppercase .61rem w800.
-// The table is horizontally scrollable on mobile.
-function Ptbl({ head, children }: { head: string[]; children: ReactNode }) {
+// The table is horizontally scrollable on mobile: columns are
+// FIXED px widths (table-layout fixed) and never squeeze to the
+// viewport, so no information is ever cut off — the user scrolls
+// instead (Rein's call, 2026-12-03, corrected: auto layout was
+// dropped because the browser distributes leftover width unevenly
+// and breaks column symmetry). A ScrollHint fade + chevron marks
+// the scrollable edge, like the status strip and bulk bar.
+/** Shared 5-column table: table-layout fixed (see globals.css
+ *  .ptbl) with per-table FIXED px widths via <colgroup> — one
+ *  alignment per column, same for header and every cell, uniform
+ *  padding + align-middle. The table width is set explicitly to
+ *  the sum of the column widths: width max-content would let the
+ *  table grow past the fixed widths when content is longer (the
+ *  surplus lands in the overflowing column), and min-w-full would
+ *  let the browser stretch columns unevenly — both break the
+ *  fixed widths, so neither is used. `moneyFrom` is the 0-based
+ *  index where the right-aligned money columns start (Detail:
+ *  2 = Jual; Semua: 3 = Profit Kurs — Tgl stays left). The
+ *  overflow-x-auto wrapper handles the horizontal scroll,
+ *  ScrollHint on the wrapper. */
+function Ptbl({ head, widths, moneyFrom, children }: { head: string[]; widths: number[]; moneyFrom: number; children: ReactNode }) {
+  const tblScroll = useScrollEdges();
+  const total = widths.reduce((a, b) => a + b, 0);
   return (
-    <div className="overflow-x-auto">
-      <table className="ptbl w-full min-w-[380px] border-collapse text-sm">
+    <div ref={tblScroll.scrollRef} className="relative overflow-x-auto">
+      <table className={`ptbl border-collapse text-sm ${moneyFrom === 2 ? "ptbl-m2" : "ptbl-m3"}`} style={{ width: total }}>
+        <colgroup>
+          {widths.map((w, i) => (
+            <col key={i} style={{ width: w }} />
+          ))}
+        </colgroup>
         <thead>
           <tr>
-            {head.map((h) => (
+            {head.map((h, i) => (
               <th
                 key={h}
-                className="whitespace-nowrap bg-amber-pale px-2.5 py-1.5 text-left text-[10px] font-extrabold uppercase tracking-[0.06em] text-maroon-deep"
+                className={`whitespace-nowrap bg-amber-pale px-2.5 py-1.5 text-[10px] font-extrabold uppercase tracking-[0.06em] text-maroon-deep ${
+                  i >= moneyFrom ? "text-right" : "text-left"
+                }`}
               >
                 {h}
               </th>
@@ -165,6 +198,12 @@ function Ptbl({ head, children }: { head: string[]; children: ReactNode }) {
         </thead>
         <tbody>{children}</tbody>
       </table>
+      <ScrollHint
+        fadeTo="var(--color-cream)"
+        atStart={tblScroll.atStart}
+        atEnd={tblScroll.atEnd}
+        flush
+      />
     </div>
   );
 }
@@ -477,40 +516,32 @@ function CurrentProfit({
       <ProfitBox rows={breakdown} totalLabel="Net Profit" totalValue={rp(p.net)} />
       <Card className="mt-3">
         <div className="mb-2 text-sm font-bold text-maroon-deep">Detail per Item</div>
-        <Ptbl head={["Kode", "¥ / KB", "Jual", "Modal", "Profit Kurs"]}>
+        <Ptbl head={["Kode", "¥ / KB", "Jual", "Modal", "Profit Kurs"]} widths={[170, 150, 120, 120, 120]} moneyFrom={2}>
           {rows.map((r) => (
             <tr key={r.o.id} className="border-b border-line last:border-b-0">
               <td className={`${moneyCell} font-bold text-maroon-deep`}>
-                <FadeMarquee>
-                  {r.o.code || "—"}
-                  {r.qty > 1 ? <span className="font-semibold text-muted"> ×{r.qty}</span> : null}
-                  {r.extra > 0 ? (
-                    <span className="block text-[11px] font-semibold text-teal-brand">
-                      +Shipping JP-ID {rp(r.extra)}
-                    </span>
-                  ) : null}
-                </FadeMarquee>
+                {r.o.code || "—"}
+                {r.qty > 1 ? <span className="font-semibold text-muted"> ×{r.qty}</span> : null}
+                {r.extra > 0 ? (
+                  <span className="block text-[11px] font-semibold text-teal-brand">
+                    +Shipping JP-ID {rp(r.extra)}
+                  </span>
+                ) : null}
               </td>
               <td className={moneyCell}>
                 ¥{r.j.toLocaleString("id-ID")}
                 <span className="block text-[11px] text-muted">KB: Rp{r.kb}</span>
               </td>
-              <td className={moneyCell}>
-                <FadeMarquee>{rp(r.sell)}</FadeMarquee>
-              </td>
+              <td className={moneyCell}>{rp(r.sell)}</td>
               <td className={`${moneyCell} text-muted`}>
-                <FadeMarquee>
-                  {rp(r.modal)}
-                  {Number(r.o.diskonModal) > 0 ? (
-                    <span className="block text-[11px] text-teal-brand">
-                      −{r.o.diskonModal}% Diskon Modal
-                    </span>
-                  ) : null}
-                </FadeMarquee>
+                {rp(r.modal)}
+                {Number(r.o.diskonModal) > 0 ? (
+                  <span className="block text-[11px] text-teal-brand">
+                    −{r.o.diskonModal}% Diskon Modal
+                  </span>
+                ) : null}
               </td>
-              <td className={`${moneyCell} font-bold ${posNeg(r.pk)}`}>
-                <FadeMarquee>{rp(r.pk)}</FadeMarquee>
-              </td>
+              <td className={`${moneyCell} font-bold ${posNeg(r.pk)}`}>{rp(r.pk)}</td>
             </tr>
           ))}
         </Ptbl>
@@ -678,7 +709,7 @@ function BatchProfit({
                       <div className="mb-1 text-xs font-extrabold text-muted">
                         #INV{inv.invNo} – {inv.buyerName}
                       </div>
-                      <Ptbl head={["Kode", "¥ / KB", "Jual", "Modal", "Profit"]}>
+                      <Ptbl head={["Kode", "¥ / KB", "Jual", "Modal", "Profit"]} widths={[170, 150, 120, 120, 120]} moneyFrom={2}>
                         {orders.map((o) => {
                           const j = o.jpy || 0;
                           const kb = o.kursBeli || kursBeli;
@@ -688,33 +719,27 @@ function BatchProfit({
                           return (
                             <tr key={o.id} className="border-b border-line text-xs last:border-b-0">
                               <td className={`${moneyCell} text-muted`}>
-                                <FadeMarquee>
-                                  {o.code || "—"}
-                                  {qty > 1 ? <span className="text-maroon-deep"> ×{qty}</span> : null}
-                                  {extra > 0 ? (
-                                    <span className="text-teal-brand"> +Shipping JP-ID {rp(extra)}</span>
-                                  ) : null}
-                                </FadeMarquee>
+                                {o.code || "—"}
+                                {qty > 1 ? <span className="text-maroon-deep"> ×{qty}</span> : null}
+                                {extra > 0 ? (
+                                  <span className="block text-[11px] text-teal-brand">
+                                    +Shipping JP-ID {rp(extra)}
+                                  </span>
+                                ) : null}
                               </td>
                               <td className={`${moneyCell} text-muted`}>
                                 ¥{j.toLocaleString("id-ID")} · KB {kb}
                               </td>
-                              <td className={moneyCell}>
-                                <FadeMarquee>{rp(sell)}</FadeMarquee>
-                              </td>
+                              <td className={moneyCell}>{rp(sell)}</td>
                               <td className={`${moneyCell} text-muted`}>
-                                <FadeMarquee>
-                                  {rp(modal)}
-                                  {Number(o.diskonModal) > 0 ? (
-                                    <span className="block text-[11px] text-teal-brand">
-                                      −{o.diskonModal}% Diskon Modal
-                                    </span>
-                                  ) : null}
-                                </FadeMarquee>
+                                {rp(modal)}
+                                {Number(o.diskonModal) > 0 ? (
+                                  <span className="block text-[11px] text-teal-brand">
+                                    −{o.diskonModal}% Diskon Modal
+                                  </span>
+                                ) : null}
                               </td>
-                              <td className={`${moneyCell} font-bold ${posNeg(pk)}`}>
-                                <FadeMarquee>{rp(pk)}</FadeMarquee>
-                              </td>
+                              <td className={`${moneyCell} font-bold ${posNeg(pk)}`}>{rp(pk)}</td>
                             </tr>
                           );
                         })}
@@ -875,7 +900,7 @@ function AllProfit({
       <Card className="mt-3">
         <div className="mb-1 text-sm font-bold text-maroon-deep">Semua Invoice</div>
         {pager}
-        <Ptbl head={["No", "Customer", "Tgl", "Profit Kurs", "Net Profit"]}>
+        <Ptbl head={["No", "Customer", "Tgl", "Profit Kurs", "Net Profit"]} widths={[84, 150, 100, 120, 120]} moneyFrom={3}>
           {pageInvs.map((inv) => {
             const p = profitById.get(inv.id);
             return (
@@ -886,10 +911,10 @@ function AllProfit({
                 </td>
                 <td className={`${moneyCell} text-muted`}>{inv.date || ""}</td>
                 <td className={`${moneyCell} font-bold ${posNeg(p?.tPK ?? 0)}`}>
-                  <FadeMarquee>{rp(p?.tPK ?? 0)}</FadeMarquee>
+                  {rp(p?.tPK ?? 0)}
                 </td>
                 <td className={`${moneyCell} font-bold ${posNeg(p?.net ?? 0)}`}>
-                  <FadeMarquee>{rp(p?.net ?? 0)}</FadeMarquee>
+                  {rp(p?.net ?? 0)}
                 </td>
               </tr>
             );
