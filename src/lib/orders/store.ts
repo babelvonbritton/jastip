@@ -345,6 +345,23 @@ export class OrdersStore {
     return this.imagesRepo.get(proofKey(orderId, payId));
   }
 
+  // Orders for a trashed invoice's detail peek (the snapshot only
+  // carries orderIds; the orders themselves still exist, unlinked).
+  async getOrdersByIds(ids: number[]): Promise<Order[]> {
+    const out: Order[] = [];
+    for (const id of ids) {
+      const o = await this.ordersRepo.get(id);
+      if (o) out.push(o);
+    }
+    return out;
+  }
+
+  // Shop settings (kurs defaults) for the trash detail peek's price
+  // math — the snapshots carry kursJualCustom, not the global kurs.
+  async getSettings(): Promise<AppSettings> {
+    return (await this.metaRepo.getMeta()).settings;
+  }
+
   // The old OrderManager.saveOrder(), ported verbatim in behavior:
   // buyer-name validation, price/extra-fee currency conversion, hargaBeli
   // resolution, invNo reconciliation, product/buyer auto-create, Dibayar

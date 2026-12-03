@@ -54,7 +54,6 @@ img {
   --animate-mx-in: mx-in 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   --animate-mx-out: mx-out 0.22s ease forwards;
   --animate-imp-spin: imp-spin 0.7s linear infinite;
-  --animate-lb-fade: lb-fade 0.25s ease;
 }
 
 /* Class-based dark mode (Tailwind v4): `dark:` utilities respond to
@@ -156,7 +155,6 @@ html.dark {
   to { opacity: 0; transform: translateY(16px) scale(0.98); }
 }
 @keyframes mx-bg-out { from { opacity: 1; } to { opacity: 0; } }
-@keyframes lb-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes imp-spin { to { transform: rotate(360deg); } }
 
 /* Horizontal nav/filter strips scroll by swipe; the scrollbar itself
@@ -253,6 +251,17 @@ dialog.closing {
 }
 dialog.closing::backdrop {
   animation: mx-bg-out var(--mx-out-dur, 0.22s) ease forwards;
+}
+/* The Lightbox is a <dialog> too, but it IS the overlay (full
+   viewport, its own bg-black/85): no sheet enter animation and no
+   extra backdrop dimming — the ::backdrop stays transparent, and
+   the dialog never takes the mx-in slide. */
+dialog.lightbox-dialog[open] {
+  animation: none;
+}
+dialog.lightbox-dialog::backdrop {
+  background: transparent;
+  animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
   dialog[open],
