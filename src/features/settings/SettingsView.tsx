@@ -369,17 +369,18 @@ export default function SettingsView({
 
         <Section title="Info Toko" icon="user" dirty={profileDirty}>
           <div className="mb-3 flex items-center gap-3">
-            {logo ? (
-              <img
-                src={logo}
-                alt="Logo toko"
-                className="h-14 w-14 rounded-lg border border-line object-cover"
-              />
-            ) : (
-              <span className="flex h-14 w-14 items-center justify-center rounded-lg border border-dashed border-line text-muted">
+            <button
+              type="button"
+              aria-label="Upload logo toko"
+              onClick={() => logoInputRef.current?.click()}
+              className="flex h-[60px] w-[60px] shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-amber-brand bg-amber-pale text-amber-brand motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:border-maroon"
+            >
+              {logo ? (
+                <img src={logo} alt="Logo toko" className="h-full w-full object-cover" />
+              ) : (
                 <AppIcon name="image" size={20} />
-              </span>
-            )}
+              )}
+            </button>
             <div className="flex flex-col gap-1">
               <button
                 type="button"

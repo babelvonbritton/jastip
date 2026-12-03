@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import BackupBar, { downloadBlob } from "@/components/BackupBar";
 import Modal from "@/components/Modal";
-import Select from "@/components/Select";
+import ModalPicker from "@/components/ModalPicker";
 import { toast } from "@/lib/toast";
 import { buildSelectedCsv } from "@/lib/orders/csv";
 import {
@@ -19,7 +19,6 @@ import { rp } from "@/lib/orders/money";
 import type { OrdersData, OrdersStore } from "@/lib/orders/store";
 import {
   STATUSES,
-  STATUS_LABELS,
   SUBTABS,
   type Buyer,
   type Order,
@@ -671,14 +670,17 @@ export default function OrdersScreen({
         </p>
         <div className="mt-3">
           <label className={labelCls} htmlFor="bulk-status-sel">Status Baru</label>
-          <Select id="bulk-status-sel" value={bulkStatusValue} onChange={(e) => setBulkStatusValue(e.target.value)}>
-            <option value="">— Pilih Status —</option>
-            {STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {STATUS_LABELS[s]}
-              </option>
-            ))}
-          </Select>
+          <ModalPicker
+            id="bulk-status-sel"
+            label="Status Baru"
+            value={bulkStatusValue}
+            onChange={setBulkStatusValue}
+            placeholder="— Pilih Status —"
+            options={[
+              { value: "", label: "— Pilih Status —" },
+              ...STATUSES.map((s) => ({ value: s, label: s })),
+            ]}
+          />
         </div>
         <div className="mt-4 flex justify-end gap-2">
           <button

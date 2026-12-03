@@ -253,11 +253,11 @@ export default function ProductModal({
             className="hidden"
             onChange={(e) => void onPhotoFile(e.target.files?.[0])}
           />
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-dashed border-line bg-paper text-muted motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:border-maroon"
+              className="flex h-[54px] w-[54px] shrink-0 items-center justify-center overflow-hidden rounded-[9px] border-2 border-dashed border-amber-brand bg-amber-pale text-amber-brand motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:border-maroon"
               aria-label="Upload foto produk"
             >
               {photoPreview ? (
@@ -267,7 +267,7 @@ export default function ProductModal({
               )}
             </button>
             <div>
-              <p className="text-xs text-muted">Klik untuk upload foto produk</p>
+              <p className="text-[11px] text-muted">Klik untuk upload foto produk</p>
               {photoPreview ? (
                 <button
                   type="button"
@@ -276,9 +276,9 @@ export default function ProductModal({
                     setPhotoDeleted(true);
                     if (fileRef.current) fileRef.current.value = "";
                   }}
-                  className="mt-2 inline-flex min-h-9 items-center gap-1 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+                  className="mt-[5px] inline-flex items-center gap-1 rounded-md bg-red-50 px-2 py-[3px] text-[10px] font-semibold text-red-600 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
                 >
-                  <AppIcon name="trash" size={14} />
+                  <AppIcon name="trash" size={12} />
                   Hapus Foto
                 </button>
               ) : null}
