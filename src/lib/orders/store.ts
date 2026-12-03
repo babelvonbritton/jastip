@@ -71,7 +71,7 @@ import type {
 import { DEFAULT_META } from "./types";
 import { buildFullCsv } from "./csv";
 import { SEED } from "./seed";
-import { recentCutoff, todayLocal } from "./money";
+import { freezeOrderKurs, freezeOrdersKurs, recentCutoff, todayLocal } from "./money";
 import { trimToRecent } from "./filters";
 import {
   archiveCutoff,
@@ -353,8 +353,18 @@ export class OrdersStore {
       this.metaRepo.getMeta(),
       this.trashRepo.count(),
     ]);
+    // Kurs freeze (v1.0.1): stamp the current Settings kurs onto any
+    // order that lacks a stored one, once, and persist it — after this
+    // no order follows a later Settings change. Runs on the full
+    // table, not the trimmed in-memory list.
+    const frozen = freezeOrdersKurs(
+      orders,
+      meta.settings.kursJual || 130,
+      meta.settings.kursBeli || 125,
+    );
+    if (frozen.changed.length > 0) await this.ordersRepo.putMany(frozen.changed);
     return {
-      orders: trimToRecent(orders, invoices, recentCutoff(6)),
+      orders: trimToRecent(frozen.orders, invoices, recentCutoff(6)),
       buyers,
       products,
       invoices,
@@ -375,7 +385,15 @@ export class OrdersStore {
       this.metaRepo.getMeta(),
       this.trashRepo.count(),
     ]);
-    return { orders, buyers, products, invoices, folders, meta, trashCount };
+    // Same one-time kurs freeze as load(): an export must carry the
+    // frozen kurs, even when loadFull runs without a prior load().
+    const frozen = freezeOrdersKurs(
+      orders,
+      meta.settings.kursJual || 130,
+      meta.settings.kursBeli || 125,
+    );
+    if (frozen.changed.length > 0) await this.ordersRepo.putMany(frozen.changed);
+    return { orders: frozen.orders, buyers, products, invoices, folders, meta, trashCount };
   }
 
   async getOrderImage(orderId: number): Promise<string> {
@@ -430,8 +448,20 @@ export class OrdersStore {
       this.metaRepo.getMeta(),
     ]);
     const kj = meta.settings.kursJual || 130;
-    const kb = input.kursBeli || meta.settings.kursBeli || 125;
-    const kjEff = input.kursJualCustom > 0 ? input.kursJualCustom : kj;
+    // Kurs freeze (v1.0.1): the kurs an order is saved with is final.
+    // A new order with an empty kurs field takes the current Settings
+    // default; an edit with an empty field keeps the order's previous
+    // stored kurs — it must never silently pick up a changed default.
+    const prev = input.editId != null ? orders.find((x) => x.id === input.editId) : undefined;
+    const prevKursJual = prev?.kursJualCustom ?? 0;
+    const kjCustom =
+      input.kursJualCustom > 0
+        ? input.kursJualCustom
+        : prevKursJual > 0
+          ? prevKursJual
+          : kj;
+    const kb = input.kursBeli || prev?.kursBeli || meta.settings.kursBeli || 125;
+    const kjEff = kjCustom;
     const qty = Math.max(1, Math.round(input.qty || 1));
     const codeVal = input.code.trim();
 
@@ -473,7 +503,7 @@ export class OrdersStore {
       idr: idrVal,
       currency: input.priceCurrency,
       qty,
-      kursJualCustom: input.kursJualCustom,
+      kursJualCustom: kjCustom,
       extraFeeJpy: extraFeeJpyVal,
       extraFeeIdr: extraFeeIdrVal,
       extraFeeCurrency: input.extraFeeCurrency,
@@ -496,7 +526,6 @@ export class OrdersStore {
     let prevInvNo: number | null = null;
     const invSyncTargets: InvoiceRef[] = [];
     if (input.editId != null) {
-      const prev = orders.find((x) => x.id === input.editId);
       if (!prev) throw new Error("Pesanan tidak ditemukan.");
       order.id = input.editId;
       order.payments = prev.payments || [];
@@ -1414,14 +1443,23 @@ export class OrdersStore {
     const meta = (item.meta ?? {}) as Record<string, unknown>;
     if (kind === "order") {
       const order = normalizeOrder(data as unknown as LegacyOrder);
-      if (order.invNo) {
+      // Kurs freeze (v1.0.1): a trashed order from before the freeze
+      // may lack a stored kurs; stamp the current Settings kurs on
+      // restore so it never follows a later change.
+      const meta = await this.metaRepo.getMeta();
+      const restored = freezeOrderKurs(
+        order,
+        meta.settings.kursJual || 130,
+        meta.settings.kursBeli || 125,
+      ).order;
+      if (restored.invNo) {
         const invoices = await this.invoicesRepo.listAll();
-        if (!invoices.some((i) => i.invNo === order.invNo)) {
-          order.invNo = null;
-          order.batch = "🛒";
+        if (!invoices.some((i) => i.invNo === restored.invNo)) {
+          restored.invNo = null;
+          restored.batch = "🛒";
         }
       }
-      await this.ordersRepo.put(order);
+      await this.ordersRepo.put(restored);
     } else if (kind === "invoice") {
       const inv = normalizeInvoice(data);
       await this.invoicesRepo.put(inv);
@@ -2373,8 +2411,16 @@ export class OrdersStore {
       added.trash++;
     }
 
+    // Kurs freeze (v1.0.1): imported orders keep their backup kurs
+    // when present; ones without a stored kurs take the current
+    // Settings kurs at import time and never follow a later change.
+    const frozenMerge = freezeOrdersKurs(
+      newOrders,
+      meta.settings.kursJual || 130,
+      meta.settings.kursBeli || 125,
+    );
     await this.buyersRepo.putMany(newBuyers);
-    await this.ordersRepo.putMany(newOrders);
+    await this.ordersRepo.putMany(frozenMerge.orders);
     await this.productsRepo.putMany(newProducts);
     await this.invoicesRepo.putMany(newInvoices);
     for (const inv of modifiedInvoices.values()) await this.invoicesRepo.put(inv);
@@ -2526,8 +2572,16 @@ export class OrdersStore {
     meta.nextProductId = Math.max(savedNext("nextProductId"), maxId(products) + 1);
     meta.nextFolderId = Math.max(savedNext("nextFolderId"), maxId(folders) + 1);
 
+    // Kurs freeze (v1.0.1): same rule as merge — an imported order
+    // without a stored kurs takes the current Settings kurs at import
+    // time (settings survive the wipe) and never follows a later change.
+    const frozenReplace = freezeOrdersKurs(
+      orders,
+      meta.settings.kursJual || 130,
+      meta.settings.kursBeli || 125,
+    );
     await this.buyersRepo.putMany(buyers);
-    await this.ordersRepo.putMany(orders);
+    await this.ordersRepo.putMany(frozenReplace.orders);
     await this.productsRepo.putMany(products);
     await this.invoicesRepo.putMany(invoices);
     for (const f of folders) await this.foldersRepo.put(f);

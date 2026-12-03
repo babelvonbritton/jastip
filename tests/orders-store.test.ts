@@ -148,7 +148,11 @@ describe("OrdersStore.saveOrder", () => {
     const data = await store.loadFull();
     const product = data.products.find((p) => p.code === "B-777");
     expect(product).toBeDefined();
-    expect(product?.kursJual).toBe(0);
+    // Kurs freeze (v1.0.1): the order was formed at the current
+    // default kursJual 130, so the auto-created product carries 130
+    // (it prefills reorders of this product). It used to be 0 because
+    // the order itself stored no custom kurs.
+    expect(product?.kursJual).toBe(130);
     expect(order.productId).toBe(product?.id);
     const buyer = data.buyers.find((b) => b.name === "Rina");
     expect(buyer).toBeDefined();

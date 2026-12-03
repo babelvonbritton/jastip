@@ -28,6 +28,13 @@ export interface SellBreakdown {
   unitSell: number;
 }
 
+// Kurs freeze (v1.0.1, Rein's rule): an order's kurs is fixed at
+// formation. A persisted order always carries both kurs values — the
+// store stamps them on save and backfills legacy rows — so the passed
+// kj/kb below is only the FORMATION default: a new order being formed
+// prices at it, and a draft preview uses it. It must never reprice a
+// persisted order; a Settings change applies to new orders only.
+
 // Utils.itemSell: sell is unit price x qty; Shipping JP-ID ("extra") is a
 // flat fee, NOT multiplied by qty. A custom kurs jual wins over the default.
 export function itemSell(o: Order, kj: number): SellBreakdown {
@@ -50,12 +57,47 @@ export function itemSell(o: Order, kj: number): SellBreakdown {
 // and no caller can silently recompute an old order at a new default.
 // (The old Utils.itemModal left this to each caller; every old caller
 // passed o.kursBeli || settings, so the values are unchanged.)
+// The passed kb is the formation default only (see the freeze note
+// above itemSell): a persisted order always carries its own kursBeli.
 export function itemModal(o: Order, kb: number): number {
   const qty = o.qty > 0 ? o.qty : 1;
   const kbEff = o.kursBeli > 0 ? o.kursBeli : kb;
   const base = o.hargaBeli > 0 ? o.hargaBeli : Math.round(o.jpy * kbEff);
   const d = Math.min(100, Math.max(0, parseFloat(String(o.diskonModal)) || 0));
   return Math.round(base * ((100 - d) / 100)) * qty;
+}
+
+// Freeze an order's kurs at its formation values: a stored kurs
+// always wins; one that is missing (legacy data, a backup from before
+// the freeze) is stamped with the Settings kurs in effect at the
+// moment of the freeze — there is no kurs history, so that is the
+// honest value — and never changes after. Pure: returns a new order
+// only when something was stamped.
+export function freezeOrderKurs(
+  o: Order,
+  kj: number,
+  kb: number,
+): { order: Order; changed: boolean } {
+  const kursJualCustom = o.kursJualCustom > 0 ? o.kursJualCustom : kj;
+  const kursBeli = o.kursBeli > 0 ? o.kursBeli : kb;
+  if (kursJualCustom === o.kursJualCustom && kursBeli === o.kursBeli) {
+    return { order: o, changed: false };
+  }
+  return { order: { ...o, kursJualCustom, kursBeli }, changed: true };
+}
+
+export function freezeOrdersKurs(
+  orders: Order[],
+  kj: number,
+  kb: number,
+): { orders: Order[]; changed: Order[] } {
+  const changed: Order[] = [];
+  const next = orders.map((o) => {
+    const r = freezeOrderKurs(o, kj, kb);
+    if (r.changed) changed.push(r.order);
+    return r.order;
+  });
+  return { orders: next, changed };
 }
 
 export interface OrderTotals {

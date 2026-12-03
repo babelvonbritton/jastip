@@ -122,24 +122,28 @@ describe("applyOrderFilters", () => {
   });
 });
 
-describe("lunasInvoiceIds follows the live general kurs (kurs rule)", () => {
+describe("lunasInvoiceIds follows the frozen kurs (kurs rule)", () => {
   const inv: InvoiceRef = {
     id: 1, invNo: 1, buyerId: 4, buyerName: "Sarah", buyerCity: "Surabaya",
     kursJual: 130, ongkir: 0, ongkir2: 0, ongkir3: 0, manualPrice: null, diskon: 0, batch: "B1", month: "2025-03",
     date: "2025-03-25", note: "", orderIds: [7, 8],
   };
 
-  it("never lets the invoice's frozen creation kurs decide lunas", () => {
-    // Both orders are fully paid at the invoice's frozen kurs (130):
-    // ¥1200 → Rp156.000 and ¥900 → Rp117.000. At the live kurs (150)
-    // the same payments fall short, so the invoice is NOT lunas.
-    const a = order({ id: 7, jpy: 1200, invNo: 1, payments: [{ id: 1, amount: 156000, type: "LUNAS", date: "2025-03-28", note: "" }] });
-    const b = order({ id: 8, jpy: 900, invNo: 1, payments: [{ id: 1, amount: 117000, type: "LUNAS", date: "2025-03-28", note: "" }] });
-    expect(lunasInvoiceIds([inv], [a, b], 150)).toEqual(new Set());
-    expect(lunasInvoiceIds([inv], [a, b], 130)).toEqual(new Set([1]));
-    // Same through the pay filter: at the live kurs neither order is lunas.
-    expect(applyOrderFilters(input({ orders: [a, b], invoices: [inv], pay: "paid", kursJual: 150 })).map((o) => o.id)).toEqual([]);
-    expect(applyOrderFilters(input({ orders: [a, b], invoices: [inv], pay: "paid", kursJual: 130 })).map((o) => o.id)).toEqual([7, 8]);
+  it("never lets a later Settings change flip lunas", () => {
+    // Both orders were formed at kurs 130 (stored kursJualCustom)
+    // and are fully paid at it: ¥1200 → Rp156.000 and ¥900 →
+    // Rp117.000. The live kurs is now 150 — the invoice is still
+    // lunas, because the frozen kurs decides (v1.0.1 freeze rule).
+    const a = order({ id: 7, jpy: 1200, invNo: 1, kursJualCustom: 130, payments: [{ id: 1, amount: 156000, type: "LUNAS", date: "2025-03-28", note: "" }] });
+    const b = order({ id: 8, jpy: 900, invNo: 1, kursJualCustom: 130, payments: [{ id: 1, amount: 117000, type: "LUNAS", date: "2025-03-28", note: "" }] });
+    expect(lunasInvoiceIds([inv], [a, b], 150)).toEqual(new Set([1]));
+    expect(lunasInvoiceIds([inv], [a, b], 200)).toEqual(new Set([1]));
+    // Same through the pay filter: both orders are lunas at the live kurs.
+    expect(applyOrderFilters(input({ orders: [a, b], invoices: [inv], pay: "paid", kursJual: 150 })).map((o) => o.id)).toEqual([7, 8]);
+    // Underpaid at the frozen kurs: not lunas at any live kurs.
+    const c = order({ id: 7, jpy: 1200, invNo: 1, kursJualCustom: 130, payments: [{ id: 1, amount: 100000, type: "DP", date: "2025-03-22", note: "" }] });
+    expect(lunasInvoiceIds([inv], [c, b], 150)).toEqual(new Set());
+    expect(lunasInvoiceIds([inv], [c, b], 200)).toEqual(new Set());
   });
 
   it("lets a per-order custom kurs win over the live kurs", () => {
@@ -147,9 +151,6 @@ describe("lunasInvoiceIds follows the live general kurs (kurs rule)", () => {
     const b = order({ id: 8, jpy: 900, invNo: 1, payments: [{ id: 1, amount: 200000, type: "LUNAS", date: "2025-03-28", note: "" }] });
     // At live kurs 200 the custom-kurs order still sells at 140.
     expect(lunasInvoiceIds([inv], [a, b], 200)).toEqual(new Set([1]));
-    // Without the custom kurs the same payments fall short at 200.
-    const aPlain = order({ ...a, kursJualCustom: 0 });
-    expect(lunasInvoiceIds([inv], [aPlain, b], 200)).toEqual(new Set());
   });
 });
 

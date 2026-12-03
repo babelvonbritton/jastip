@@ -44,16 +44,18 @@ export interface FilterInput {
   advanced: AdvancedFilters;
   status: StatusFilter;
   pay: PayFilter;
+  // Formation default only (v1.0.1 freeze rule): persisted orders
+  // resolve their stored kurs inside itemSell/isLunas.
   kursJual: number;
 }
 
 // Parent-invoice-lunas lookup: an order on a fully-lunas invoice counts
 // as lunas for the pay filter and shows Sisa 0 on its card. The lunas
-// check uses the CURRENT general kurs (old isInvoiceLunas: kj from
-// settings), never the invoice's stored kursJual — that field is only a
-// creation-time snapshot (the old app deletes it on edit), so a frozen
-// value must not decide lunas after Settings change. Per-order
-// kursJualCustom still wins inside itemSell.
+// check uses each order's FROZEN kurs (v1.0.1 freeze rule, resolved
+// inside itemSell from the stored kursJualCustom) — never the invoice's
+// stored kursJual, which is only a creation-time snapshot, and never
+// the live general kurs. The passed kursJual is the formation default
+// only: a Settings change after an order exists must not flip lunas.
 export function lunasInvoiceIds(invoices: InvoiceRef[], orders: Order[], kursJual: number): Set<number> {
   const byId = new Map(orders.map((o) => [o.id, o]));
   const out = new Set<number>();
