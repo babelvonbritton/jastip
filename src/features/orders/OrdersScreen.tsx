@@ -381,32 +381,33 @@ export default function OrdersScreen({
             </div>
             <button
               type="button"
+              title="Filter pesanan"
               aria-label={activeAdvancedCount > 0 ? `Filter pesanan, ${activeAdvancedCount} kriteria aktif` : "Filter pesanan"}
               onClick={() => {
                 setDraftAdvanced(advanced);
                 setFilterOpen(true);
               }}
-              className={`relative inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-semibold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] ${
+              className={`relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] ${
                 activeAdvancedCount > 0
                   ? "border-maroon bg-amber-pale text-maroon"
                   : "border-line bg-cream text-ink2"
               }`}
             >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18" aria-hidden="true">
                 <path d="M4 5h16l-6.5 7.5v5l-3 1.5v-6.5L4 5z" />
               </svg>
-              Filter
               {activeAdvancedCount > 0 ? (
-                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-maroon px-1 text-[11px] font-bold text-white">
+                <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-maroon px-1 text-[11px] font-bold text-white">
                   {activeAdvancedCount}
                 </span>
               ) : null}
             </button>
             <button
               type="button"
+              title="Buka kalkulator pesanan"
               aria-label="Buka kalkulator pesanan"
               onClick={() => toast("Kalkulator segera hadir")}
-              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-cream px-3 py-2 text-sm font-semibold text-ink2 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-line bg-cream text-ink2 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16" aria-hidden="true">
                 <rect x="4" y="2" width="16" height="20" rx="2" />
@@ -418,7 +419,6 @@ export default function OrdersScreen({
                 <line x1="8" y1="18" x2="10" y2="18" />
                 <line x1="14" y1="18" x2="16" y2="18" />
               </svg>
-              Hitung
             </button>
           </div>
 

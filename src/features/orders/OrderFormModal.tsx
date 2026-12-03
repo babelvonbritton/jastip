@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Modal from "@/components/Modal";
+import SearchableSelect from "@/components/SearchableSelect";
 import Select from "@/components/Select";
 import DatePicker from "@/components/DatePicker";
 import { toast } from "@/lib/toast";
@@ -546,15 +547,20 @@ export default function OrderFormModal({
         >
           <div className="sm:col-span-2">
             <label className={labelCls} htmlFor="o-buyer">Pilih Customer</label>
-            <Select id="o-buyer" value={buyerPickerValue} onChange={(e) => onBuyerPick(e.target.value)}>
-              <option value="">— Pilih atau isi manual —</option>
-              {sortedBuyers.map((b) => (
-                <option key={b.id} value={String(b.id)}>
-                  {b.name}
-                  {b.city ? ` (${b.city})` : ""}
-                </option>
-              ))}
-            </Select>
+            <SearchableSelect
+              id="o-buyer"
+              value={buyerPickerValue}
+              onChange={onBuyerPick}
+              placeholder="— Pilih atau isi manual —"
+              searchPlaceholder="Ketik untuk cari customer..."
+              options={[
+                { value: "", label: "— Pilih atau isi manual —" },
+                ...sortedBuyers.map((b) => ({
+                  value: String(b.id),
+                  label: `${b.name}${b.city ? ` (${b.city})` : ""}`,
+                })),
+              ]}
+            />
           </div>
           <div className="sm:col-span-2">
             <label className={labelCls} htmlFor="o-buyer-manual">Nama Customer (manual)</label>
@@ -597,13 +603,13 @@ export default function OrderFormModal({
               autoComplete="off"
             />
             {suggestions.length > 0 ? (
-              <div className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-lg border border-line bg-cream shadow-lg animate-csel-in">
+              <div className="absolute inset-x-0 top-full z-20 mt-1 divide-y divide-line overflow-hidden rounded-lg border border-line bg-cream shadow-lg animate-csel-in">
                 {suggestions.map((p) => (
                   <button
                     key={p.id}
                     type="button"
                     onClick={() => pickProduct(p)}
-                    className="block w-full px-3 py-2 text-left hover:bg-paper motion-safe:transition-colors"
+                    className="block w-full px-3 py-2.5 text-left hover:bg-paper motion-safe:transition-colors"
                   >
                     <span className="block text-sm font-bold text-maroon-deep">{p.code}</span>
                     <span className="block text-xs text-muted">{p.name}</span>
