@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createJastipDatabase } from "@/lib/db/index";
 import { lunasInvoiceIds } from "@/lib/orders/filters";
-import { OrdersStore, type OrdersData } from "@/lib/orders/store";
+import { OrdersStore, errorAlreadyReported, type OrdersData } from "@/lib/orders/store";
 import type { Buyer, Order, Product } from "@/lib/orders/types";
 import { applyDarkMode } from "@/lib/settings";
 import BottomNav, { type TabId } from "@/components/BottomNav";
@@ -31,7 +31,7 @@ const upcoming = [
   { id: "modul-produk", title: "Produk", text: "Katalog produk titipan beserta fotonya.", done: true, open: "produk" as const },
   { id: "modul-sampah", title: "Sampah", text: "Pulihkan atau hapus permanen pesanan dan produk yang terhapus." },
   { id: "modul-arsip", title: "Arsip", text: "Arsipkan pesanan lama dan bersihkan foto lama secara berkala." },
-  { id: "modul-backup", title: "Backup dan Restore", text: "Ekspor dan impor seluruh data sebagai file ZIP, atau sebagai teks untuk disalin." },
+  { id: "modul-backup", title: "Backup dan Restore", text: "Ekspor dan impor seluruh data sebagai file ZIP." },
 ];
 
 // Beranda owns the lifted modal state: the add/edit/reorder form and
@@ -74,6 +74,27 @@ export default function BerandaShell() {
       current ? (next.orders.find((o) => o.id === current.id) ?? null) : current,
     );
     return next;
+  }, [store]);
+
+  // Global safety net: uncaught errors and unhandled rejections land
+  // in the error log (code UNKNOWN, operation "app.global") so nothing
+  // fails silently. Errors already logged by a guarded store method
+  // carry the reported mark and are skipped here.
+  useEffect(() => {
+    const onError = (event: ErrorEvent) => {
+      if (errorAlreadyReported(event.error)) return;
+      store.reportError("UNKNOWN", "app.global", event.error ?? event.message);
+    };
+    const onRejection = (event: PromiseRejectionEvent) => {
+      if (errorAlreadyReported(event.reason)) return;
+      store.reportError("UNKNOWN", "app.global", event.reason);
+    };
+    window.addEventListener("error", onError);
+    window.addEventListener("unhandledrejection", onRejection);
+    return () => {
+      window.removeEventListener("error", onError);
+      window.removeEventListener("unhandledrejection", onRejection);
+    };
   }, [store]);
 
   useEffect(() => {

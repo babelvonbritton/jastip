@@ -170,7 +170,7 @@ export default function InvoicesScreen({
       await navigator.clipboard.writeText(txt);
       toast("Ringkasan disalin!");
     } catch {
-      toast("Tidak bisa otomatis — salin manual dari ringkasan");
+      toast("Tidak bisa otomatis, salin manual dari ringkasan");
     }
   }
 

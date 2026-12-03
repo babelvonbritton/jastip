@@ -194,7 +194,7 @@ export default function ProductModal({
             autoComplete="off"
           />
           <p className="mt-1 text-xs leading-relaxed text-muted">
-            Opsional — modal beli per unit. Otomatis diisikan saat produk ini dipilih untuk pesanan baru.
+            Opsional. Modal beli per unit. Otomatis diisikan saat produk ini dipilih untuk pesanan baru.
           </p>
         </div>
         <div>
@@ -227,7 +227,7 @@ export default function ProductModal({
             autoComplete="off"
           />
           <p className="mt-1 text-xs leading-relaxed text-muted">
-            Opsional — kurs jual acuan produk ini. Kosongkan untuk selalu ikut kurs jual umum/terbaru di form pesanan.
+            Opsional. Kurs jual acuan produk ini. Kosongkan untuk selalu ikut kurs jual umum/terbaru di form pesanan.
           </p>
         </div>
         <div>

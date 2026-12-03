@@ -28,6 +28,7 @@ export type IconName =
   | "trash"
   | "tag"
   | "download"
+  | "upload"
   | "close"
   | "mail"
   | "truck"
@@ -190,6 +191,13 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M20.88 18.09A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.29" />
     </>
   ),
+  upload: (
+    <>
+      <polyline points="16 16 12 12 8 16" />
+      <line x1="12" y1="12" x2="12" y2="21" />
+      <path d="M20.88 18.09A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.29" />
+    </>
+  ),
   close: (
     <>
       <line x1="18" y1="6" x2="6" y2="18" />
@@ -269,8 +277,7 @@ const PATHS: Record<IconName, ReactNode> = {
   "chevron-left": <polyline points="15 18 9 12 15 6" />,
   "chevron-right": <polyline points="9 18 15 12 9 6" />,
   // Old app's Icons.moon / .sun / .copy / .info (v18.16.9), copied
-  // verbatim — the dark-mode toggle, the Salin Backup button and the
-  // app-info rows use them.
+  // verbatim — the dark-mode toggle and the app-info rows use them.
   moon: <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />,
   sun: (
     <>

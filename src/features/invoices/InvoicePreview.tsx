@@ -103,7 +103,7 @@ export default function InvoicePreview({
       await navigator.clipboard.writeText(txt);
       toast("Teks WA disalin!");
     } catch {
-      toast("Tidak bisa otomatis — salin manual dari teks invoice");
+      toast("Tidak bisa otomatis, salin manual dari teks invoice");
     }
   }
 

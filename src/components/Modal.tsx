@@ -4,8 +4,8 @@ import { useCallback, useEffect, useId, useRef, type ReactNode } from "react";
 
 // A native <dialog> modal, per the Modern Web Guidance `dialog` guide:
 // opened as a modal with showModal(), named with aria-labelledby on
-// its heading, closed with the mx-out animation (220ms) instead of an
-// instant close. The browser provides the inert page, focus
+// its heading, closed with the mx-out animation (220ms by default)
+// instead of an instant close. The browser provides the inert page, focus
 // containment, top layer, ::backdrop, Esc dismissal and focus return —
 // no role="dialog", aria-modal, manual focus trap, inert toggling or
 // Esc handler is added. closedby="any" gives light dismiss; Safari
@@ -18,12 +18,17 @@ export default function Modal({
   title,
   children,
   autofocusClose = true,
+  exitMs = 220,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children: ReactNode;
   autofocusClose?: boolean;
+  // Exit-animation length in ms (default 220, the old mx-out). The
+  // order form passes a shorter exit: its close was measured ~330ms
+  // under CPU throttling, dominated by this wait.
+  exitMs?: number;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -31,7 +36,7 @@ export default function Modal({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
-  // Close with the exit animation (220ms) instead of instantly.
+  // Close with the exit animation (exitMs) instead of instantly.
   // `notify` is false when the PARENT closed the modal (the `open`
   // prop flipped): the parent already knows, and notifying it would
   // overwrite whatever newer state it moved to — e.g. the Setting
@@ -49,8 +54,8 @@ export default function Modal({
       dialog.classList.remove("closing");
       dialog.close();
       if (notifyRef.current) onCloseRef.current();
-    }, 220);
-  }, []);
+    }, exitMs);
+  }, [exitMs]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -99,6 +104,10 @@ export default function Modal({
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
+      // The exit duration drives the CSS animation (globals.css
+      // .closing rules read --mx-out-dur), so the sheet and its
+      // backdrop fade in the same time as the close timer.
+      style={{ "--mx-out-dur": `${exitMs}ms` } as React.CSSProperties}
       className="mx-auto mb-0 mt-auto w-full max-w-[520px] rounded-t-[20px] border-0 bg-cream p-0 text-left shadow-2xl"
     >
       <div className="flex items-start justify-between gap-3 border-b border-line px-4 pb-2 pt-4">

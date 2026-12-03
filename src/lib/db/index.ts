@@ -1,10 +1,12 @@
 import Dexie, { type Table } from "dexie";
 import type { LegacyBuyer, LegacyOrder, LegacyProduct, LegacyTrashEntry } from "./types";
+import type { ErrorLogEntry } from "../errors/log";
 
-// IndexedDB schema for JastipDB v11, mirroring the single-file app's stores
-// (v10) plus fine-grained indexes. Same database name; the version bump
-// from 10 adds the indexes, Dexie keeps the data. No global instance:
-// callers create one with createJastipDatabase and pass it to a repository.
+// IndexedDB schema for JastipDB v12, mirroring the single-file app's stores
+// (v10) plus fine-grained indexes (v11) and the durable error log (v12).
+// Same database name; the version bumps are additive, Dexie keeps the
+// data. No global instance: callers create one with
+// createJastipDatabase and pass it to a repository.
 //
 // Every index serves a query the app actually runs (granular, not coarse):
 // orders — status subtab counts ([status+date]), trim-to-recent (date),
@@ -24,10 +26,11 @@ export class JastipDatabase extends Dexie {
   products!: Table<LegacyProduct, string | number>;
   folders!: Table<Record<string, unknown>, string | number>;
   trash!: Table<LegacyTrashEntry, string>;
+  errorLog!: Table<ErrorLogEntry, number>;
 
   constructor(name = "JastipDB") {
     super(name);
-    this.version(11).stores({
+    this.version(12).stores({
       orders: "id, status, date, [status+date], buyerId, productId, invNo",
       invoices: "id, *orderIds, date",
       buyers: "id, name, city",
@@ -36,6 +39,7 @@ export class JastipDatabase extends Dexie {
       products: "id, code, name",
       folders: "id",
       trash: "id, kind, deletedAt, expiresAt, [kind+deletedAt]",
+      errorLog: "++id, at, code, operation",
     });
   }
 }
@@ -44,6 +48,6 @@ export function createJastipDatabase(name = "JastipDB"): JastipDatabase {
   return new JastipDatabase(name);
 }
 
-// The Dexie schema version; IndexedDB stores it ×10 (v11 → IDB 110),
+// The Dexie schema version; IndexedDB stores it ×10 (v12 → IDB 120),
 // which is what the Setting screen's "IDB Schema" line shows.
-export const DEXIE_SCHEMA_VERSION = 11;
+export const DEXIE_SCHEMA_VERSION = 12;

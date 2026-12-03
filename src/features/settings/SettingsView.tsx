@@ -1,16 +1,17 @@
 // Setting screen (old goScreen('settings'), screen-settings): shop
-// profile, dark mode, storage, default kurs, data export and the
-// danger zone — plus the Privacy + Terms pages, which are new in
-// v0.8.0 and do not exist in the old app. The Import section, the
-// archive card, the photo-cleanup card and the integrity check from
-// the old screen are NOT here: import belongs to the Backup UI slice,
-// the rest to the Arsip slice (see STAGE_LOG).
+// profile, dark mode, storage, default kurs, data export, the visual
+// ZIP restore (v0.9.0) and the error log (v0.9.0) and the danger
+// zone — plus the Privacy + Terms pages, which are new in v0.8.0
+// and do not exist in the old app. The backup bar lives on Beranda
+// (and Invoice/Omzet), NOT here. The archive card, the photo-cleanup
+// card and the integrity check from the old screen are NOT here: they
+// belong to the Arsip slice (see STAGE_LOG).
 "use client";
 
 import { useEffect, useRef, useState } from "react";
 import { version as APP_VERSION } from "../../../package.json";
 import { DEXIE_SCHEMA_VERSION } from "@/lib/db/index";
-import BackupBar, { downloadBlob } from "@/components/BackupBar";
+import { downloadBlob } from "@/components/BackupBar";
 import Modal from "@/components/Modal";
 import { AppIcon, type IconName } from "@/components/icons";
 import { toast } from "@/lib/toast";
@@ -18,6 +19,8 @@ import { applyDarkMode, formatKursDiff } from "@/lib/settings";
 import { compressImage, ORDER_PHOTO_MAX_BYTES } from "@/lib/orders/images";
 import type { OrdersData, OrdersStore } from "@/lib/orders/store";
 import { PRIVACY_PAGE, TERMS_PAGE, type LegalPage } from "./legal";
+import RestoreSection from "./RestoreSection";
+import ErrorLogSection from "./ErrorLogSection";
 
 const inputCls =
   "min-h-11 w-full rounded-lg border border-line bg-cream px-3 py-2 text-sm text-ink outline-none motion-safe:transition-all motion-safe:duration-150 focus:border-maroon focus:shadow-[0_0_0_3px_rgba(124,45,18,0.15)]";
@@ -147,8 +150,10 @@ export default function SettingsView({
   const [dark, setDark] = useState(settings.darkMode);
 
   // ── Export ──
-  const [copying, setCopying] = useState(false);
   const [csvExporting, setCsvExporting] = useState(false);
+  // Bumps whenever a restore attempt may have written to the error
+  // log, so the Log Error section reloads without leaving Settings.
+  const [logNonce, setLogNonce] = useState(0);
 
   // ── Zona bahaya ──
   const [dangerStep, setDangerStep] = useState<null | "first" | "second">(null);
@@ -216,24 +221,6 @@ export default function SettingsView({
       return;
     }
     setLogo(dataUrl);
-  }
-
-  async function copyBackup() {
-    if (copying) return;
-    setCopying(true);
-    try {
-      const { text, noImages } = await store.buildBackupText();
-      await navigator.clipboard.writeText(text);
-      toast(
-        noImages
-          ? "Backup tanpa foto berhasil disalin (file terlalu besar)"
-          : "Backup berhasil disalin!",
-      );
-    } catch {
-      toast("Gagal menyalin backup");
-    } finally {
-      setCopying(false);
-    }
   }
 
   async function exportCsv() {
@@ -312,10 +299,7 @@ export default function SettingsView({
         </div>
 
         <Section title="Mode Gelap" icon="moon">
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-sm leading-relaxed text-ink2">
-              Tampilan gelap yang hangat — maroon tetap maroon, bukan oranye.
-            </p>
+          <div className="flex items-center justify-end gap-3">
             <button
               type="button"
               role="switch"
@@ -528,40 +512,8 @@ export default function SettingsView({
           </p>
         </Section>
 
-        {/* The backup bar is the same full-width strip as on every
-            other screen — it lives outside the card, because its
-            -mx-4 bleed would poke through the card's border. */}
-        <BackupBar
-          store={store}
-          lastBackupLabel={
-            settings.lastBackup
-              ? new Intl.DateTimeFormat("id-ID", {
-                  day: "2-digit",
-                  month: "short",
-                  year: "numeric",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                }).format(new Date(settings.lastBackup))
-              : "Belum pernah"
-          }
-          trashCount={counts?.trash ?? data.trashCount}
-          trashBounce={0}
-          onRefresh={async () => {
-            await onRefresh();
-          }}
-        />
-
-        <Section title="Export Data" icon="download">
+        <Section title="Backup &amp; Restore" icon="download">
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => void copyBackup()}
-              disabled={copying}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line bg-cream px-3 py-2 text-sm font-semibold text-ink motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] disabled:opacity-60"
-            >
-              <AppIcon name="copy" size={16} />
-              {copying ? "Menyalin..." : "Salin Backup (Teks)"}
-            </button>
             <button
               type="button"
               onClick={() => void exportCsv()}
@@ -573,9 +525,19 @@ export default function SettingsView({
             </button>
           </div>
           <p className="mt-3 text-xs leading-5 text-muted">
-            Export ZIP dan salinan teks memakai format backup yang sama — bisa
-            dipulihkan lewat Backup &amp; Restore.
+            Export ZIP tersedia di bilah backup pada Beranda. File backup ZIP bisa
+            dipulihkan di bawah ini.
           </p>
+          <div className="mt-4 border-t border-line pt-4">
+            <RestoreSection
+              store={store}
+              onRestored={async () => {
+                await onRefresh();
+                await loadStats();
+              }}
+              onLogChanged={() => setLogNonce((n) => n + 1)}
+            />
+          </div>
         </Section>
 
         <section className="mb-4 rounded-xl border border-amber-brand bg-amber-pale p-4 shadow-sm">
@@ -642,7 +604,13 @@ export default function SettingsView({
               <AppIcon name="chevron-right" size={16} className="text-muted" />
             </button>
           </div>
-          <p className="mt-3 text-center text-xs text-muted">Dibuat oleh Rein Arzenia</p>
+          <p className="mt-3 text-center text-xs text-muted">
+            © {new Date().getFullYear()} Alzam A. Hak cipta dilindungi.
+          </p>
+        </Section>
+
+        <Section title="Log Error" icon="warn">
+          <ErrorLogSection store={store} refreshKey={logNonce} />
         </Section>
       </div>
 

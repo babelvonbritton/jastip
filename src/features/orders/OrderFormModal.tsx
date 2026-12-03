@@ -13,6 +13,7 @@ import type { OrdersData, OrdersStore, SaveOrderInput } from "@/lib/orders/store
 import {
   STATUSES,
   STATUS_LABELS,
+  type Buyer,
   type Order,
   type OrderStatus,
   type Product,
@@ -95,6 +96,136 @@ function Section({
   );
 }
 
+// Every field's initial value for one open of the form, computed
+// during render (not in an effect). The inner component remounts for
+// every new form (keyed by the parent), so the first commit already
+// holds the right values: no ~30 setStates firing a second render in
+// the middle of the enter animation — the "heavy" open Rein reported
+// on his phone. Values are a verbatim port of the old init effect.
+type FormInit = {
+  buyerPickerValue: string;
+  buyerId: number | null;
+  buyerName: string;
+  buyerCity: string;
+  code: string;
+  priceCurrency: "jpy" | "idr";
+  priceInput: string;
+  qty: string;
+  kursJualCustom: string;
+  kursBeli: string;
+  hargaBeliInput: string;
+  hargaBeliCurrency: "jpy" | "idr";
+  diskonModal: string;
+  dibayar: string;
+  prevPaid: number;
+  extraFeeCurrency: "jpy" | "idr";
+  extraFeeInput: string;
+  weight: string;
+  status: OrderStatus;
+  date: string;
+  invNo: string;
+  note: string;
+  reseller: string;
+  showReseller: boolean;
+  productId: number | null;
+};
+
+function initFormState(
+  form: OrderFormState,
+  buyers: Buyer[],
+  settings: { kursBeli?: number },
+): FormInit {
+  const empty: FormInit = {
+    buyerPickerValue: "",
+    buyerId: null,
+    buyerName: "",
+    buyerCity: "",
+    code: "",
+    priceCurrency: "jpy",
+    priceInput: "",
+    qty: "1",
+    kursJualCustom: "",
+    kursBeli: String(settings.kursBeli || 125),
+    hargaBeliInput: "",
+    hargaBeliCurrency: "jpy",
+    diskonModal: "",
+    dibayar: "",
+    prevPaid: 0,
+    extraFeeCurrency: "jpy",
+    extraFeeInput: "",
+    weight: "",
+    status: "ORDERED",
+    date: todayLocal(),
+    invNo: "",
+    note: "",
+    reseller: "",
+    showReseller: false,
+    productId: null,
+  };
+  if (form.mode === "edit") {
+    const o = form.order;
+    const paid = (o.payments ?? []).reduce((a, p) => a + p.amount, 0);
+    return {
+      ...empty,
+      buyerPickerValue: o.buyerId != null ? String(o.buyerId) : "",
+      buyerId: o.buyerId,
+      buyerName: o.buyerName,
+      buyerCity: o.buyerCity || "",
+      code: o.code || "",
+      priceCurrency: o.currency || "jpy",
+      priceInput: String(o.currency === "idr" ? o.idr || 0 : o.jpy || 0),
+      qty: String(o.qty > 1 ? o.qty : 1),
+      kursJualCustom: o.kursJualCustom ? String(o.kursJualCustom) : "",
+      kursBeli: String(o.kursBeli || settings.kursBeli || 125),
+      // Harga beli is stored in Rp, so the edit form shows it in Rp mode.
+      hargaBeliInput: o.hargaBeli ? String(o.hargaBeli) : "",
+      hargaBeliCurrency: "idr",
+      diskonModal: o.diskonModal && Number(o.diskonModal) > 0 ? String(o.diskonModal) : "",
+      dibayar: paid > 0 ? String(paid) : "",
+      prevPaid: paid,
+      extraFeeCurrency: o.extraFeeCurrency || "jpy",
+      extraFeeInput: String(
+        o.extraFeeCurrency === "idr" ? o.extraFeeIdr || "" : o.extraFeeJpy || "",
+      ),
+      weight: o.weight ? String(o.weight) : "",
+      status: o.status || "ORDERED",
+      date: o.date || todayLocal(),
+      invNo: o.invNo != null ? String(o.invNo) : "",
+      note: o.note || "",
+      reseller: o.reseller || "",
+      showReseller: Boolean(o.reseller),
+      productId: o.productId,
+    };
+  }
+  if (form.mode === "reorder") {
+    const p = form.product;
+    return {
+      ...empty,
+      code: p.code || "",
+      priceCurrency: p.currency || "jpy",
+      priceInput: String(p.currency === "idr" ? p.idr || 0 : p.jpy || 0),
+      kursJualCustom: p.kursJual ? String(p.kursJual) : "",
+      // The product's hargaBeli is in Rp, so the buy-price input
+      // switches to Rp and takes that value (old prefill).
+      hargaBeliInput: p.hargaBeli > 0 ? String(p.hargaBeli) : "",
+      hargaBeliCurrency: "idr",
+      weight: p.weight ? String(p.weight) : "",
+      productId: p.id,
+    };
+  }
+  // "+ Pesanan" from a buyer card prefills that buyer (old
+  // quickAddOrder); a plain add starts with no buyer.
+  const prefilled =
+    form.buyerId != null ? buyers.find((b) => b.id === form.buyerId) : undefined;
+  return {
+    ...empty,
+    buyerPickerValue: prefilled ? String(prefilled.id) : "",
+    buyerId: prefilled ? prefilled.id : null,
+    buyerName: prefilled ? prefilled.name : "",
+    buyerCity: prefilled ? prefilled.city || "" : "",
+  };
+}
+
 export default function OrderFormModal({
   form,
   data,
@@ -108,36 +239,87 @@ export default function OrderFormModal({
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
+  // The dialog keeps the last form mounted while its exit animation
+  // plays, so the sheet never empties mid-close. The inner component
+  // is keyed by a nonce that bumps on every open, so a reopened form
+  // always starts from fresh initial values.
+  const [session, setSession] = useState<{ form: OrderFormState; nonce: number } | null>(null);
+  if (form && (session === null || session.form !== form)) {
+    setSession({ form, nonce: (session?.nonce ?? 0) + 1 });
+  }
+  const shownForm = form ?? session?.form ?? null;
+  const title =
+    shownForm?.mode === "edit"
+      ? "Edit Pesanan"
+      : shownForm?.mode === "reorder"
+        ? `↻ Pesan Ulang: ${shownForm.product.name || shownForm.product.code || "Produk"}`
+        : "Tambah Pesanan";
+  return (
+    <Modal open={form !== null} onClose={onClose} title={title} exitMs={140}>
+      {session ? (
+        <OrderFormInner
+          key={session.nonce}
+          form={session.form}
+          data={data}
+          store={store}
+          onClose={onClose}
+          onSaved={onSaved}
+        />
+      ) : null}
+    </Modal>
+  );
+}
+
+// The actual form. Remounts for every open (keyed by the parent), so
+// its useState initializers run fresh and the file input starts
+// empty: picking the same file twice still fires onChange.
+function OrderFormInner({
+  form,
+  data,
+  store,
+  onClose,
+  onSaved,
+}: {
+  form: OrderFormState;
+  data: OrdersData;
+  store: OrdersStore;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
   const { buyers, products, meta } = data;
   const settings = meta.settings;
   const formRef = useRef<HTMLFormElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const [buyerPickerValue, setBuyerPickerValue] = useState("");
-  const [buyerId, setBuyerId] = useState<number | null>(null);
-  const [buyerName, setBuyerName] = useState("");
-  const [buyerCity, setBuyerCity] = useState("");
-  const [code, setCode] = useState("");
-  const [priceCurrency, setPriceCurrencyState] = useState<"jpy" | "idr">("jpy");
-  const [priceInput, setPriceInput] = useState("");
-  const [qty, setQty] = useState("1");
-  const [kursJualCustom, setKursJualCustom] = useState("");
-  const [kursBeli, setKursBeli] = useState("");
-  const [hargaBeliInput, setHargaBeliInput] = useState("");
-  const [hargaBeliCurrency, setHargaBeliCurrency] = useState<"jpy" | "idr">("jpy");
-  const [diskonModal, setDiskonModal] = useState("");
-  const [dibayar, setDibayar] = useState("");
-  const [prevPaid, setPrevPaid] = useState(0);
-  const [extraFeeCurrency, setExtraFeeCurrency] = useState<"jpy" | "idr">("jpy");
-  const [extraFeeInput, setExtraFeeInput] = useState("");
-  const [weight, setWeight] = useState("");
-  const [status, setStatus] = useState<OrderStatus>("ORDERED");
-  const [date, setDate] = useState(todayLocal());
-  const [invNo, setInvNo] = useState("");
-  const [note, setNote] = useState("");
-  const [reseller, setReseller] = useState("");
-  const [showReseller, setShowReseller] = useState(false);
-  const [productId, setProductId] = useState<number | null>(null);
+  // Initial values are computed during render (see initFormState):
+  // the first commit already holds the right values, so no second
+  // render fires in the middle of the enter animation.
+  const init = initFormState(form, buyers, settings);
+  const [buyerPickerValue, setBuyerPickerValue] = useState(init.buyerPickerValue);
+  const [buyerId, setBuyerId] = useState<number | null>(init.buyerId);
+  const [buyerName, setBuyerName] = useState(init.buyerName);
+  const [buyerCity, setBuyerCity] = useState(init.buyerCity);
+  const [code, setCode] = useState(init.code);
+  const [priceCurrency, setPriceCurrencyState] = useState<"jpy" | "idr">(init.priceCurrency);
+  const [priceInput, setPriceInput] = useState(init.priceInput);
+  const [qty, setQty] = useState(init.qty);
+  const [kursJualCustom, setKursJualCustom] = useState(init.kursJualCustom);
+  const [kursBeli, setKursBeli] = useState(init.kursBeli);
+  const [hargaBeliInput, setHargaBeliInput] = useState(init.hargaBeliInput);
+  const [hargaBeliCurrency, setHargaBeliCurrency] = useState<"jpy" | "idr">(init.hargaBeliCurrency);
+  const [diskonModal, setDiskonModal] = useState(init.diskonModal);
+  const [dibayar, setDibayar] = useState(init.dibayar);
+  const [prevPaid, setPrevPaid] = useState(init.prevPaid);
+  const [extraFeeCurrency, setExtraFeeCurrency] = useState<"jpy" | "idr">(init.extraFeeCurrency);
+  const [extraFeeInput, setExtraFeeInput] = useState(init.extraFeeInput);
+  const [weight, setWeight] = useState(init.weight);
+  const [status, setStatus] = useState<OrderStatus>(init.status);
+  const [date, setDate] = useState(init.date);
+  const [invNo, setInvNo] = useState(init.invNo);
+  const [note, setNote] = useState(init.note);
+  const [reseller, setReseller] = useState(init.reseller);
+  const [showReseller, setShowReseller] = useState(init.showReseller);
+  const [productId, setProductId] = useState<number | null>(init.productId);
   const [img, setImg] = useState("");
   const [photoPreview, setPhotoPreview] = useState("");
   const [photoDeleted, setPhotoDeleted] = useState(false);
@@ -172,123 +354,21 @@ export default function OrderFormModal({
   });
   const [saving, setSaving] = useState(false);
 
-  // (Re)initialize every field when a new form opens: add defaults,
-  // a full edit prefill, or a reorder prefill from the product.
+  // Edit mode loads the stored photo after mount (async — it never
+  // blocks the open). The inner remounts per form, so this runs once
+  // per open.
   useEffect(() => {
-    if (!form) return;
+    if (form.mode !== "edit") return;
     let cancelled = false;
-    setSuggestions([]);
-    setPhotoDeleted(false);
-    // Clear the file input so picking the same file again (e.g. the
-    // same product photo for another order) still fires onChange.
-    if (fileRef.current) fileRef.current.value = "";
-    setSections({ customer: true, harga: true, modal: true, bayar: false, lain: false });
-    if (form.mode === "add") {
-      // "+ Pesanan" from a buyer card prefills that buyer (old
-      // quickAddOrder); a plain add starts with no buyer.
-      const prefilled = form.buyerId != null ? buyers.find((b) => b.id === form.buyerId) : undefined;
-      setBuyerPickerValue(prefilled ? String(prefilled.id) : "");
-      setBuyerId(prefilled ? prefilled.id : null);
-      setBuyerName(prefilled ? prefilled.name : "");
-      setBuyerCity(prefilled ? prefilled.city || "" : "");
-      setCode("");
-      setPriceCurrencyState("jpy");
-      setPriceInput("");
-      setQty("1");
-      setKursJualCustom("");
-      setKursBeli(String(settings.kursBeli || 125));
-      setHargaBeliInput("");
-      setHargaBeliCurrency("jpy");
-      setDiskonModal("");
-      setDibayar("");
-      setPrevPaid(0);
-      setExtraFeeCurrency("jpy");
-      setExtraFeeInput("");
-      setWeight("");
-      setStatus("ORDERED");
-      setDate(todayLocal());
-      setInvNo("");
-      setNote("");
-      setReseller("");
-      setShowReseller(false);
-      setProductId(null);
-      setImg("");
-      setPhotoPreview("");
-    } else if (form.mode === "edit") {
-      const o = form.order;
-      const paid = (o.payments ?? []).reduce((a, p) => a + p.amount, 0);
-      setBuyerPickerValue(o.buyerId != null ? String(o.buyerId) : "");
-      setBuyerId(o.buyerId);
-      setBuyerName(o.buyerName);
-      setBuyerCity(o.buyerCity || "");
-      setCode(o.code || "");
-      setPriceCurrencyState(o.currency || "jpy");
-      setPriceInput(String(o.currency === "idr" ? o.idr || 0 : o.jpy || 0));
-      setQty(String(o.qty > 1 ? o.qty : 1));
-      setKursJualCustom(o.kursJualCustom ? String(o.kursJualCustom) : "");
-      setKursBeli(String(o.kursBeli || settings.kursBeli || 125));
-      // Harga beli is stored in Rp, so the edit form shows it in Rp mode.
-      setHargaBeliInput(o.hargaBeli ? String(o.hargaBeli) : "");
-      setHargaBeliCurrency("idr");
-      setDiskonModal(
-        o.diskonModal && Number(o.diskonModal) > 0 ? String(o.diskonModal) : "",
-      );
-      setDibayar(paid > 0 ? String(paid) : "");
-      setPrevPaid(paid);
-      setExtraFeeCurrency(o.extraFeeCurrency || "jpy");
-      setExtraFeeInput(
-        String(o.extraFeeCurrency === "idr" ? o.extraFeeIdr || "" : o.extraFeeJpy || ""),
-      );
-      setWeight(o.weight ? String(o.weight) : "");
-      setStatus(o.status || "ORDERED");
-      setDate(o.date || todayLocal());
-      setInvNo(o.invNo != null ? String(o.invNo) : "");
-      setNote(o.note || "");
-      setReseller(o.reseller || "");
-      setShowReseller(Boolean(o.reseller));
-      setProductId(o.productId);
-      setImg("");
-      setPhotoPreview("");
-      void store.getOrderImage(o.id).then((b64) => {
-        if (cancelled || !b64) return;
-        setPhotoPreview(b64);
-        setImg(b64);
-      });
-    } else {
-      const p = form.product;
-      setBuyerPickerValue("");
-      setBuyerId(null);
-      setBuyerName("");
-      setBuyerCity("");
-      setCode(p.code || "");
-      setPriceCurrencyState(p.currency || "jpy");
-      setPriceInput(String(p.currency === "idr" ? p.idr || 0 : p.jpy || 0));
-      setQty("1");
-      setKursJualCustom(p.kursJual ? String(p.kursJual) : "");
-      setKursBeli(String(settings.kursBeli || 125));
-      prefillPurchasePrice(p);
-      setDiskonModal("");
-      setDibayar("");
-      setPrevPaid(0);
-      setExtraFeeCurrency("jpy");
-      setExtraFeeInput("");
-      setWeight(p.weight ? String(p.weight) : "");
-      setStatus("ORDERED");
-      setDate(todayLocal());
-      setInvNo("");
-      setNote("");
-      setReseller("");
-      setShowReseller(false);
-      setProductId(p.id);
-      setImg("");
-      setPhotoPreview("");
-    }
+    void store.getOrderImage(form.order.id).then((b64) => {
+      if (cancelled || !b64) return;
+      setPhotoPreview(b64);
+      setImg(b64);
+    });
     return () => {
       cancelled = true;
     };
-    // Re-init only when a different form opens, not on every keystroke.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form]);
+  }, [form, store]);
 
   // The old prefillProductPurchasePrice: the product's hargaBeli is in
   // Rp, so the buy-price input switches to Rp and takes that value.
@@ -523,412 +603,404 @@ export default function OrderFormModal({
     }
   }
 
-  const title =
-    form?.mode === "edit"
-      ? "Edit Pesanan"
-      : form?.mode === "reorder"
-        ? `↻ Pesan Ulang: ${form.product.name || form.product.code || "Produk"}`
-        : "Tambah Pesanan";
   const allOpen = Object.values(sections).every(Boolean);
   const sortedBuyers = [...buyers].sort((a, b) => (a.name || "").localeCompare(b.name || "", "id"));
 
   return (
-    <Modal open={form !== null} onClose={onClose} title={title}>
-      <form ref={formRef} onSubmit={(event) => void handleSave(event)} className="space-y-3">
-        <button
-          type="button"
-          onClick={() =>
-            setSections((current) => {
-              const next = !Object.values(current).every(Boolean);
-              return { customer: next, harga: next, modal: next, bayar: next, lain: next };
-            })
-          }
-          className="text-xs font-bold text-maroon motion-safe:transition-colors motion-safe:duration-150 hover:text-maroon-deep"
-        >
-          {allOpen ? "Tutup semua" : "Buka semua"}
-        </button>
+  <form ref={formRef} onSubmit={(event) => void handleSave(event)} className="space-y-3">
+      <button
+        type="button"
+        onClick={() =>
+          setSections((current) => {
+            const next = !Object.values(current).every(Boolean);
+            return { customer: next, harga: next, modal: next, bayar: next, lain: next };
+          })
+        }
+        className="text-xs font-bold text-maroon motion-safe:transition-colors motion-safe:duration-150 hover:text-maroon-deep"
+      >
+        {allOpen ? "Tutup semua" : "Buka semua"}
+      </button>
 
-        <Section
-          title="Customer"
-          sub="Pilih customer & kota pengiriman"
-          open={sections.customer}
-          onToggle={() => setSections((s) => ({ ...s, customer: !s.customer }))}
-        >
-          <div className="sm:col-span-2">
-            <label className={labelCls} htmlFor="o-buyer">Pilih Customer</label>
-            <SearchableSelect
-              id="o-buyer"
-              value={buyerPickerValue}
-              onChange={onBuyerPick}
-              placeholder="— Pilih atau isi manual —"
-              searchPlaceholder="Ketik untuk cari customer..."
-              options={[
-                { value: "", label: "— Pilih atau isi manual —" },
-                ...sortedBuyers.map((b) => ({
-                  value: String(b.id),
-                  label: `${b.name}${b.city ? ` (${b.city})` : ""}`,
-                })),
-              ]}
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <label className={labelCls} htmlFor="o-buyer-manual">Nama Customer (manual)</label>
-            <input
-              id="o-buyer-manual"
-              className={inputCls}
-              value={buyerName}
-              onChange={(e) => setBuyerName(e.target.value)}
-              placeholder="Ketik nama jika tidak ada di list"
-              autoComplete="off"
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <label className={labelCls} htmlFor="o-city">Kota Customer</label>
-            <input
-              id="o-city"
-              className={inputCls}
-              value={buyerCity}
-              onChange={(e) => setBuyerCity(e.target.value)}
-              placeholder="Kota pengiriman"
-              autoComplete="off"
-            />
-          </div>
-        </Section>
+      <Section
+        title="Customer"
+        sub="Pilih customer & kota pengiriman"
+        open={sections.customer}
+        onToggle={() => setSections((s) => ({ ...s, customer: !s.customer }))}
+      >
+        <div className="sm:col-span-2">
+          <label className={labelCls} htmlFor="o-buyer">Pilih Customer</label>
+          <SearchableSelect
+            id="o-buyer"
+            value={buyerPickerValue}
+            onChange={onBuyerPick}
+            placeholder="— Pilih atau isi manual —"
+            searchPlaceholder="Ketik untuk cari customer..."
+            options={[
+              { value: "", label: "— Pilih atau isi manual —" },
+              ...sortedBuyers.map((b) => ({
+                value: String(b.id),
+                label: `${b.name}${b.city ? ` (${b.city})` : ""}`,
+              })),
+            ]}
+          />
+        </div>
+        <div className="sm:col-span-2">
+          <label className={labelCls} htmlFor="o-buyer-manual">Nama Customer (manual)</label>
+          <input
+            id="o-buyer-manual"
+            className={inputCls}
+            value={buyerName}
+            onChange={(e) => setBuyerName(e.target.value)}
+            placeholder="Ketik nama jika tidak ada di list"
+            autoComplete="off"
+          />
+        </div>
+        <div className="sm:col-span-2">
+          <label className={labelCls} htmlFor="o-city">Kota Customer</label>
+          <input
+            id="o-city"
+            className={inputCls}
+            value={buyerCity}
+            onChange={(e) => setBuyerCity(e.target.value)}
+            placeholder="Kota pengiriman"
+            autoComplete="off"
+          />
+        </div>
+      </Section>
 
-        <Section
-          title="Produk & Harga Jual"
-          sub="Kode produk, harga jual, qty, kurs jual"
-          open={sections.harga}
-          onToggle={() => setSections((s) => ({ ...s, harga: !s.harga }))}
-        >
-          <div className="relative suggest-anchor">
-            <label className={labelCls} htmlFor="o-code">Kode Produk</label>
-            <input
-              id="o-code"
-              className={inputCls}
-              value={code}
-              onChange={(e) => onCodeChange(e.target.value)}
-              placeholder="B-121"
-              autoComplete="off"
-            />
-            <div
-              ref={suggestRef}
-              popover="auto"
-              className="csel-popover suggest-panel divide-y divide-line"
-            >
-              {suggestions.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => pickProduct(p)}
-                  className="block w-full px-3 py-2.5 text-left hover:bg-paper motion-safe:transition-colors"
-                >
-                  <span className="block text-sm font-bold text-maroon-deep">{p.code}</span>
-                  <span className="block text-xs text-muted">{p.name}</span>
-                </button>
-              ))}
-            </div>
+      <Section
+        title="Produk & Harga Jual"
+        sub="Kode produk, harga jual, qty, kurs jual"
+        open={sections.harga}
+        onToggle={() => setSections((s) => ({ ...s, harga: !s.harga }))}
+      >
+        <div className="relative suggest-anchor">
+          <label className={labelCls} htmlFor="o-code">Kode Produk</label>
+          <input
+            id="o-code"
+            className={inputCls}
+            value={code}
+            onChange={(e) => onCodeChange(e.target.value)}
+            placeholder="B-121"
+            autoComplete="off"
+          />
+          <div
+            ref={suggestRef}
+            popover="auto"
+            className="csel-popover suggest-panel divide-y divide-line"
+          >
+            {suggestions.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => pickProduct(p)}
+                className="block w-full px-3 py-2.5 text-left hover:bg-paper motion-safe:transition-colors"
+              >
+                <span className="block text-sm font-bold text-maroon-deep">{p.code}</span>
+                <span className="block text-xs text-muted">{p.name}</span>
+              </button>
+            ))}
           </div>
-          <div>
-            <label className={labelCls} htmlFor="o-jpy">
-              <span className="flex items-center justify-between gap-2">
-                <span>Harga Jual ({priceCurrency === "idr" ? "Rp" : "¥"})</span>
-                <CurrencySwitch value={priceCurrency} onChange={changePriceCurrency} labels={["¥", "Rp"]} />
-              </span>
-            </label>
-            <input
-              id="o-jpy"
-              className={inputCls}
-              value={priceInput}
-              onChange={(e) => setPriceInput(e.target.value)}
-              placeholder="0"
-              inputMode="decimal"
-              autoComplete="off"
-            />
-          </div>
-          <div>
-            <label className={labelCls} htmlFor="o-qty">Qty</label>
-            <input
-              id="o-qty"
-              className={inputCls}
-              value={qty}
-              onChange={(e) => setQty(e.target.value)}
-              placeholder="1"
-              inputMode="numeric"
-            />
-          </div>
-          <div>
-            <label className={labelCls} htmlFor="o-kurs-jual-custom">Kurs Jual Custom (Rp/¥)</label>
-            <input
-              id="o-kurs-jual-custom"
-              className={inputCls}
-              value={kursJualCustom}
-              onChange={(e) => setKursJualCustom(e.target.value)}
-              placeholder="kosong = pakai kurs otomatis"
-              inputMode="decimal"
-              autoComplete="off"
-            />
-          </div>
-        </Section>
-
-        <Section
-          title="Modal Beli"
-          sub="Kurs beli, harga beli, diskon modal"
-          open={sections.modal}
-          onToggle={() => setSections((s) => ({ ...s, modal: !s.modal }))}
-        >
-          <div>
-            <label className={labelCls} htmlFor="o-kurs-beli">Kurs Beli Asli (Rp/¥)</label>
-            <input
-              id="o-kurs-beli"
-              className={inputCls}
-              value={kursBeli}
-              onChange={(e) => setKursBeli(e.target.value)}
-              placeholder="125"
-              inputMode="decimal"
-              autoComplete="off"
-            />
-          </div>
-          <div>
-            <label className={labelCls} htmlFor="o-harga-beli">
-              <span className="flex items-center justify-between gap-2">
-                <span>Harga Beli ({hargaBeliCurrency === "idr" ? "Rp" : "¥"})</span>
-                <CurrencySwitch value={hargaBeliCurrency} onChange={changeBeliCurrency} labels={["¥", "Rp"]} />
-              </span>
-            </label>
-            <input
-              id="o-harga-beli"
-              className={inputCls}
-              value={hargaBeliInput}
-              onChange={(e) => setHargaBeliInput(e.target.value)}
-              placeholder="kosong = pakai kurs otomatis"
-              inputMode="decimal"
-              autoComplete="off"
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <label className={labelCls} htmlFor="o-diskon-modal">Diskon Modal</label>
-            <span className="flex items-center gap-2">
-              <input
-                id="o-diskon-modal"
-                className={`${inputCls} flex-1`}
-                value={diskonModal}
-                onChange={(e) => setDiskonModal(e.target.value)}
-                placeholder="0"
-                inputMode="decimal"
-              />
-              <span className="font-bold text-ink2">%</span>
+        </div>
+        <div>
+          <label className={labelCls} htmlFor="o-jpy">
+            <span className="flex items-center justify-between gap-2">
+              <span>Harga Jual ({priceCurrency === "idr" ? "Rp" : "¥"})</span>
+              <CurrencySwitch value={priceCurrency} onChange={changePriceCurrency} labels={["¥", "Rp"]} />
             </span>
-          </div>
-        </Section>
+          </label>
+          <input
+            id="o-jpy"
+            className={inputCls}
+            value={priceInput}
+            onChange={(e) => setPriceInput(e.target.value)}
+            placeholder="0"
+            inputMode="decimal"
+            autoComplete="off"
+          />
+        </div>
+        <div>
+          <label className={labelCls} htmlFor="o-qty">Qty</label>
+          <input
+            id="o-qty"
+            className={inputCls}
+            value={qty}
+            onChange={(e) => setQty(e.target.value)}
+            placeholder="1"
+            inputMode="numeric"
+          />
+        </div>
+        <div>
+          <label className={labelCls} htmlFor="o-kurs-jual-custom">Kurs Jual Custom (Rp/¥)</label>
+          <input
+            id="o-kurs-jual-custom"
+            className={inputCls}
+            value={kursJualCustom}
+            onChange={(e) => setKursJualCustom(e.target.value)}
+            placeholder="kosong = pakai kurs otomatis"
+            inputMode="decimal"
+            autoComplete="off"
+          />
+        </div>
+      </Section>
 
-        <Section
-          title="Pembayaran & Biaya"
-          sub="Dibayar & Shipping JP-ID"
-          open={sections.bayar}
-          onToggle={() => setSections((s) => ({ ...s, bayar: !s.bayar }))}
-        >
-          <div>
-            <label className={labelCls} htmlFor="o-dibayar">Dibayar (Rp)</label>
+      <Section
+        title="Modal Beli"
+        sub="Kurs beli, harga beli, diskon modal"
+        open={sections.modal}
+        onToggle={() => setSections((s) => ({ ...s, modal: !s.modal }))}
+      >
+        <div>
+          <label className={labelCls} htmlFor="o-kurs-beli">Kurs Beli Asli (Rp/¥)</label>
+          <input
+            id="o-kurs-beli"
+            className={inputCls}
+            value={kursBeli}
+            onChange={(e) => setKursBeli(e.target.value)}
+            placeholder="125"
+            inputMode="decimal"
+            autoComplete="off"
+          />
+        </div>
+        <div>
+          <label className={labelCls} htmlFor="o-harga-beli">
+            <span className="flex items-center justify-between gap-2">
+              <span>Harga Beli ({hargaBeliCurrency === "idr" ? "Rp" : "¥"})</span>
+              <CurrencySwitch value={hargaBeliCurrency} onChange={changeBeliCurrency} labels={["¥", "Rp"]} />
+            </span>
+          </label>
+          <input
+            id="o-harga-beli"
+            className={inputCls}
+            value={hargaBeliInput}
+            onChange={(e) => setHargaBeliInput(e.target.value)}
+            placeholder="kosong = pakai kurs otomatis"
+            inputMode="decimal"
+            autoComplete="off"
+          />
+        </div>
+        <div className="sm:col-span-2">
+          <label className={labelCls} htmlFor="o-diskon-modal">Diskon Modal</label>
+          <span className="flex items-center gap-2">
             <input
-              id="o-dibayar"
-              className={inputCls}
-              value={dibayar}
-              onChange={(e) => setDibayar(e.target.value)}
-              placeholder={prevPaid > 0 ? `Sudah dibayar: ${rp(prevPaid)} — isi lebih untuk tambah bayar` : "0 = belum ada pembayaran"}
-              inputMode="decimal"
-              autoComplete="off"
-            />
-          </div>
-          <div>
-            <label className={labelCls} htmlFor="o-extrafee">
-              <span className="flex items-center justify-between gap-2">
-                <span>Shipping JP-ID ({extraFeeCurrency === "idr" ? "Rp" : "¥"})</span>
-                <CurrencySwitch value={extraFeeCurrency} onChange={changeExtraFeeCurrency} labels={["¥", "Rp"]} />
-              </span>
-            </label>
-            <input
-              id="o-extrafee"
-              className={inputCls}
-              value={extraFeeInput}
-              onChange={(e) => setExtraFeeInput(e.target.value)}
-              placeholder="0 = tidak ada shipping"
-              inputMode="decimal"
-              autoComplete="off"
-            />
-          </div>
-        </Section>
-
-        <Section
-          title="Pengiriman & Lainnya"
-          sub="Berat, status, tanggal, invoice, catatan, reseller"
-          open={sections.lain}
-          onToggle={() => setSections((s) => ({ ...s, lain: !s.lain }))}
-        >
-          <div className="sm:col-span-2">
-            <label className={labelCls} htmlFor="o-weight">Berat (gram)</label>
-            <input
-              id="o-weight"
-              className={inputCls}
-              value={weight}
-              onChange={(e) => setWeight(e.target.value)}
+              id="o-diskon-modal"
+              className={`${inputCls} flex-1`}
+              value={diskonModal}
+              onChange={(e) => setDiskonModal(e.target.value)}
               placeholder="0"
-              inputMode="numeric"
-              autoComplete="off"
+              inputMode="decimal"
             />
-          </div>
-          <div>
-            <label className={labelCls} htmlFor="o-status">Status</label>
-            <Select id="o-status" value={status} onChange={(e) => setStatus(e.target.value as OrderStatus)}>
-              {STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {STATUS_LABELS[s]}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div>
-            <label className={labelCls} htmlFor="o-date">Tanggal Order</label>
-            <DatePicker name="order-date" id="o-date" defaultValue={date} today={todayLocal()} />
-          </div>
-          <div>
-            <label className={labelCls} htmlFor="o-inv-no">No. Invoice (opsional)</label>
-            <input
-              id="o-inv-no"
-              className={inputCls}
-              value={invNo}
-              onChange={(e) => setInvNo(e.target.value)}
-              placeholder=""
-              inputMode="numeric"
-              autoComplete="off"
-            />
-          </div>
-          <div>
-            <label className={labelCls} htmlFor="o-note">Catatan</label>
-            <input
-              id="o-note"
-              className={inputCls}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder=""
-              autoComplete="off"
-            />
-          </div>
-          <div className="sm:col-span-2">
-            {showReseller ? (
-              <div>
-                <label className={labelCls} htmlFor="o-reseller">Reseller</label>
-                <input
-                  id="o-reseller"
-                  className={inputCls}
-                  value={reseller}
-                  onChange={(e) => setReseller(e.target.value)}
-                  placeholder="Nama reseller"
-                  autoComplete="off"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowReseller(false);
-                    setReseller("");
-                  }}
-                  className="mt-1 text-xs font-bold text-muted motion-safe:transition-colors hover:text-maroon"
-                >
-                  Hapus Reseller
-                </button>
-              </div>
-            ) : (
+            <span className="font-bold text-ink2">%</span>
+          </span>
+        </div>
+      </Section>
+
+      <Section
+        title="Pembayaran & Biaya"
+        sub="Dibayar & Shipping JP-ID"
+        open={sections.bayar}
+        onToggle={() => setSections((s) => ({ ...s, bayar: !s.bayar }))}
+      >
+        <div>
+          <label className={labelCls} htmlFor="o-dibayar">Dibayar (Rp)</label>
+          <input
+            id="o-dibayar"
+            className={inputCls}
+            value={dibayar}
+            onChange={(e) => setDibayar(e.target.value)}
+            placeholder={prevPaid > 0 ? `Sudah dibayar: ${rp(prevPaid)}. Isi lebih untuk tambah bayar` : "0 = belum ada pembayaran"}
+            inputMode="decimal"
+            autoComplete="off"
+          />
+        </div>
+        <div>
+          <label className={labelCls} htmlFor="o-extrafee">
+            <span className="flex items-center justify-between gap-2">
+              <span>Shipping JP-ID ({extraFeeCurrency === "idr" ? "Rp" : "¥"})</span>
+              <CurrencySwitch value={extraFeeCurrency} onChange={changeExtraFeeCurrency} labels={["¥", "Rp"]} />
+            </span>
+          </label>
+          <input
+            id="o-extrafee"
+            className={inputCls}
+            value={extraFeeInput}
+            onChange={(e) => setExtraFeeInput(e.target.value)}
+            placeholder="0 = tidak ada shipping"
+            inputMode="decimal"
+            autoComplete="off"
+          />
+        </div>
+      </Section>
+
+      <Section
+        title="Pengiriman & Lainnya"
+        sub="Berat, status, tanggal, invoice, catatan, reseller"
+        open={sections.lain}
+        onToggle={() => setSections((s) => ({ ...s, lain: !s.lain }))}
+      >
+        <div className="sm:col-span-2">
+          <label className={labelCls} htmlFor="o-weight">Berat (gram)</label>
+          <input
+            id="o-weight"
+            className={inputCls}
+            value={weight}
+            onChange={(e) => setWeight(e.target.value)}
+            placeholder="0"
+            inputMode="numeric"
+            autoComplete="off"
+          />
+        </div>
+        <div>
+          <label className={labelCls} htmlFor="o-status">Status</label>
+          <Select id="o-status" value={status} onChange={(e) => setStatus(e.target.value as OrderStatus)}>
+            {STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {STATUS_LABELS[s]}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div>
+          <label className={labelCls} htmlFor="o-date">Tanggal Order</label>
+          <DatePicker name="order-date" id="o-date" defaultValue={date} today={todayLocal()} />
+        </div>
+        <div>
+          <label className={labelCls} htmlFor="o-inv-no">No. Invoice (opsional)</label>
+          <input
+            id="o-inv-no"
+            className={inputCls}
+            value={invNo}
+            onChange={(e) => setInvNo(e.target.value)}
+            placeholder=""
+            inputMode="numeric"
+            autoComplete="off"
+          />
+        </div>
+        <div>
+          <label className={labelCls} htmlFor="o-note">Catatan</label>
+          <input
+            id="o-note"
+            className={inputCls}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder=""
+            autoComplete="off"
+          />
+        </div>
+        <div className="sm:col-span-2">
+          {showReseller ? (
+            <div>
+              <label className={labelCls} htmlFor="o-reseller">Reseller</label>
+              <input
+                id="o-reseller"
+                className={inputCls}
+                value={reseller}
+                onChange={(e) => setReseller(e.target.value)}
+                placeholder="Nama reseller"
+                autoComplete="off"
+              />
               <button
                 type="button"
-                onClick={() => setShowReseller(true)}
-                className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-dashed border-line bg-cream px-3 py-1.5 text-xs font-semibold text-muted motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:text-maroon"
+                onClick={() => {
+                  setShowReseller(false);
+                  setReseller("");
+                }}
+                className="mt-1 text-xs font-bold text-muted motion-safe:transition-colors hover:text-maroon"
               >
-                Tambah Reseller
+                Hapus Reseller
               </button>
-            )}
-          </div>
-        </Section>
-
-        {calc ? (
-          <div className="rounded-xl border border-line bg-paper px-3 py-2.5 text-sm">
-            <div className="flex justify-between gap-2 py-0.5">
-              <span className="text-muted">Harga ke Customer</span>
-              <strong>
-                {rp(calc.sell)}
-                {calc.qty > 1 ? ` (Qty ${calc.qty})` : ""}
-              </strong>
             </div>
-            {calc.extra > 0 ? (
-              <div className="flex justify-between gap-2 py-0.5">
-                <span className="text-muted">Shipping JP-ID</span>
-                <strong>+{rp(calc.extra)}</strong>
-              </div>
-            ) : null}
-            <div className="flex justify-between gap-2 py-0.5">
-              <span className="text-muted">Modal Beli</span>
-              <strong>
-                {rp(calc.modal)}
-                {calc.qty > 1 ? ` (Qty ${calc.qty})` : ""}
-              </strong>
-            </div>
-            {calc.disc > 0 ? (
-              <div className="flex justify-between gap-2 py-0.5">
-                <span className="text-muted">Diskon Modal</span>
-                <strong>
-                  −{rp(calc.discAmount)} ({calc.disc}%)
-                </strong>
-              </div>
-            ) : null}
-            <div className="flex justify-between gap-2 border-t border-line pt-1.5">
-              <span className="text-muted">Profit Kurs Item Ini</span>
-              <strong className={calc.profit >= 0 ? "text-teal-brand" : "text-red-600"}>
-                {calc.profit >= 0 ? "+" : ""}
-                {rp(calc.profit)}
-              </strong>
-            </div>
-          </div>
-        ) : null}
-
-        <div>
-          <span className={labelCls}>Foto Pesanan (opsional)</span>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={(e) => void onPhotoFile(e.target.files?.[0])}
-          />
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            className="flex h-24 w-full items-center justify-center overflow-hidden rounded-xl border border-dashed border-line bg-paper text-sm text-muted motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.99] hover:border-maroon"
-          >
-            {photoPreview ? (
-              <img src={photoPreview} alt="Foto pesanan" className="h-full w-full object-cover" />
-            ) : (
-              "Klik untuk upload foto pesanan"
-            )}
-          </button>
-          {photoPreview ? (
+          ) : (
             <button
               type="button"
-              onClick={() => {
-                setPhotoPreview("");
-                setImg("");
-                setPhotoDeleted(true);
-                if (fileRef.current) fileRef.current.value = "";
-              }}
-              className="mt-2 min-h-9 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+              onClick={() => setShowReseller(true)}
+              className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-dashed border-line bg-cream px-3 py-1.5 text-xs font-semibold text-muted motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:text-maroon"
             >
-              Hapus Foto
+              Tambah Reseller
             </button>
-          ) : null}
+          )}
         </div>
+      </Section>
 
-        <button type="submit" disabled={saving} className={primaryBtn}>
-          {saving ? "Menyimpan..." : "Simpan Pesanan"}
+      {calc ? (
+        <div className="rounded-xl border border-line bg-paper px-3 py-2.5 text-sm">
+          <div className="flex justify-between gap-2 py-0.5">
+            <span className="text-muted">Harga ke Customer</span>
+            <strong>
+              {rp(calc.sell)}
+              {calc.qty > 1 ? ` (Qty ${calc.qty})` : ""}
+            </strong>
+          </div>
+          {calc.extra > 0 ? (
+            <div className="flex justify-between gap-2 py-0.5">
+              <span className="text-muted">Shipping JP-ID</span>
+              <strong>+{rp(calc.extra)}</strong>
+            </div>
+          ) : null}
+          <div className="flex justify-between gap-2 py-0.5">
+            <span className="text-muted">Modal Beli</span>
+            <strong>
+              {rp(calc.modal)}
+              {calc.qty > 1 ? ` (Qty ${calc.qty})` : ""}
+            </strong>
+          </div>
+          {calc.disc > 0 ? (
+            <div className="flex justify-between gap-2 py-0.5">
+              <span className="text-muted">Diskon Modal</span>
+              <strong>
+                −{rp(calc.discAmount)} ({calc.disc}%)
+              </strong>
+            </div>
+          ) : null}
+          <div className="flex justify-between gap-2 border-t border-line pt-1.5">
+            <span className="text-muted">Profit Kurs Item Ini</span>
+            <strong className={calc.profit >= 0 ? "text-teal-brand" : "text-red-600"}>
+              {calc.profit >= 0 ? "+" : ""}
+              {rp(calc.profit)}
+            </strong>
+          </div>
+        </div>
+      ) : null}
+
+      <div>
+        <span className={labelCls}>Foto Pesanan (opsional)</span>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => void onPhotoFile(e.target.files?.[0])}
+        />
+        <button
+          type="button"
+          onClick={() => fileRef.current?.click()}
+          className="flex h-24 w-full items-center justify-center overflow-hidden rounded-xl border border-dashed border-line bg-paper text-sm text-muted motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.99] hover:border-maroon"
+        >
+          {photoPreview ? (
+            <img src={photoPreview} alt="Foto pesanan" className="h-full w-full object-cover" />
+          ) : (
+            "Klik untuk upload foto pesanan"
+          )}
         </button>
-      </form>
-    </Modal>
+        {photoPreview ? (
+          <button
+            type="button"
+            onClick={() => {
+              setPhotoPreview("");
+              setImg("");
+              setPhotoDeleted(true);
+              if (fileRef.current) fileRef.current.value = "";
+            }}
+            className="mt-2 min-h-9 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+          >
+            Hapus Foto
+          </button>
+        ) : null}
+      </div>
+
+      <button type="submit" disabled={saving} className={primaryBtn}>
+        {saving ? "Menyimpan..." : "Simpan Pesanan"}
+      </button>
+  </form>
   );
 }
