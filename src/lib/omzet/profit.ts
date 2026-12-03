@@ -369,7 +369,14 @@ export function buildMutationLedger(
   }
   for (const p of inv?.ongkirPayments ?? []) {
     entries.push({
-      id: `ik${p.id}`,
+      // The id carries the invoice id, not just the per-invoice
+      // payment index: the old app's bare `ik+p.id` is safe there
+      // (it renders via innerHTML, no keys), but the rebuild keys
+      // Mutasi cards by entry id — and every invoice's first ongkir
+      // payment is `ik0`, so duplicate keys corrupted React's
+      // reconciliation and leaked stale rows on filter change
+      // (v1.0.2). Order payments already carry their order id.
+      id: `ik${inv ? inv.id : 0}-${p.id}`,
       orderId: null,
       payId: p.id,
       source: "ongkir",
@@ -429,6 +436,20 @@ export function buildGlobalMutationLedger(
 }
 
 export type MutationRangeMode = "month" | "3months" | "all";
+
+// Mutasi direction filter (old setMutationFilter): amount-sign based,
+// same in both apps — ongkir payments are stored positive (customer
+// payments toward shipping), so "Keluar" shows only negative amounts
+// (refunds). One pure predicate, used by the list and by the
+// "search found nothing" hint, so the two can never drift apart.
+export type MutFilter = "all" | "in" | "out" | "reversed";
+
+export function matchMutationDirection(e: MutationEntry, filter: MutFilter): boolean {
+  if (filter === "in" && e.amount < 0) return false;
+  if (filter === "out" && e.amount >= 0) return false;
+  if (filter === "reversed" && e.status !== "REVERSED") return false;
+  return true;
+}
 
 // PaymentManager._mutationRangeBounds: 'month' is one calendar month at
 // the active offset (0 = this month, -1 = last month); '3months' is the
