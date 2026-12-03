@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Modal from "@/components/Modal";
-import Select from "@/components/Select";
+import ModalPicker from "@/components/ModalPicker";
 import DatePicker from "@/components/DatePicker";
+import { AppIcon } from "@/components/icons";
 import { toast } from "@/lib/toast";
 import { compressImage, PROOF_MAX_BYTES } from "@/lib/orders/images";
 import { orderTotals, rp, todayLocal } from "@/lib/orders/money";
@@ -270,13 +271,20 @@ export default function PaymentModal({
               </div>
               <div>
                 <label className={labelCls} htmlFor="pay-type">Tipe</label>
-                <Select id="pay-type" value={payType} onChange={(e) => handleTypeChange(e.target.value)}>
-                  <option value="">— Pilih Tipe —</option>
-                  <option value="LUNAS">Lunas (Penuh)</option>
-                  <option value="DP">DP / Cicilan</option>
-                  <option value="PELUNASAN">Pelunasan</option>
-                  <option value="REFUND">Refund</option>
-                </Select>
+                <ModalPicker
+                  id="pay-type"
+                  label="Tipe"
+                  value={payType}
+                  onChange={handleTypeChange}
+                  placeholder="— Pilih Tipe —"
+                  options={[
+                    { value: "", label: "— Pilih Tipe —" },
+                    { value: "LUNAS", label: "Lunas (Penuh)" },
+                    { value: "DP", label: "DP / Cicilan" },
+                    { value: "PELUNASAN", label: "Pelunasan" },
+                    { value: "REFUND", label: "Refund" },
+                  ]}
+                />
               </div>
               <div>
                 <label className={labelCls} htmlFor="pay-note">Catatan</label>
@@ -291,13 +299,20 @@ export default function PaymentModal({
               </div>
               <div>
                 <label className={labelCls} htmlFor="pay-method">Metode</label>
-                <Select id="pay-method" value={method} onChange={(e) => setMethod(e.target.value)}>
-                  <option value="">— Tidak diisi —</option>
-                  <option value="Transfer Bank">Transfer Bank</option>
-                  <option value="Cash/Tunai">Cash / Tunai</option>
-                  <option value="E-Wallet">E-Wallet</option>
-                  <option value="Lainnya">Lainnya</option>
-                </Select>
+                <ModalPicker
+                  id="pay-method"
+                  label="Metode"
+                  value={method}
+                  onChange={setMethod}
+                  placeholder="— Tidak diisi —"
+                  options={[
+                    { value: "", label: "— Tidak diisi —" },
+                    { value: "Transfer Bank", label: "Transfer Bank" },
+                    { value: "Cash/Tunai", label: "Cash / Tunai" },
+                    { value: "E-Wallet", label: "E-Wallet" },
+                    { value: "Lainnya", label: "Lainnya" },
+                  ]}
+                />
               </div>
               <div>
                 <label className={labelCls} htmlFor="pay-actual-date">Waktu Pembayaran (otomatis, bisa diubah)</label>
@@ -312,29 +327,36 @@ export default function PaymentModal({
                   className="hidden"
                   onChange={(e) => void onProofFile(e.target.files?.[0])}
                 />
-                <button
-                  type="button"
-                  onClick={() => proofRef.current?.click()}
-                  className="flex h-20 w-full items-center justify-center overflow-hidden rounded-xl border border-dashed border-line bg-paper text-sm text-muted motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.99] hover:border-maroon"
-                >
-                  {proofB64 ? (
-                    <img src={proofB64} alt="Bukti transaksi" className="h-full w-full object-cover" />
-                  ) : (
-                    "Klik untuk upload foto bukti"
-                  )}
-                </button>
-                {proofB64 ? (
+                <div className="flex items-center gap-2.5">
                   <button
                     type="button"
-                    onClick={() => {
-                      setProofB64("");
-                      if (proofRef.current) proofRef.current.value = "";
-                    }}
-                    className="mt-2 min-h-9 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+                    aria-label="Upload foto bukti"
+                    onClick={() => proofRef.current?.click()}
+                    className="flex h-[54px] w-[54px] shrink-0 items-center justify-center overflow-hidden rounded-[9px] border-2 border-dashed border-amber-brand bg-amber-pale text-amber-brand motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:border-maroon"
                   >
-                    Hapus Foto
+                    {proofB64 ? (
+                      <img src={proofB64} alt="Bukti transaksi" className="h-full w-full object-cover" />
+                    ) : (
+                      <AppIcon name="camera" size={18} />
+                    )}
                   </button>
-                ) : null}
+                  <div>
+                    <p className="text-[11px] text-muted">Klik untuk upload foto bukti</p>
+                    {proofB64 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProofB64("");
+                          if (proofRef.current) proofRef.current.value = "";
+                        }}
+                        className="mt-[5px] inline-flex items-center gap-1 rounded-md bg-red-50 px-2 py-[3px] text-[10px] font-semibold text-red-600 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+                      >
+                        <AppIcon name="trash" size={12} />
+                        Hapus Foto
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
               </div>
               <button type="submit" disabled={submitting} className={primaryBtn}>
                 {submitting ? "Menyimpan..." : "Tambah Pembayaran"}

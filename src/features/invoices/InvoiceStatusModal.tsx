@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Modal from "@/components/Modal";
-import Select from "@/components/Select";
+import ModalPicker from "@/components/ModalPicker";
 import { toast } from "@/lib/toast";
 import { itemSell, rp } from "@/lib/orders/money";
-import { STATUSES, STATUS_LABELS, type InvoiceRef, type Order, type OrderStatus } from "@/lib/orders/types";
+import { STATUSES, type InvoiceRef, type Order, type OrderStatus } from "@/lib/orders/types";
 import type { OrdersStore } from "@/lib/orders/store";
 import { STATUS_BADGE } from "@/features/orders/OrderCard";
 
@@ -150,14 +150,17 @@ export default function InvoiceStatusModal({
             <label className="mb-1 block text-xs font-semibold text-ink2" htmlFor="inv-status-sel">
               Status Baru
             </label>
-            <Select id="inv-status-sel" value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">— Pilih Status —</option>
-              {STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {STATUS_LABELS[s]}
-                </option>
-              ))}
-            </Select>
+            <ModalPicker
+              id="inv-status-sel"
+              label="Status Baru"
+              value={status}
+              onChange={setStatus}
+              placeholder="— Pilih Status —"
+              options={[
+                { value: "", label: "— Pilih Status —" },
+                ...STATUSES.map((s) => ({ value: s, label: s })),
+              ]}
+            />
           </div>
           <div className="mt-4 flex justify-end gap-2">
             <button

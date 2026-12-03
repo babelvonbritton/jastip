@@ -12,6 +12,11 @@ import { useCallback, useEffect, useId, useRef, type ReactNode } from "react";
 // lacks it, so a backdrop click (target === the dialog) closes too.
 // Scroll behind the modal is contained by overscroll-behavior in
 // globals.css, never by locking html/body.
+//
+// Variants: "sheet" (default) is the bottom sheet every screen modal
+// uses; "centered" is the compact centered floating box of the old
+// app's csel/date-picker modals (v1.0.3 ModalPicker) — m-auto centers
+// it in the top layer, and the body cap keeps the box under 85vh.
 export default function Modal({
   open,
   onClose,
@@ -19,6 +24,8 @@ export default function Modal({
   children,
   autofocusClose = true,
   exitMs = 220,
+  variant = "sheet",
+  bodyClassName,
 }: {
   open: boolean;
   onClose: () => void;
@@ -29,6 +36,11 @@ export default function Modal({
   // order form passes a shorter exit: its close was measured ~330ms
   // under CPU throttling, dominated by this wait.
   exitMs?: number;
+  variant?: "sheet" | "centered";
+  // Replaces the body's default sizing (max-h + scroll + padding).
+  // The picker passes a compact cap so the option list, not the
+  // whole sheet, is the scroller.
+  bodyClassName?: string;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -108,7 +120,11 @@ export default function Modal({
       // .closing rules read --mx-out-dur), so the sheet and its
       // backdrop fade in the same time as the close timer.
       style={{ "--mx-out-dur": `${exitMs}ms` } as React.CSSProperties}
-      className="mx-auto mb-0 mt-auto w-full max-w-[520px] rounded-t-[20px] border-0 bg-cream p-0 text-left shadow-2xl"
+      className={
+        variant === "centered"
+          ? "m-auto w-[min(92vw,420px)] rounded-[16px] border-0 bg-cream p-0 text-left shadow-2xl"
+          : "mx-auto mb-0 mt-auto w-full max-w-[520px] rounded-t-[20px] border-0 bg-cream p-0 text-left shadow-2xl"
+      }
     >
       <div className="flex items-start justify-between gap-3 border-b border-line px-4 pb-2 pt-4">
         <h1 id={titleId} className="font-serif text-lg font-semibold text-maroon-deep">
@@ -124,7 +140,7 @@ export default function Modal({
           ✕
         </button>
       </div>
-      <div className="max-h-[calc(88vh-64px)] overflow-y-auto px-4 py-4">{children}</div>
+      <div className={bodyClassName ?? "max-h-[calc(88vh-64px)] overflow-y-auto px-4 py-4"}>{children}</div>
     </dialog>
   );
 }

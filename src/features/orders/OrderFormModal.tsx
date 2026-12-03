@@ -4,15 +4,15 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import Modal from "@/components/Modal";
 import CurrencySwitch from "@/components/CurrencySwitch";
 import SearchableSelect from "@/components/SearchableSelect";
-import Select from "@/components/Select";
+import ModalPicker from "@/components/ModalPicker";
 import DatePicker from "@/components/DatePicker";
+import { AppIcon } from "@/components/icons";
 import { toast } from "@/lib/toast";
 import { compressImage, ORDER_PHOTO_MAX_BYTES } from "@/lib/orders/images";
 import { itemModal, itemSell, rp, todayLocal } from "@/lib/orders/money";
 import type { OrdersData, OrdersStore, SaveOrderInput } from "@/lib/orders/store";
 import {
   STATUSES,
-  STATUS_LABELS,
   type Buyer,
   type Order,
   type OrderStatus,
@@ -855,13 +855,13 @@ function OrderFormInner({
         </div>
         <div>
           <label className={labelCls} htmlFor="o-status">Status</label>
-          <Select id="o-status" value={status} onChange={(e) => setStatus(e.target.value as OrderStatus)}>
-            {STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {STATUS_LABELS[s]}
-              </option>
-            ))}
-          </Select>
+          <ModalPicker
+            id="o-status"
+            label="Status"
+            value={status}
+            onChange={(v) => setStatus(v as OrderStatus)}
+            options={STATUSES.map((s) => ({ value: s, label: s }))}
+          />
         </div>
         <div>
           <label className={labelCls} htmlFor="o-date">Tanggal Order</label>
@@ -974,31 +974,38 @@ function OrderFormInner({
           className="hidden"
           onChange={(e) => void onPhotoFile(e.target.files?.[0])}
         />
-        <button
-          type="button"
-          onClick={() => fileRef.current?.click()}
-          className="flex h-24 w-full items-center justify-center overflow-hidden rounded-xl border border-dashed border-line bg-paper text-sm text-muted motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.99] hover:border-maroon"
-        >
-          {photoPreview ? (
-            <img src={photoPreview} alt="Foto pesanan" className="h-full w-full object-cover" />
-          ) : (
-            "Klik untuk upload foto pesanan"
-          )}
-        </button>
-        {photoPreview ? (
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() => {
-              setPhotoPreview("");
-              setImg("");
-              setPhotoDeleted(true);
-              if (fileRef.current) fileRef.current.value = "";
-            }}
-            className="mt-2 min-h-9 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+            aria-label="Upload foto pesanan"
+            onClick={() => fileRef.current?.click()}
+            className="flex h-[54px] w-[54px] shrink-0 items-center justify-center overflow-hidden rounded-[9px] border-2 border-dashed border-amber-brand bg-amber-pale text-amber-brand motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:border-maroon"
           >
-            Hapus Foto
+            {photoPreview ? (
+              <img src={photoPreview} alt="Foto pesanan" className="h-full w-full object-cover" />
+            ) : (
+              <AppIcon name="camera" size={18} />
+            )}
           </button>
-        ) : null}
+          <div>
+            <p className="text-[11px] text-muted">Klik untuk upload foto pesanan</p>
+            {photoPreview ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setPhotoPreview("");
+                  setImg("");
+                  setPhotoDeleted(true);
+                  if (fileRef.current) fileRef.current.value = "";
+                }}
+                className="mt-[5px] inline-flex items-center gap-1 rounded-md bg-red-50 px-2 py-[3px] text-[10px] font-semibold text-red-600 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+              >
+                <AppIcon name="trash" size={12} />
+                Hapus Foto
+              </button>
+            ) : null}
+          </div>
+        </div>
       </div>
 
       <button type="submit" disabled={saving} className={primaryBtn}>
