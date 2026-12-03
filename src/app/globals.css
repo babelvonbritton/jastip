@@ -452,3 +452,26 @@ dialog.closing::backdrop {
   color: var(--color-ink);
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.25);
 }
+
+/* Print: only the invoice paper prints (old doPrint behavior — the
+   print bar and the rest of the page stay off the paper). */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #invoice-paper,
+  #invoice-paper * {
+    visibility: visible;
+  }
+  #invoice-paper {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    max-width: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

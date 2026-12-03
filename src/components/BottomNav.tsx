@@ -59,9 +59,9 @@ const tabs = [
 ];
 
 // Same four quick-add actions as the old app's FAB menu. "Tambah
-// Pesanan" opens the real add-order modal once the orders slice lands
-// (via onAddOrder); the other three still jump to their "Segera hadir"
-// entries until their slices land.
+// Pesanan" and "Buat Invoice Baru" open their real modals (via
+// onAddOrder / onAddInvoice); the other two still jump to their
+// "Segera hadir" entries until their slices land.
 const fabOptions = [
   {
     label: "Tambah Pesanan",
@@ -91,7 +91,7 @@ const fabOptions = [
   {
     label: "Buat Invoice Baru",
     href: "#modul-invoice",
-    action: null,
+    action: "add-invoice" as const,
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18" aria-hidden="true">
         <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
@@ -112,7 +112,13 @@ const fabOptions = [
   },
 ];
 
-export default function BottomNav({ onAddOrder }: { onAddOrder?: () => void }) {
+export default function BottomNav({
+  onAddOrder,
+  onAddInvoice,
+}: {
+  onAddOrder?: () => void;
+  onAddInvoice?: () => void;
+}) {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -127,6 +133,7 @@ export default function BottomNav({ onAddOrder }: { onAddOrder?: () => void }) {
   function handleOption(option: (typeof fabOptions)[number]) {
     setOpen(false);
     if (option.action === "add-order" && onAddOrder) onAddOrder();
+    if (option.action === "add-invoice" && onAddInvoice) onAddInvoice();
   }
 
   return (
@@ -140,7 +147,8 @@ export default function BottomNav({ onAddOrder }: { onAddOrder?: () => void }) {
       />
       <div className={`fab-menu${open ? " open" : ""}`} role="menu" aria-label="Tambah baru">
         {fabOptions.map((option) =>
-          option.action === "add-order" && onAddOrder ? (
+          (option.action === "add-order" && onAddOrder) ||
+          (option.action === "add-invoice" && onAddInvoice) ? (
             <button
               key={option.label}
               type="button"

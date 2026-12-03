@@ -47,6 +47,22 @@ export interface OrdersData {
   trashCount: number;
 }
 
+// Invoice form input (old modal-new-invoice fields). manualPrice is
+// already converted to IDR by the form (¥ x kursJual when the ¥
+// switch is active); null means "no harga khusus".
+export interface SaveInvoiceInput {
+  buyerId: number;
+  orderIds: number[];
+  manualPrice: number | null;
+  ongkir: number;
+  ongkir2: number;
+  ongkir3: number;
+  diskon: number;
+  batch: string;
+  month: string;
+  note: string;
+}
+
 export interface SaveOrderInput {
   editId: number | null;
   buyerId: number | null;
@@ -506,6 +522,199 @@ export class OrdersStore {
     }
     for (const inv of modifiedInvoices.values()) await this.invoicesRepo.put(inv);
     return { changed };
+  }
+
+  // nextInvNo — the old rule: latest invNo + 1 from the actual data,
+  // never a counter, so numbers can never duplicate.
+  nextInvNo(invoices: InvoiceRef[]): number {
+    return invoices.length ? Math.max(...invoices.map((x) => x.invNo || 0)) + 1 : 1;
+  }
+
+  // Create an invoice (old createInvoice): the buyer must exist, at
+  // least one order must be picked. Selected orders are tagged with
+  // the new invNo (batch marker cleared) and detached from any other
+  // invoice that still holds them, so an order belongs to exactly one
+  // invoice. Returns the saved invoice.
+  async createInvoice(input: SaveInvoiceInput): Promise<InvoiceRef> {
+    const [orders, invoices, buyers, meta] = await Promise.all([
+      this.ordersRepo.listAll(),
+      this.invoicesRepo.listAll(),
+      this.buyersRepo.listAll(),
+      this.metaRepo.getMeta(),
+    ]);
+    const buyer = buyers.find((b) => b.id === input.buyerId);
+    if (!buyer) throw new Error("Pilih customer!");
+    if (input.orderIds.length === 0) throw new Error("Pilih minimal 1 pesanan!");
+    const invNo = this.nextInvNo(invoices);
+    meta.nextInvId = invNo + 1;
+    const now = new Date();
+    const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const inv: InvoiceRef = {
+      id: invoices.length ? Math.max(...invoices.map((x) => x.id)) + 1 : 1,
+      invNo,
+      buyerId: buyer.id,
+      buyerName: buyer.name,
+      buyerCity: buyer.city || "",
+      kursJual: meta.settings.kursJual,
+      ongkir: input.ongkir,
+      ongkir2: input.ongkir2,
+      ongkir3: input.ongkir3,
+      manualPrice: input.manualPrice,
+      diskon: input.diskon,
+      batch: input.batch.trim() || `Batch ${invNo}`,
+      month: input.month || month,
+      date: todayLocal(now),
+      note: input.note.trim(),
+      orderIds: input.orderIds.slice(),
+    };
+    const touchedInvoices = new Map<number, InvoiceRef>();
+    const updatedOrders: Order[] = [];
+    for (const oid of input.orderIds) {
+      const order = orders.find((o) => o.id === oid);
+      if (!order) continue;
+      order.invNo = invNo;
+      order.batch = null;
+      for (const other of invoices) {
+        if (other.id === inv.id) continue;
+        const at = other.orderIds.indexOf(oid);
+        if (at !== -1) {
+          other.orderIds.splice(at, 1);
+          touchedInvoices.set(other.id, other);
+        }
+      }
+      updatedOrders.push(order);
+    }
+    await this.invoicesRepo.put(inv);
+    for (const o of updatedOrders) await this.ordersRepo.put(o);
+    for (const iv of touchedInvoices.values()) await this.invoicesRepo.put(iv);
+    await this.metaRepo.putMeta(meta);
+    return inv;
+  }
+
+  // Update an invoice (old updateInvoice): orders unchecked from the
+  // invoice go back to "tanpa invoice" with the default 🛒 batch
+  // marker; newly checked ones are tagged and detached elsewhere.
+  // The old kursJual is dropped — an invoice always follows the
+  // per-order custom kurs or the general setting.
+  async updateInvoice(id: number, input: SaveInvoiceInput): Promise<InvoiceRef> {
+    const [orders, invoices, buyers] = await Promise.all([
+      this.ordersRepo.listAll(),
+      this.invoicesRepo.listAll(),
+      this.buyersRepo.listAll(),
+    ]);
+    const inv = invoices.find((x) => x.id === id);
+    if (!inv) throw new Error("Invoice tidak ditemukan.");
+    const buyer = buyers.find((b) => b.id === input.buyerId);
+    if (!buyer) throw new Error("Pilih customer!");
+    const untagged: Order[] = [];
+    for (const oid of inv.orderIds) {
+      if (input.orderIds.includes(oid)) continue;
+      const order = orders.find((o) => o.id === oid);
+      if (order) {
+        order.invNo = null;
+        order.batch = "🛒";
+        untagged.push(order);
+      }
+    }
+    const touchedInvoices = new Map<number, InvoiceRef>();
+    const retagged: Order[] = [];
+    for (const oid of input.orderIds) {
+      const order = orders.find((o) => o.id === oid);
+      if (!order) continue;
+      order.invNo = inv.invNo;
+      order.batch = null;
+      for (const other of invoices) {
+        if (other.id === inv.id) continue;
+        const at = other.orderIds.indexOf(oid);
+        if (at !== -1) {
+          other.orderIds.splice(at, 1);
+          touchedInvoices.set(other.id, other);
+        }
+      }
+      retagged.push(order);
+    }
+    if (input.orderIds.length > 0) inv.orderIds = input.orderIds.slice();
+    inv.buyerId = buyer.id;
+    inv.buyerName = buyer.name;
+    inv.buyerCity = buyer.city || "";
+    inv.ongkir = input.ongkir;
+    inv.ongkir2 = input.ongkir2;
+    inv.ongkir3 = input.ongkir3;
+    inv.manualPrice = input.manualPrice;
+    inv.diskon = input.diskon;
+    inv.batch = input.batch.trim();
+    inv.month = input.month;
+    inv.note = input.note.trim();
+    await this.invoicesRepo.put(inv);
+    for (const o of [...retagged, ...untagged]) await this.ordersRepo.put(o);
+    for (const iv of touchedInvoices.values()) await this.invoicesRepo.put(iv);
+    return inv;
+  }
+
+  // Delete an invoice to trash (old deleteInvoice): its orders are
+  // unlinked (invNo cleared, 🛒 batch marker) and remembered in the
+  // trash entry so a restore can re-link the ones still un-invoiced.
+  async deleteInvoiceToTrash(id: number): Promise<void> {
+    const [orders, invoices] = await Promise.all([
+      this.ordersRepo.listAll(),
+      this.invoicesRepo.listAll(),
+    ]);
+    const inv = invoices.find((x) => x.id === id);
+    if (!inv) return;
+    const now = new Date();
+    const expires = new Date(now.getTime() + TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+    const unlinked: Order[] = [];
+    for (const oid of inv.orderIds) {
+      const order = orders.find((o) => o.id === oid);
+      if (order) {
+        order.invNo = null;
+        order.batch = "🛒";
+        unlinked.push(order);
+      }
+    }
+    const entry: LegacyTrashEntry = {
+      id: `invoice:${id}`,
+      kind: "invoice",
+      origId: id,
+      data: { ...inv },
+      deletedAt: now.toISOString(),
+      expiresAt: expires.toISOString(),
+      meta: { unlinkedOrderIds: unlinked.map((o) => o.id) },
+    };
+    await this.trashRepo.put(entry);
+    await this.invoicesRepo.deleteRecord(id);
+    for (const o of unlinked) await this.ordersRepo.put(o);
+  }
+
+  // Bayar Ongkir (old addOngkirPayment): appends a COMPLETED ongkir
+  // payment, dated today. Returns the updated invoice.
+  async addOngkirPayment(invId: number, amount: number, note: string): Promise<InvoiceRef> {
+    const inv = (await this.invoicesRepo.listAll()).find((x) => x.id === invId);
+    if (!inv) throw new Error("Invoice tidak ditemukan.");
+    const payments = inv.ongkirPayments ?? [];
+    const nextId = payments.length ? Math.max(...payments.map((p) => p.id)) + 1 : 1;
+    inv.ongkirPayments = [
+      ...payments,
+      {
+        id: nextId,
+        amount,
+        date: todayLocal(),
+        note: note.trim(),
+        status: "COMPLETED",
+        at: new Date().toISOString(),
+      },
+    ];
+    await this.invoicesRepo.put(inv);
+    return inv;
+  }
+
+  // Remove one ongkir payment (old deleteOngkirPayment).
+  async deleteOngkirPayment(invId: number, payId: number): Promise<InvoiceRef> {
+    const inv = (await this.invoicesRepo.listAll()).find((x) => x.id === invId);
+    if (!inv) throw new Error("Invoice tidak ditemukan.");
+    inv.ongkirPayments = (inv.ongkirPayments ?? []).filter((p) => p.id !== payId);
+    await this.invoicesRepo.put(inv);
+    return inv;
   }
 
   // Legacy ZIP export over the FULL data (untrimmed), with images

@@ -80,7 +80,8 @@ export const SEED: SeedData = {
   ],
   invoice: {
     id: 1, invNo: 1, buyerId: 4, buyerName: "Sarah", buyerCity: "Surabaya",
-    kursJual: 130, ongkir: 0, diskon: 0, batch: "Batch 1 - Maret 2025",
+    kursJual: 130, ongkir: 0, ongkir2: 0, ongkir3: 0, manualPrice: null, diskon: 0,
+    batch: "Batch 1 - Maret 2025",
     month: "2025-03", date: "2025-03-25", note: "Transfer ke BCA 123456789",
     orderIds: [7, 8],
   },
