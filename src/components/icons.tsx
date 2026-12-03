@@ -39,6 +39,7 @@ export type IconName =
   | "edit"
   | "plus"
   | "pin"
+  | "balance"
   | "chevron-left"
   | "chevron-right";
 
@@ -254,6 +255,9 @@ const PATHS: Record<IconName, ReactNode> = {
       <line x1="5" y1="12" x2="19" y2="12" />
     </>
   ),
+  // Old app's custom scale icon (v18.16.9 Icons.balance), used in
+  // the product card meta line — copied verbatim, like the rest.
+  balance: <path d="M12 3v18M3 9l9-6 9 6M5 15l7 4 7-4" />,
   // Feather chevrons, added in v0.4.5 for the scroll affordance —
   // the old app has no chevron icon, so these are the one exception
   // to the copied-verbatim rule above. Same Feather style (viewBox
