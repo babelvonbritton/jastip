@@ -44,7 +44,12 @@ export default function InvoiceBatchView({
 }) {
   const [batchStatus, setBatchStatus] = useState<BatchStatus>("all");
   const [pages, setPages] = useState(1);
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  // Open batches, tracked explicitly: the set starts EMPTY so every
+  // batch is closed by default (old app parity — .bp-body is
+  // display:none until the header is tapped). A batch that appears
+  // later (new invoice, filter/search change) starts closed too,
+  // because only explicitly opened keys are in the set.
+  const [open, setOpen] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     setPages(1);
@@ -122,8 +127,8 @@ export default function InvoiceBatchView({
   const shown = groups.slice(0, pages * PAGE_SIZE);
   const hasMore = shown.length < groups.length;
 
-  function toggleCollapse(key: string) {
-    setCollapsed((current) => {
+  function toggleOpen(key: string) {
+    setOpen((current) => {
       const next = new Set(current);
       if (next.has(key)) next.delete(key);
       else next.add(key);
@@ -168,7 +173,7 @@ export default function InvoiceBatchView({
         <div className="mt-3 space-y-3">
           {shown.map((group) => {
             const sisa = group.totalRp - group.paidRp;
-            const isCollapsed = collapsed.has(group.key);
+            const isOpen = open.has(group.key);
             const rows = [...group.invs].sort((a, b) => b.invNo - a.invNo);
             return (
               <article
@@ -177,8 +182,8 @@ export default function InvoiceBatchView({
               >
                 <button
                   type="button"
-                  aria-expanded={!isCollapsed}
-                  onClick={() => toggleCollapse(group.key)}
+                  aria-expanded={isOpen}
+                  onClick={() => toggleOpen(group.key)}
                   className="flex w-full items-start justify-between gap-3 p-3 text-left"
                 >
                   <span className="min-w-0 flex-1">
@@ -212,13 +217,13 @@ export default function InvoiceBatchView({
                   <span
                     aria-hidden="true"
                     className={`shrink-0 text-muted motion-safe:transition-transform motion-safe:duration-200 ${
-                      isCollapsed ? "" : "rotate-180"
+                      isOpen ? "rotate-180" : ""
                     }`}
                   >
                     ▾
                   </span>
                 </button>
-                {isCollapsed ? null : (
+                {isOpen ? (
                   <div className="border-t border-line">
                     {rows.map((inv) => {
                       const t = invoiceTotals(inv, itemsFor(inv), kursJual);
@@ -250,7 +255,7 @@ export default function InvoiceBatchView({
                       );
                     })}
                   </div>
-                )}
+                ) : null}
               </article>
             );
           })}
