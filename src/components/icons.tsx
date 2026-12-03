@@ -34,7 +34,9 @@ export type IconName =
   | "refresh"
   | "payment"
   | "edit"
-  | "plus";
+  | "plus"
+  | "chevron-left"
+  | "chevron-right";
 
 const PATHS: Record<IconName, ReactNode> = {
   package: (
@@ -218,6 +220,12 @@ const PATHS: Record<IconName, ReactNode> = {
       <line x1="5" y1="12" x2="19" y2="12" />
     </>
   ),
+  // Feather chevrons, added in v0.4.5 for the scroll affordance —
+  // the old app has no chevron icon, so these are the one exception
+  // to the copied-verbatim rule above. Same Feather style (viewBox
+  // 0 0 24 24, stroke-width 2, round caps/joins) as everything else.
+  "chevron-left": <polyline points="15 18 9 12 15 6" />,
+  "chevron-right": <polyline points="9 18 15 12 9 6" />,
 };
 
 // One shared icon component so every button draws the same old-app

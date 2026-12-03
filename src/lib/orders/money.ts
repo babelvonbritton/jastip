@@ -79,6 +79,17 @@ export function orderTotals(
   return { sell, extra, totalOwed, paid, due, modal, profitKurs: totalOwed - modal, qty };
 }
 
+// Pay-box values are one unbreakable token each: at the large 16px
+// size a 12+ char value ("Rp20.000.000") reaches the column edge and
+// longer ones overflow into the next column. When any value is that
+// long, all three shrink to 13px together — one size per row, never
+// mixed sizes.
+export const PAY_VALUE_LONG_LEN = 12;
+
+export function payValuesNeedSmall(values: readonly string[]): boolean {
+  return values.some((v) => v.length >= PAY_VALUE_LONG_LEN);
+}
+
 // Pay filter predicate: lunas when the price is positive and fully paid.
 export function isLunas(o: Order, kj: number, invoiceLunas = false): boolean {
   if (invoiceLunas) return true;

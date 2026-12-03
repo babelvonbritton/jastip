@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Modal from "@/components/Modal";
 import { AppIcon } from "@/components/icons";
 import { toast } from "@/lib/toast";
-import { itemSell, orderTotals, rp, staleBadge } from "@/lib/orders/money";
+import { itemSell, orderTotals, payValuesNeedSmall, rp, staleBadge } from "@/lib/orders/money";
 import type { OrdersStore } from "@/lib/orders/store";
 import {
   STATUS_LABELS,
@@ -138,6 +138,17 @@ export default function OrderCard({
 
   // The old card uses kbEff = order.kursBeli || settings.kursBeli || 125.
   const totals = orderTotals(order, kursJual, order.kursBeli || kursBeli, invoiceLunas);
+  // The pay box is the card's money summary, so its values run large
+  // (16px) while the price line above shrinks to 13px — unless any
+  // value is long, in which case all three shrink together (see
+  // payValuesNeedSmall) so the row keeps one size.
+  const payValueCls = payValuesNeedSmall([
+    rp(totals.totalOwed),
+    rp(totals.paid),
+    rp(totals.due),
+  ])
+    ? "text-[13px]"
+    : "text-[16px]";
   const sell = itemSell(order, kursJual);
   const stale = staleBadge(order.date);
   const product = order.productId != null
@@ -305,7 +316,7 @@ export default function OrderCard({
           <div className="mt-2.5 border-t border-line pt-2.5">
             <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
               {priceHint ? (
-                <span className="min-w-0 text-[15px] font-bold text-ink">{priceHint}</span>
+                <span className="min-w-0 text-[13px] font-semibold text-ink">{priceHint}</span>
               ) : null}
               <span className="shrink-0 text-xs text-muted">
                 {order.weight ? `${order.weight}g` : ""}
@@ -320,89 +331,93 @@ export default function OrderCard({
               <span className="font-semibold text-teal-brand">+{rp(totals.profitKurs)} kurs</span>
             </div>
           </div>
-
-          <div className="mt-2.5 grid grid-cols-3 rounded-lg bg-paper px-2.5 py-2">
-            <div>
-              <p className="text-[10px] font-bold tracking-wide text-muted">TOTAL</p>
-              <p className="text-[13px] font-bold">{rp(totals.totalOwed)}</p>
-            </div>
-            <div>
-              <p className="text-[10px] font-bold tracking-wide text-muted">DIBAYAR</p>
-              <p className="text-[13px] font-bold text-green-brand">{rp(totals.paid)}</p>
-            </div>
-            <div>
-              <p className="text-[10px] font-bold tracking-wide text-muted">SISA</p>
-              <p className={`text-[13px] font-bold ${totals.due > 0 ? "text-maroon" : "text-green-brand"}`}>
-                {rp(totals.due)}
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            <button type="button" onClick={() => onPay(order)} className={`${btnSm} bg-violet-100 text-violet-800`}>
-              <AppIcon name="payment" size={14} />
-              Bayar
-            </button>
-            <button type="button" onClick={() => onEdit(order)} className={`${btnSm} bg-amber-pale text-amber-brand`}>
-              <AppIcon name="edit" size={14} />
-              Edit
-            </button>
-            {product ? (
-              <button
-                type="button"
-                onClick={() => onReorder(product)}
-                className={`${btnSm} bg-violet-100 text-violet-800`}
-              >
-                ↻ Ulang
-              </button>
-            ) : null}
-            <button
-              type="button"
-              aria-label="Hapus pesanan"
-              onClick={() => setConfirmDelete(true)}
-              className={`${btnSm} bg-red-50 text-red-600`}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="14" height="14" aria-hidden="true">
-                <polyline points="3 6 5 6 21 6" />
-                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-              </svg>
-            </button>
-            {statusFilter === "noinv" ? (
-              <button
-                type="button"
-                onClick={onCreateInvoice}
-                className={`${btnSm} bg-maroon text-white`}
-              >
-                Invoice
-              </button>
-            ) : null}
-            {(order.statusLog?.length ?? 0) > 1 ? (
-              <button
-                type="button"
-                aria-expanded={showLog}
-                onClick={() => setShowLog((v) => !v)}
-                className={`${btnSm} bg-amber-pale text-amber-brand`}
-              >
-                Riwayat
-              </button>
-            ) : null}
-          </div>
-
-          {showLog ? (
-            <div className="mt-2 space-y-1 border-t border-line pt-2">
-              {[...(order.statusLog ?? [])].reverse().map((entry, i) => (
-                <div key={`${entry.at}-${i}`} className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${STATUS_BADGE[entry.status]}`}>
-                    {entry.status}
-                  </span>
-                  <span className="text-muted">{formatLogAt(entry.at)}</span>
-                  {entry.note ? <span className="text-ink2">{entry.note}</span> : null}
-                </div>
-              ))}
-            </div>
-          ) : null}
         </div>
       </div>
+
+      <div className="mt-2.5 grid grid-cols-3 rounded-lg border border-line bg-paper p-2.5">
+        <div>
+          <p className="text-[10px] font-bold tracking-wide text-muted">TOTAL</p>
+          <p className={`${payValueCls} whitespace-nowrap font-bold`}>{rp(totals.totalOwed)}</p>
+        </div>
+        <div>
+          <p className="text-[10px] font-bold tracking-wide text-muted">DIBAYAR</p>
+          <p className={`${payValueCls} whitespace-nowrap font-bold text-green-brand`}>{rp(totals.paid)}</p>
+        </div>
+        <div>
+          <p className="text-[10px] font-bold tracking-wide text-muted">SISA</p>
+          <p
+            className={`${payValueCls} whitespace-nowrap font-bold ${
+              totals.due > 0 ? "text-maroon" : "text-green-brand"
+            }`}
+          >
+            {rp(totals.due)}
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        <button type="button" onClick={() => onPay(order)} className={`${btnSm} bg-violet-100 text-violet-800`}>
+          <AppIcon name="payment" size={14} />
+          Bayar
+        </button>
+        <button type="button" onClick={() => onEdit(order)} className={`${btnSm} bg-amber-pale text-amber-brand`}>
+          <AppIcon name="edit" size={14} />
+          Edit
+        </button>
+        {product ? (
+          <button
+            type="button"
+            onClick={() => onReorder(product)}
+            className={`${btnSm} bg-violet-100 text-violet-800`}
+          >
+            ↻ Ulang
+          </button>
+        ) : null}
+        <button
+          type="button"
+          aria-label="Hapus pesanan"
+          onClick={() => setConfirmDelete(true)}
+          className={`${btnSm} bg-red-50 text-red-600`}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="14" height="14" aria-hidden="true">
+            <polyline points="3 6 5 6 21 6" />
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+          </svg>
+        </button>
+        {statusFilter === "noinv" ? (
+          <button
+            type="button"
+            onClick={onCreateInvoice}
+            className={`${btnSm} bg-maroon text-white`}
+          >
+            Invoice
+          </button>
+        ) : null}
+        {(order.statusLog?.length ?? 0) > 1 ? (
+          <button
+            type="button"
+            aria-expanded={showLog}
+            onClick={() => setShowLog((v) => !v)}
+            className={`${btnSm} bg-amber-pale text-amber-brand`}
+          >
+            Riwayat
+          </button>
+        ) : null}
+      </div>
+
+      {showLog ? (
+        <div className="mt-2 space-y-1 border-t border-line pt-2">
+          {[...(order.statusLog ?? [])].reverse().map((entry, i) => (
+            <div key={`${entry.at}-${i}`} className="flex flex-wrap items-center gap-2 text-xs">
+              <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${STATUS_BADGE[entry.status]}`}>
+                {entry.status}
+              </span>
+              <span className="text-muted">{formatLogAt(entry.at)}</span>
+              {entry.note ? <span className="text-ink2">{entry.note}</span> : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
 
       <dialog
         ref={lightboxRef}

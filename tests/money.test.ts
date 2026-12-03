@@ -4,6 +4,7 @@ import {
   itemModal,
   itemSell,
   orderTotals,
+  payValuesNeedSmall,
   recentCutoff,
   rp,
   staleBadge,
@@ -148,5 +149,16 @@ describe("formatting helpers", () => {
     expect(staleBadge("2026-12-01", now)).toBe("2h");
     expect(staleBadge("2026-10-01", now)).toBe("2b");
     expect(staleBadge("", now)).toBeNull();
+  });
+
+  it("payValuesNeedSmall shrinks the whole row when any value is long", () => {
+    expect(payValuesNeedSmall(["Rp156.000", "Rp200.000", "Rp0"])).toBe(false);
+    // Exactly at the 12-char threshold: "Rp20.000.000" is 12 chars.
+    expect(payValuesNeedSmall(["Rp20.000.000", "Rp0", "Rp20.000.000"])).toBe(true);
+    expect(payValuesNeedSmall(["Rp100.000.000", "Rp0", "Rp100.000.000"])).toBe(true);
+    // One long value anywhere in the row triggers the shrink.
+    expect(payValuesNeedSmall(["Rp156.000", "Rp0", "Rp20.000.000"])).toBe(true);
+    // 11 chars stays large.
+    expect(payValuesNeedSmall(["Rp1.000.000", "Rp0", "Rp1.000.000"])).toBe(false);
   });
 });
