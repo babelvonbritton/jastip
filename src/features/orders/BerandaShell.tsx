@@ -6,6 +6,7 @@ import { lunasInvoiceIds } from "@/lib/orders/filters";
 import { OrdersStore, type OrdersData } from "@/lib/orders/store";
 import type { Order, Product } from "@/lib/orders/types";
 import BottomNav, { type TabId } from "@/components/BottomNav";
+import { MarqueeProvider } from "@/components/FadeMarquee";
 import ToastHost from "@/components/ToastHost";
 import CalculatorScreen from "@/features/calculator/CalculatorScreen";
 import InvoicesScreen from "@/features/invoices/InvoicesScreen";
@@ -143,7 +144,9 @@ export default function BerandaShell() {
   }, [data, paymentOrder, lunasIds]);
 
   return (
-    <>
+    // One marquee plays at a time across all screens (see
+    // FadeMarquee): the provider wraps the whole shell.
+    <MarqueeProvider>
       {/* All four screens stay mounted and only the active one is
           shown (display:none, like the old app's .screen elements).
           Re-mounting on every switch (key={activeTab}) froze the UI
@@ -303,6 +306,6 @@ export default function BerandaShell() {
           onSaved={async () => { await refresh(); }}
         />
       ) : null}
-    </>
+    </MarqueeProvider>
   );
 }
