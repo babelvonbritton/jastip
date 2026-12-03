@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { version as APP_VERSION } from "../../../package.json";
 import { DEXIE_SCHEMA_VERSION } from "@/lib/db/index";
 import { downloadBlob } from "@/components/BackupBar";
+import { useAppUpdate } from "@/components/AppUpdateProvider";
 import Modal from "@/components/Modal";
 import { AppIcon, type IconName } from "@/components/icons";
 import { toast } from "@/lib/toast";
@@ -119,6 +120,9 @@ export default function SettingsView({
   onOpenArchive: () => void;
 }) {
   const [view, setView] = useState<"main" | "privacy" | "terms">("main");
+  // Update state (v1.0.4): the Settings entry is the persistent
+  // place to update — it stays even after the banner is dismissed.
+  const update = useAppUpdate();
   const [counts, setCounts] = useState<{
     orders: number;
     invoices: number;
@@ -659,6 +663,43 @@ export default function SettingsView({
               </dd>
             </div>
           </dl>
+          <div className="mt-4 border-t border-line pt-3" data-testid="update-settings">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-ink">Pembaruan Aplikasi</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-muted">
+                  {update.status === "available" && update.availableVersion
+                    ? `v${update.availableVersion} tersedia — Anda memakai v${update.currentVersion}.`
+                    : update.status === "checking"
+                      ? "Memeriksa pembaruan…"
+                      : update.status === "unknown"
+                        ? "Tidak bisa memeriksa pembaruan. Coba lagi saat online."
+                        : `Anda memakai versi terbaru (v${update.currentVersion}).`}
+                </p>
+                {update.status === "available" && update.notes ? (
+                  <p className="mt-1 text-xs leading-relaxed text-ink2">{update.notes}</p>
+                ) : null}
+              </div>
+              {update.status === "available" ? (
+                <button
+                  type="button"
+                  onClick={update.applyUpdate}
+                  className="inline-flex min-h-10 shrink-0 items-center rounded-lg bg-maroon px-4 py-2 text-sm font-bold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+                >
+                  Perbarui
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void update.checkForUpdate(true)}
+                  disabled={update.checking}
+                  className="inline-flex min-h-10 shrink-0 items-center rounded-lg bg-cream px-4 py-2 text-sm font-bold text-ink2 ring-1 ring-line motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] disabled:opacity-60"
+                >
+                  {update.checking ? "Memeriksa…" : "Periksa Pembaruan"}
+                </button>
+              )}
+            </div>
+          </div>
           <div className="mt-4 space-y-1 border-t border-line pt-3">
             <button
               type="button"

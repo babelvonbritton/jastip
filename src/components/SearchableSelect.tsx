@@ -5,8 +5,9 @@ import { useEffect, useId, useRef, useState } from "react";
 // Searchable dropdown mirroring the old app's csel: a trigger button, a
 // panel with a sticky search input on top, and roomy options separated
 // by dividers. Used where the list is long enough to search (customer
-// picker). Short lists keep the base-select Select. A hidden input
-// carries the value for form integration, like the pickers do.
+// picker). Short lists use the floating-modal picker (ModalPicker).
+// A hidden input carries the value for form integration, like the
+// pickers do.
 //
 // The panel is a popover="auto" top-layer panel (same pattern as the
 // date/time pickers), NOT an absolutely positioned div: the old

@@ -22,5 +22,11 @@ export interface WebManifest {
   icons: ManifestIcon[];
 }
 
+export interface VersionManifest {
+  version: string;
+  notes: string;
+}
+
 export function buildManifest(basePath: string): WebManifest;
 export function buildServiceWorker(version: string): string;
+export function buildVersionManifest(version: string): VersionManifest;
