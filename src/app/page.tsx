@@ -14,7 +14,7 @@ export default function HomePage() {
       </main>
       <footer className="border-t border-line bg-cream pb-24">
         <div className="mx-auto max-w-3xl px-4 py-5 text-sm">
-          <p>© 2026 Alzam A · v0.4.4</p>
+          <p>© 2026 Alzam A · v0.4.5</p>
         </div>
       </footer>
     </>

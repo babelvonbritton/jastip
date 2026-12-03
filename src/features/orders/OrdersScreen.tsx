@@ -29,6 +29,7 @@ import {
 } from "@/lib/orders/types";
 import OrderCard from "./OrderCard";
 import { AppIcon, type IconName } from "@/components/icons";
+import { ScrollHint, useScrollEdges } from "@/components/ScrollHint";
 
 const inputCls =
   "min-h-11 w-full rounded-lg border border-line bg-cream px-3 py-2 text-sm text-ink outline-none motion-safe:transition-all motion-safe:duration-150 focus:border-maroon focus:shadow-[0_0_0_3px_rgba(124,45,18,0.15)]";
@@ -64,6 +65,11 @@ export default function OrdersScreen({
   const kursBeli = meta.settings.kursBeli || 125;
 
   const [mainView, setMainView] = useState<"orders" | "customers" | "products">("orders");
+  // Scroll affordance for the two horizontal strips: one shared
+  // hook + component each, so the chevron can never hide on one
+  // strip and not the other.
+  const statusScroll = useScrollEdges();
+  const bulkScroll = useScrollEdges();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [payFilter, setPayFilter] = useState<PayFilter>("all");
   const [search, setSearch] = useState("");
@@ -293,27 +299,35 @@ export default function OrdersScreen({
         </div>
       ) : (
         <>
-          <div
-            className="no-scrollbar mt-3 flex gap-1 overflow-x-auto rounded-[10px] bg-paper p-1"
-            role="tablist"
-            aria-label="Filter status"
-          >
-            {SUBTABS.map((tab) => (
-              <button
-                key={tab.value}
-                type="button"
-                role="tab"
-                aria-selected={statusFilter === tab.value}
-                onClick={() => handleStatusFilter(tab.value)}
-                className={`${subtabBtn} ${
-                  statusFilter === tab.value
-                    ? "bg-cream text-maroon shadow-sm"
-                    : "bg-transparent text-muted"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+          <div className="relative mt-3" data-testid="status-strip">
+            <div
+              ref={statusScroll.scrollRef}
+              className="no-scrollbar flex gap-1 overflow-x-auto rounded-[10px] bg-paper p-1"
+              role="tablist"
+              aria-label="Filter status"
+            >
+              {SUBTABS.map((tab) => (
+                <button
+                  key={tab.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={statusFilter === tab.value}
+                  onClick={() => handleStatusFilter(tab.value)}
+                  className={`${subtabBtn} ${
+                    statusFilter === tab.value
+                      ? "bg-cream text-maroon shadow-sm"
+                      : "bg-transparent text-muted"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            <ScrollHint
+              fadeTo="var(--color-paper)"
+              atStart={statusScroll.atStart}
+              atEnd={statusScroll.atEnd}
+            />
           </div>
 
           <div className="mt-2 flex items-center gap-2">
@@ -468,36 +482,50 @@ export default function OrdersScreen({
       )}
 
       {checked.size > 0 ? (
-        <div className="no-scrollbar fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+84px)] z-30 flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t-[1.5px] border-line bg-cream px-4 py-2.5 shadow-[0_-2px_12px_rgba(0,0,0,0.08)]">
-          <span className="mr-auto shrink-0 text-xs font-bold">{checked.size} dipilih</span>
-          <button
-            type="button"
-            onClick={() => onCreateInvoice(selectedOrders.map((o) => o.id))}
-            className={`${actionBtn} bg-maroon text-white`}
+        <div
+          className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+84px)] z-30"
+          data-testid="bulk-bar"
+        >
+          <div
+            ref={bulkScroll.scrollRef}
+            className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t-[1.5px] border-line bg-cream px-4 py-2.5 shadow-[0_-2px_12px_rgba(0,0,0,0.08)]"
           >
-            <AppIcon name="invoice" size={14} />
-            Invoice
-          </button>
-          <button type="button" onClick={() => toast("Arsip segera hadir")} className={`${actionBtn} bg-ink text-white`}>
-            <AppIcon name="save" size={14} />
-            Arsip
-          </button>
-          <button type="button" onClick={() => setBulkStatusOpen(true)} className={`${actionBtn} bg-amber-pale text-amber-brand`}>
-            <AppIcon name="tag" size={14} />
-            Status
-          </button>
-          <button type="button" onClick={handleBulkCsv} className={`${actionBtn} bg-teal-brand text-white`}>
-            <AppIcon name="download" size={14} />
-            CSV
-          </button>
-          <button type="button" onClick={() => setBulkDeleteOpen(true)} className={`${actionBtn} bg-red-50 text-red-600`}>
-            <AppIcon name="trash" size={14} />
-            Hapus
-          </button>
-          <button type="button" onClick={() => setChecked(new Set())} className={`${actionBtn} bg-amber-pale text-amber-brand`}>
-            <AppIcon name="close" size={14} />
-            Batal
-          </button>
+            <span className="mr-auto shrink-0 text-xs font-bold">{checked.size} dipilih</span>
+            <button
+              type="button"
+              onClick={() => onCreateInvoice(selectedOrders.map((o) => o.id))}
+              className={`${actionBtn} bg-maroon text-white`}
+            >
+              <AppIcon name="invoice" size={14} />
+              Invoice
+            </button>
+            <button type="button" onClick={() => toast("Arsip segera hadir")} className={`${actionBtn} bg-ink text-white`}>
+              <AppIcon name="save" size={14} />
+              Arsip
+            </button>
+            <button type="button" onClick={() => setBulkStatusOpen(true)} className={`${actionBtn} bg-amber-pale text-amber-brand`}>
+              <AppIcon name="tag" size={14} />
+              Status
+            </button>
+            <button type="button" onClick={handleBulkCsv} className={`${actionBtn} bg-teal-brand text-white`}>
+              <AppIcon name="download" size={14} />
+              CSV
+            </button>
+            <button type="button" onClick={() => setBulkDeleteOpen(true)} className={`${actionBtn} bg-red-50 text-red-600`}>
+              <AppIcon name="trash" size={14} />
+              Hapus
+            </button>
+            <button type="button" onClick={() => setChecked(new Set())} className={`${actionBtn} bg-amber-pale text-amber-brand`}>
+              <AppIcon name="close" size={14} />
+              Batal
+            </button>
+          </div>
+          <ScrollHint
+            fadeTo="var(--color-cream)"
+            atStart={bulkScroll.atStart}
+            atEnd={bulkScroll.atEnd}
+            flush
+          />
         </div>
       ) : null}
 
