@@ -189,6 +189,10 @@ export interface InvoiceRef {
   buyerId: number;
   buyerName: string;
   buyerCity: string;
+  // Creation-time snapshot of the general kurs, NOT authoritative:
+  // invoice money follows the per-order custom kurs or the CURRENT
+  // general kurs (the old app deletes this field on invoice edit).
+  // Only the trash peek keeps it as a legacy fallback.
   kursJual: number;
   ongkir: number;
   ongkir2: number;

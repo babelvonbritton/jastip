@@ -26,7 +26,9 @@ export function calcOrderAmounts(
   invoiceLunas: boolean,
   mode: CalcMode,
 ): CalcOrderAmounts {
-  const t = orderTotals(order, kj, kb, invoiceLunas);
+  // The per-order stored kurs beli wins over the default, like every
+  // other orderTotals call site (OrderCard, PaymentModal, csv, profit).
+  const t = orderTotals(order, kj, order.kursBeli || kb, invoiceLunas);
   const due = Math.max(0, t.due);
   return { total: t.totalOwed, due, paid: t.paid, amount: mode === "due" ? due : t.totalOwed };
 }

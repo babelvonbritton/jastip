@@ -119,7 +119,10 @@ export default function BerandaShell() {
   }
 
   const lunasIds = useMemo(
-    () => (data ? lunasInvoiceIds(data.invoices, data.orders) : new Set<number>()),
+    () =>
+      data
+        ? lunasInvoiceIds(data.invoices, data.orders, data.meta.settings.kursJual || 130)
+        : new Set<number>(),
     [data],
   );
 

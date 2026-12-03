@@ -217,6 +217,28 @@ describe("OrdersStore.saveOrder", () => {
     const raw = await db.orders.get(order.id);
     expect(raw?.img).toBe("");
   });
+
+  // Kurs rule: the Settings kurs is the default for NEW orders only.
+  it("a new order with no stored kursBeli picks up the changed Settings default", async () => {
+    await store.saveSettings({ kursBeli: 150 });
+    const { order } = await store.saveOrder(newOrderInput({ kursBeli: 0 }));
+    expect(order.kursBeli).toBe(150);
+  });
+
+  it("editing an order keeps its stored kurs after the Settings kurs changes", async () => {
+    const { order } = await store.saveOrder(
+      newOrderInput({ kursBeli: 126, kursJualCustom: 140 }),
+    );
+    await store.saveSettings({ kursBeli: 150, kursJual: 160 });
+    // The edit form sends the stored values back untouched (prefill).
+    await store.saveOrder(
+      newOrderInput({ editId: order.id, kursBeli: 126, kursJualCustom: 140 }),
+    );
+    const after = await store.loadFull();
+    const edited = after.orders.find((o) => o.id === order.id)!;
+    expect(edited.kursBeli).toBe(126);
+    expect(edited.kursJualCustom).toBe(140);
+  });
 });
 
 describe("OrdersStore payments", () => {

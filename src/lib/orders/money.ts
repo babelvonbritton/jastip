@@ -44,10 +44,16 @@ export function itemSell(o: Order, kj: number): SellBreakdown {
 }
 
 // Utils.itemModal: hargaBeli wins when set, else JPY x kurs beli;
-// diskon modal clamps to 0-100% and applies per unit.
+// diskon modal clamps to 0-100% and applies per unit. A stored
+// per-order kursBeli wins over the passed default, mirroring itemSell's
+// kursJualCustom rule — so the rule holds inside the money math itself
+// and no caller can silently recompute an old order at a new default.
+// (The old Utils.itemModal left this to each caller; every old caller
+// passed o.kursBeli || settings, so the values are unchanged.)
 export function itemModal(o: Order, kb: number): number {
   const qty = o.qty > 0 ? o.qty : 1;
-  const base = o.hargaBeli > 0 ? o.hargaBeli : Math.round(o.jpy * kb);
+  const kbEff = o.kursBeli > 0 ? o.kursBeli : kb;
+  const base = o.hargaBeli > 0 ? o.hargaBeli : Math.round(o.jpy * kbEff);
   const d = Math.min(100, Math.max(0, parseFloat(String(o.diskonModal)) || 0));
   return Math.round(base * ((100 - d) / 100)) * qty;
 }
