@@ -294,7 +294,7 @@ export default function OrdersScreen({
       ) : (
         <>
           <div
-            className="mt-3 flex gap-1 overflow-x-auto rounded-[10px] bg-paper p-1"
+            className="no-scrollbar mt-3 flex gap-1 overflow-x-auto rounded-[10px] bg-paper p-1"
             role="tablist"
             aria-label="Filter status"
           >
@@ -468,7 +468,7 @@ export default function OrdersScreen({
       )}
 
       {checked.size > 0 ? (
-        <div className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+84px)] z-30 flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t-[1.5px] border-line bg-cream px-4 py-2.5 shadow-[0_-2px_12px_rgba(0,0,0,0.08)]">
+        <div className="no-scrollbar fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+84px)] z-30 flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t-[1.5px] border-line bg-cream px-4 py-2.5 shadow-[0_-2px_12px_rgba(0,0,0,0.08)]">
           <span className="mr-auto shrink-0 text-xs font-bold">{checked.size} dipilih</span>
           <button
             type="button"

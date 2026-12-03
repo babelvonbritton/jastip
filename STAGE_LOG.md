@@ -265,3 +265,22 @@ Rein's report: buttons are mostly full text — the old Jastip's SVG icons were 
 | build | done | `next build` exit 0, static export. |
 | smoke test | done | Playwright vs built export at 390px, exit 0: **38/38 pass** (`~/workspace/jastip-v042-smoke.mjs`) — every icon asserted by exact old-path substring (main tabs, bulk bar ×6 + still one row, FAB menu ×4, Omzet tabs + ops toggle, nav chart bar heights, Ubah Status, print bar ×5, no "←" left, 0px overflow, zero console/page errors) + 360px sanity (0 overflow, 3 main-tab svgs, 4 nav buttons, no errors). Screenshots visually verified: `~/workspace/jastip-v0-4-2-{beranda,omzet,preview,bulk-bar}-390.png`. |
 | push | done | Direct push to main (authorized): commit 6f12b69, deploy workflow run 47015341096 completed success. Live site verified: https://babelvonbritton.github.io/jastip/ serves v0.4.2 (HTTP 200). |
+
+## v0.4.3 — Hidden strip scrollbars + centered print text (2026-12-03)
+
+Rein's two reports, both measured rather than guessed.
+
+**1. Status-filter scrollbar (Rein's report).** The Beranda status strip showed its own grey scrollbar every time Beranda opened, fading only after the strip was first scrolled. Fix: a shared `.no-scrollbar` utility in `globals.css` (`scrollbar-width: none` + `::-webkit-scrollbar { display: none }`), applied to the status subtab strip and the bulk-action bar in `OrdersScreen.tsx` (both horizontal swipe strips). The pay-filter row and the Omzet view tabs don't scroll (flex-1 buttons, no overflow) so they needed nothing; the Omzet data-table wrappers keep their scrollbar on purpose — it signals the table scrolls.
+
+**2. Print text sitting low (Rein's report).** Measured in the v0.4.1 exported PNG with `~/workspace/jastip-measure-print.py`: thead +5.2, row1 +7.2, row2 +7.5 CSS px LOW — while the browser renders the same cells centered. Root cause, found in html2canvas 1.4.1's own source (`FontMetrics.parseMetrics`): it measures each font's baseline with a 1px test `<img>` aligned to the text baseline — but Tailwind's preflight makes `img { display: block }`, so the test image lands as a block below the text instead of on the baseline, and the measured baseline comes out ~0.55em too deep. That error is then added to every text run's range-rect top, so ALL exported text sits low. Line-height, vertical-align, flex wrappers and font family were all ruled out first in a harness (`/tmp/harness/harness.html`, same built CSS + same html2canvas): every variant stayed +5.2/+7.2/+7.7 in html2canvas while the browser stayed centered, and changing only the font moved the offset by < 1px. Fix: one rule in `globals.css` — `img { display: inline; }` — which restores the true baseline. No layout, values or colours changed in the paper; the on-screen preview is untouched. App images keep their layout: logo/photo imgs live in flex containers (blockified anyway) or fill their table-cell line box exactly — verified with a real photo attached to order #7 via the Edit modal (card thumb, on-screen paper thumb and exported 51px photo all render correctly; JPG export also verified). The same fix also corrects every other html2canvas export in the app (e.g. the Omzet batch JPG).
+
+- Before/after (exported #INV1 PNG, `jastip-measure-print.py`): thead +5.2 → +0.2, row1 +7.2 → +1.5, row2 +7.5 → +1.8 CSS px. The residual ~1.5px is html2canvas's own +1px baseline fudge (the `+ 2` in parseMetrics minus the 1px test image), inside the < 2px target.
+- Version 0.4.3 (package.json + footer badge).
+
+| Stage | Status | Result |
+|---|---|---|
+| typecheck | done | `tsc --noEmit` exit 0. |
+| tests | done | `npm test` 109/109. |
+| build | done | `next build` exit 0, static export. |
+| smoke test | done | Playwright vs built export at 390px, exit 0: **15/15 pass** (`~/workspace/jastip-v043-smoke.mjs`) — status strip scrollbar-width none + still scrolls (later tab scrolls into view), bulk bar one row + scrollable + scrollbar hidden, PNG downloads as invoice-INV1-Sarah.png with every row |offset| < 2 CSS px (measured in-script), JPG downloads as invoice-INV1-Sarah.jpg, 0px overflow at 390px and 360px, zero console/page errors. Screenshots visually verified: `~/workspace/jastip-v0-4-3-beranda-390.png` (strip scrolled to the end, no grey bar), `~/workspace/jastip-v0-4-3-preview-390.png` (preview unchanged), `~/workspace/jastip-v0-4-3-exported-png.png` (measured export). |
+| push | pending | |
