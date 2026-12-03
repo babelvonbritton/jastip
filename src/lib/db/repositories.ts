@@ -259,6 +259,7 @@ export interface ProductRepository {
   get(id: number): Promise<Product | undefined>;
   put(product: Product): Promise<void>;
   putMany(products: Product[]): Promise<void>;
+  delete(id: number): Promise<void>;
 }
 
 export class DexieProductRepository implements ProductRepository {
@@ -281,6 +282,10 @@ export class DexieProductRepository implements ProductRepository {
 
   async putMany(products: Product[]): Promise<void> {
     await this.db.products.bulkPut(products as unknown as LegacyProduct[]);
+  }
+
+  async delete(id: number): Promise<void> {
+    await this.db.products.delete(id);
   }
 }
 

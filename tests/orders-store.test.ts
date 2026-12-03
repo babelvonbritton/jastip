@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { JastipDatabase } from "@/lib/db/index";
 import { parseLegacyBackup } from "@/lib/backup/legacy";
-import { OrdersStore, type SaveOrderInput } from "@/lib/orders/store";
+import { OrdersStore, type SaveOrderInput, type SaveProductInput } from "@/lib/orders/store";
 import { SEED } from "@/lib/orders/seed";
 
 let dbName = 0;
@@ -417,5 +417,106 @@ describe("OrdersStore.saveBuyer / deleteBuyer", () => {
     expect(entries[0].id).toBe("buyer:4");
     expect(entries[0].kind).toBe("buyer");
     expect((entries[0].data as { name: string }).name).toBe("Sarah");
+  });
+});
+
+describe("OrdersStore.saveProduct / deleteProduct", () => {
+  let store: OrdersStore;
+  let db: JastipDatabase;
+
+  beforeEach(async () => {
+    const fresh = await freshStore();
+    store = fresh.store;
+    db = fresh.db;
+    await store.load();
+  });
+
+  afterEach(async () => {
+    await db.delete();
+  });
+
+  function newProductInput(partial: Partial<SaveProductInput> = {}): SaveProductInput {
+    return {
+      editId: null,
+      code: "B-999",
+      currency: "jpy",
+      jpy: 1000,
+      idr: 0,
+      hargaBeli: 60000,
+      weight: 100,
+      kursJual: 140,
+      note: "",
+      imgDeleted: false,
+      ...partial,
+    };
+  }
+
+  it("creates a product with id 9 and stores the split price as given", async () => {
+    const res = await store.saveProduct(newProductInput());
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.product.id).toBe(9);
+    expect(res.product.name).toBe("B-999");
+    expect(res.product.jpy).toBe(1000);
+    expect(res.product.idr).toBe(0);
+    expect(res.product.kursJual).toBe(140);
+    const data = await store.loadFull();
+    expect(data.products).toHaveLength(9);
+    expect(data.meta.nextProductId).toBe(10);
+  });
+
+  it("rejects an empty code", async () => {
+    expect(await store.saveProduct(newProductInput({ code: "   " }))).toEqual({
+      ok: false,
+      reason: "empty",
+    });
+  });
+
+  it("editing a seed product overwrites its name with the code (old saveProduct quirk)", async () => {
+    const res = await store.saveProduct(
+      newProductInput({ editId: 1, code: "B-121", jpy: 500, hargaBeli: 0, weight: 166, kursJual: 0 }),
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.product.name).toBe("B-121");
+    // The order-derived buy rate survives the edit (not a modal field).
+    expect(res.product.kursBeli).toBe(124);
+    const data = await store.loadFull();
+    expect(data.products.find((p) => p.id === 1)?.name).toBe("B-121");
+  });
+
+  it("saves and deletes a photo in the images store", async () => {
+    const res = await store.saveProduct(newProductInput({ imgB64: "data:image/jpeg;base64,AAA" }));
+    expect(res.ok).toBe(true);
+    expect(await store.getProductImage(9)).toBe("data:image/jpeg;base64,AAA");
+    await store.saveProduct(newProductInput({ editId: 9, imgDeleted: true }));
+    expect(await store.getProductImage(9)).toBe("");
+  });
+
+  it("counts orders per product from the full data", async () => {
+    expect(await store.countOrdersForProduct(7)).toBe(1);
+    expect(await store.countOrdersForProduct(1)).toBe(1);
+    expect(await store.countOrdersForProduct(999)).toBe(0);
+  });
+
+  it("moves a product to trash with img stripped, without deleting its orders", async () => {
+    await store.saveProduct(newProductInput({ imgB64: "data:image/jpeg;base64,AAA" }));
+    await store.deleteProductToTrash(9);
+    const data = await store.loadFull();
+    expect(data.products.find((p) => p.id === 9)).toBeUndefined();
+    expect(data.trashCount).toBe(1);
+    const entries = await db.trash.toArray();
+    expect(entries[0].id).toBe("product:9");
+    expect(entries[0].kind).toBe("product");
+    expect((entries[0].data as { img: string }).img).toBe("");
+    // The photo stays in the images store until permanent purge.
+    expect(await store.getProductImage(9)).toBe("data:image/jpeg;base64,AAA");
+  });
+
+  it("deleting a used product leaves its orders in place", async () => {
+    await store.deleteProductToTrash(7);
+    const data = await store.loadFull();
+    expect(data.products.find((p) => p.id === 7)).toBeUndefined();
+    expect(data.orders.find((o) => o.id === 7)?.productId).toBe(7);
   });
 });

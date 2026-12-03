@@ -21,17 +21,12 @@ const tabs: { id: TabId; label: string; icon: IconName }[] = [
   { id: "setting", label: "Setting", icon: "cog" },
 ];
 
-// Same four quick-add actions as the old app's FAB menu. "Tambah
-// Pesanan", "Buat Invoice Baru" and "Tambah Pembeli" open their real
-// modals (via onAddOrder / onAddInvoice / onAddBuyer); "Tambah
-// Produk" jumps to its "Segera hadir" entry on the Beranda screen
-// (via onJumpToModule) until its slice lands.
-const fabOptions: (
-  | { label: string; action: "add-order" | "add-invoice" | "add-buyer"; icon: IconName }
-  | { label: string; moduleId: string; icon: IconName }
-)[] = [
+// Same four quick-add actions as the old app's FAB menu. All four
+// open their real modals now (via onAddOrder / onAddInvoice /
+// onAddBuyer / onAddProduct); "Tambah Produk" landed in v0.7.0.
+const fabOptions: { label: string; action: "add-order" | "add-product" | "add-invoice" | "add-buyer"; icon: IconName }[] = [
   { label: "Tambah Pesanan", action: "add-order", icon: "package" },
-  { label: "Tambah Produk", moduleId: "modul-produk", icon: "cart" },
+  { label: "Tambah Produk", action: "add-product", icon: "cart" },
   { label: "Buat Invoice Baru", action: "add-invoice", icon: "clipboard" },
   { label: "Tambah Pembeli", action: "add-buyer", icon: "user" },
 ];
@@ -39,17 +34,17 @@ const fabOptions: (
 export default function BottomNav({
   activeTab,
   onSelectTab,
-  onJumpToModule,
   onAddOrder,
   onAddInvoice,
   onAddBuyer,
+  onAddProduct,
 }: {
   activeTab: TabId;
   onSelectTab: (tab: TabId) => void;
-  onJumpToModule: (id: string) => void;
   onAddOrder?: () => void;
   onAddInvoice?: () => void;
   onAddBuyer?: () => void;
+  onAddProduct?: () => void;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -64,13 +59,10 @@ export default function BottomNav({
 
   function handleOption(option: (typeof fabOptions)[number]) {
     setOpen(false);
-    if ("action" in option) {
-      if (option.action === "add-order" && onAddOrder) onAddOrder();
-      if (option.action === "add-invoice" && onAddInvoice) onAddInvoice();
-      if (option.action === "add-buyer" && onAddBuyer) onAddBuyer();
-    } else {
-      onJumpToModule(option.moduleId);
-    }
+    if (option.action === "add-order" && onAddOrder) onAddOrder();
+    if (option.action === "add-product" && onAddProduct) onAddProduct();
+    if (option.action === "add-invoice" && onAddInvoice) onAddInvoice();
+    if (option.action === "add-buyer" && onAddBuyer) onAddBuyer();
   }
 
   function tabButton(item: (typeof tabs)[number]) {

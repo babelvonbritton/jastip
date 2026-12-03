@@ -30,6 +30,7 @@ import {
 } from "@/lib/orders/types";
 import OrderCard from "./OrderCard";
 import CustomersView from "@/features/buyers/CustomersView";
+import ProductsView from "@/features/products/ProductsView";
 import { AppIcon, type IconName } from "@/components/icons";
 import { ScrollHint, useScrollEdges } from "@/components/ScrollHint";
 
@@ -53,9 +54,11 @@ export default function OrdersScreen({
   onCreateInvoice,
   onOpenCalculator,
   onEditBuyer,
+  onEditProduct,
   onQuickAddOrder,
   onOpenInvoice,
   customersResetNonce,
+  productsResetNonce,
   lunasInvoiceIds,
 }: {
   data: OrdersData;
@@ -67,9 +70,11 @@ export default function OrdersScreen({
   onCreateInvoice: (orderIds: number[]) => void;
   onOpenCalculator: () => void;
   onEditBuyer: (buyer: Buyer) => void;
+  onEditProduct: (product: Product) => void;
   onQuickAddOrder: (buyerId: number) => void;
   onOpenInvoice: (invoiceId: number) => void;
   customersResetNonce: number;
+  productsResetNonce: number;
   lunasInvoiceIds: Set<number>;
 }) {
   const { orders, buyers, products, invoices, meta, trashCount } = data;
@@ -86,6 +91,13 @@ export default function OrdersScreen({
     customersNonceRef.current = customersResetNonce;
     setMainView("customers");
   }, [customersResetNonce]);
+  // Same for a product save (or the roadmap "Produk" entry).
+  const productsNonceRef = useRef(productsResetNonce);
+  useEffect(() => {
+    if (productsNonceRef.current === productsResetNonce) return;
+    productsNonceRef.current = productsResetNonce;
+    setMainView("products");
+  }, [productsResetNonce]);
   // Scroll affordance for the two horizontal strips: one shared
   // hook + component each, so the chevron can never hide on one
   // strip and not the other.
@@ -320,10 +332,14 @@ export default function OrdersScreen({
           resetNonce={customersResetNonce}
         />
       ) : mainView === "products" ? (
-        <div className="mt-3 rounded-xl border border-line bg-cream px-4 py-8 text-center shadow-sm animate-screen-enter">
-          <p className="font-bold text-maroon-deep">Segera hadir</p>
-          <p className="mt-1 text-sm text-muted">Katalog Produk menyusul pada versi berikutnya.</p>
-        </div>
+        <ProductsView
+          data={data}
+          store={store}
+          onRefresh={onRefresh}
+          onEditProduct={onEditProduct}
+          onReorder={onReorder}
+          resetNonce={productsResetNonce}
+        />
       ) : (
         <>
           <div className="relative mt-3" data-testid="status-strip">

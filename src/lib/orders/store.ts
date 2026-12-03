@@ -107,6 +107,28 @@ export type SaveBuyerResult =
   | { ok: true; buyer: Buyer }
   | { ok: false; reason: "duplicate" | "empty" | "not-found" };
 
+// Product form input (old product modal fields). jpy/idr arrive
+// already split by the modal (splitProductPrice); imgB64 is a new
+// photo data URL (undefined = unchanged), imgDeleted marks the
+// existing photo for removal.
+export interface SaveProductInput {
+  editId: number | null;
+  code: string;
+  currency: "jpy" | "idr";
+  jpy: number;
+  idr: number;
+  hargaBeli: number;
+  weight: number;
+  kursJual: number;
+  note: string;
+  imgB64?: string;
+  imgDeleted: boolean;
+}
+
+export type SaveProductResult =
+  | { ok: true; product: Product }
+  | { ok: false; reason: "empty" | "not-found" };
+
 // Change-log field labels, in the old app's order.
 const BUYER_CHANGE_FIELDS: { key: "name" | "city" | "wa" | "note"; label: string }[] = [
   { key: "name", label: "Nama" },
@@ -621,6 +643,85 @@ export class OrdersStore {
     };
     await this.trashRepo.put(entry);
     await this.buyersRepo.delete(id);
+  }
+
+  // Save a product (old ProductManager.saveProduct): code required.
+  // There is NO name field in the old modal — name is set to the code
+  // on every save, so editing a seed product (whose name differs from
+  // its code, e.g. "Lip Tint Etude") overwrites its name with the
+  // code. Ported as-is. A new product gets id = nextProductId++; an
+  // edit keeps id and kursBeli (the order-derived buy rate, not a
+  // modal field) and the lean record (img stays ''). The photo lives
+  // in the images store under 'prod-<id>'.
+  async saveProduct(input: SaveProductInput): Promise<SaveProductResult> {
+    const code = input.code.trim();
+    if (!code) return { ok: false, reason: "empty" };
+    const [products, meta] = await Promise.all([
+      this.productsRepo.listAll(),
+      this.metaRepo.getMeta(),
+    ]);
+    const base: Product = {
+      id: 0,
+      code,
+      name: code,
+      currency: input.currency,
+      jpy: input.jpy,
+      idr: input.idr,
+      hargaBeli: input.hargaBeli || 0,
+      kursBeli: 0,
+      weight: input.weight || 0,
+      note: input.note.trim(),
+      img: "",
+      kursJual: input.kursJual || 0,
+    };
+    let id: number;
+    if (input.editId == null) {
+      id = meta.nextProductId++;
+      base.id = id;
+      await this.productsRepo.put(base);
+      await this.metaRepo.putMeta(meta);
+    } else {
+      const old = products.find((p) => p.id === input.editId);
+      if (!old) return { ok: false, reason: "not-found" };
+      id = old.id;
+      base.id = id;
+      base.kursBeli = old.kursBeli || 0;
+      await this.productsRepo.put(base);
+    }
+    if (input.imgDeleted) await this.imagesRepo.delete(`prod-${id}`);
+    else if (input.imgB64) await this.imagesRepo.put(`prod-${id}`, input.imgB64);
+    return { ok: true, product: base };
+  }
+
+  // Orders using a product (old deleteProduct warning count).
+  // Counted from the full Dexie data, not the trimmed list, so the
+  // delete warning never misses an old order.
+  async countOrdersForProduct(productId: number): Promise<number> {
+    const orders = await this.ordersRepo.listAll();
+    return orders.filter((o) => o.productId === productId).length;
+  }
+
+  // Delete a product to trash (old deleteProduct + TrashManager.trash):
+  // the product record moves to the trash store with a 7-day expiry,
+  // img stripped from the trashed copy; its photo stays in the images
+  // store until permanent purge. Its orders are NOT deleted.
+  async deleteProductToTrash(id: number): Promise<void> {
+    const products = await this.productsRepo.listAll();
+    const product = products.find((p) => p.id === id);
+    if (!product) return;
+    const now = new Date();
+    const expires = new Date(now.getTime() + TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+    const entry: LegacyTrashEntry = {
+      id: `product:${id}`,
+      kind: "product",
+      origId: id,
+      data: { ...product, img: "" },
+      deletedAt: now.toISOString(),
+      expiresAt: expires.toISOString(),
+      meta: {},
+    };
+    await this.trashRepo.put(entry);
+    await this.productsRepo.delete(id);
   }
 
   // Bulk status (old _applyStatus): only orders whose status actually
