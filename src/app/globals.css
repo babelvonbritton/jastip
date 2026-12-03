@@ -231,9 +231,11 @@ html.dark {
 .ptbl-m3 th:nth-child(n+4), .ptbl-m3 td:nth-child(n+4) { text-align: right; }
 
 /* Native <dialog> modals: enter with mx-in, exit with mx-out (the
-   Modal component adds .closing and closes after 220ms). Backdrop
-   fades with mx-bg-in/out. Scroll behind the modal is contained by
-   overscroll-behavior, never by locking html/body. */
+   Modal component adds .closing and closes after exitMs, 220ms by
+   default). The exit duration rides --mx-out-dur, set inline by
+   Modal, so sheet and backdrop fade in the same time as the close
+   timer. Backdrop fades with mx-bg-in/out. Scroll behind the modal
+   is contained by overscroll-behavior, never by locking html/body. */
 dialog:modal {
   overscroll-behavior: contain;
 }
@@ -247,10 +249,10 @@ dialog[open] {
   animation: mx-in 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 dialog.closing {
-  animation: mx-out 0.22s ease forwards;
+  animation: mx-out var(--mx-out-dur, 0.22s) ease forwards;
 }
 dialog.closing::backdrop {
-  animation: mx-bg-out 0.2s ease forwards;
+  animation: mx-bg-out var(--mx-out-dur, 0.22s) ease forwards;
 }
 @media (prefers-reduced-motion: reduce) {
   dialog[open],

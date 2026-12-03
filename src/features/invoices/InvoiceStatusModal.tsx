@@ -84,7 +84,7 @@ export default function InvoiceStatusModal({
   }
 
   return (
-    <Modal open={open} onClose={onClose} title={`Ubah Status — #INV${inv.invNo}`}>
+    <Modal open={open} onClose={onClose} title={`Ubah Status #INV${inv.invNo}`}>
       <p className="text-sm leading-relaxed text-ink2">
         Customer <b className="text-ink">{inv.buyerName || "—"}</b> · {active.length} pesanan
       </p>

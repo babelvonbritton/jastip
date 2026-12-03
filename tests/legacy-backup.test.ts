@@ -1,13 +1,10 @@
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import {
-  base64ToUint8Array,
   buildLegacyBackup,
   legacyBackupFilename,
   parseLegacyBackup,
   parseLegacyBackupJson,
-  parseLegacyBackupText,
-  zipToBase64,
 } from "@/lib/backup/legacy";
 import type { LegacyBackupData } from "@/lib/db/types";
 
@@ -134,15 +131,6 @@ describe("legacy backup format", () => {
     expect(legacyBackupFilename(new Date(2026, 0, 5, 9, 4, 7), true)).toBe(
       "Jastip_Backup_TanpaFoto_20260105_090407.zip",
     );
-  });
-
-  it("round-trips the ZIP as base64 text and parses pasted text", async () => {
-    const data = fixture();
-    const { blob } = await buildLegacyBackup(data);
-    const text = await zipToBase64(blob);
-    expect(base64ToUint8Array(text)).toEqual(new Uint8Array(await blob.arrayBuffer()));
-    expect(await parseLegacyBackupText(text)).toEqual(data);
-    expect(await parseLegacyBackupText(JSON.stringify(data))).toEqual(data);
   });
 
   it("rejects a ZIP without backup.json", async () => {

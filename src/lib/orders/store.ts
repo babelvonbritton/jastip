@@ -13,6 +13,10 @@ import {
   DexieOrderRepository,
   DexieProductRepository,
   DexieTrashRepository,
+  normalizeBuyer,
+  normalizeInvoice,
+  normalizeOrder,
+  normalizeProduct,
   proofKey,
   type BuyerRepository,
   type ImageRepository,
@@ -22,8 +26,26 @@ import {
   type ProductRepository,
   type TrashRepository,
 } from "../db/repositories";
-import type { LegacyBackupData, LegacyTrashEntry } from "../db/types";
-import { buildLegacyBackup, zipToBase64 } from "../backup/legacy";
+import type {
+  LegacyBackupData,
+  LegacyOrder,
+  LegacyProduct,
+  LegacyTrashEntry,
+} from "../db/types";
+import { buildLegacyBackup, parseLegacyBackup } from "../backup/legacy";
+import {
+  legacyArray,
+  summarizeBackup,
+  type BackupSummary,
+  type RestoreResult,
+} from "../backup/restore";
+import { dbOpenCode, loadErrorCode, type ErrorCode } from "../errors/codes";
+import {
+  DexieErrorLogRepository,
+  reportError as reportErrorToLog,
+  type ErrorLogEntry,
+  type ErrorLogRepository,
+} from "../errors/log";
 import type { OpsEntry } from "../omzet/profit";
 import type {
   AppSettings,
@@ -154,6 +176,24 @@ function custIdFor(id: number, d = new Date()): string {
   return `CUST-${ds}-${String(id).padStart(3, "0")}`;
 }
 
+// A user-facing validation failure (empty name, duplicate buyer):
+// the UI toasts its message, and it is NOT a system error, so the
+// error log never records one. Anything else a store method throws
+// is a system failure and gets logged with its code.
+export class UserError extends Error {
+  readonly userFacing = true;
+}
+
+// Marks an error already recorded by an inner guard, so a nested
+// guard (e.g. the ZIP build inside the export) does not log the
+// same failure twice under two codes. The global window handlers
+// check the same mark before logging an uncaught error.
+const REPORTED = Symbol("jastip-error-reported");
+
+export function errorAlreadyReported(err: unknown): boolean {
+  return !!err && typeof err === "object" && REPORTED in err;
+}
+
 export class OrdersStore {
   constructor(
     private readonly ordersRepo: OrderRepository,
@@ -163,6 +203,7 @@ export class OrdersStore {
     private readonly metaRepo: MetaRepository,
     private readonly trashRepo: TrashRepository,
     private readonly imagesRepo: ImageRepository,
+    private readonly errorsRepo: ErrorLogRepository,
   ) {}
 
   static create(db: JastipDatabase): OrdersStore {
@@ -174,12 +215,68 @@ export class OrdersStore {
       new DexieMetaRepository(db),
       new DexieTrashRepository(db),
       new DexieImageRepository(db),
+      new DexieErrorLogRepository(db),
     );
+  }
+
+  // Runs fn, logging any non-validation failure with its code and
+  // operation before rethrowing. The caller still sees the original
+  // error; the log write itself never throws.
+  private async guarded<T>(
+    code: ErrorCode | ((err: unknown) => ErrorCode),
+    operation: string,
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await fn();
+    } catch (err) {
+      if (
+        !(err instanceof UserError) &&
+        !(err && typeof err === "object" && REPORTED in err)
+      ) {
+        (err as Record<symbol, boolean>)[REPORTED] = true;
+        // Awaited on purpose: the entry must be durable before the
+        // failure propagates, or a UI refresh racing the write (e.g.
+        // the Log Error section reloading after a failed restore)
+        // would show an empty log for a failure that did happen.
+        await reportErrorToLog(
+          this.errorsRepo,
+          typeof code === "function" ? code(err) : code,
+          operation,
+          err,
+        );
+      }
+      throw err;
+    }
+  }
+
+  // Records a failure from outside the guarded methods (global
+  // window error / unhandledrejection handlers, restore UI). The
+  // DB-open code mapping from the old app lives in codes.ts.
+  reportError(code: ErrorCode, operation: string, error?: unknown): void {
+    void reportErrorToLog(this.errorsRepo, code, operation, error);
+  }
+
+  reportDbOpenError(error: unknown): void {
+    void reportErrorToLog(this.errorsRepo, dbOpenCode(error), "db.open", error);
+  }
+
+  listErrorLog(): Promise<ErrorLogEntry[]> {
+    return this.errorsRepo.list();
+  }
+
+  clearErrorLog(): Promise<void> {
+    return this.errorsRepo.clear();
   }
 
   // Load with the old app's rules: seed when truly empty, then trim the
   // in-memory orders to the recent window (invoices are never trimmed).
+  // A load failure is logged (db.load) with the DB-open code mapping.
   async load(): Promise<OrdersData> {
+    return this.guarded(loadErrorCode, "db.load", () => this.loadInner());
+  }
+
+  private async loadInner(): Promise<OrdersData> {
     const count = await this.ordersRepo.count();
     // Seed only on a true first run: after a danger-zone wipe the meta
     // row survives (settings are kept), so an empty orders table must
@@ -244,9 +341,13 @@ export class OrdersStore {
   // handling, photo deletion. Returns warnings (e.g. invoice not found)
   // for the UI to toast.
   async saveOrder(input: SaveOrderInput): Promise<{ order: Order; warnings: string[] }> {
+    return this.guarded("O01", "order.save", () => this.saveOrderInner(input));
+  }
+
+  private async saveOrderInner(input: SaveOrderInput): Promise<{ order: Order; warnings: string[] }> {
     const warnings: string[] = [];
     const buyerName = input.buyerName.trim();
-    if (!buyerName) throw new Error("Nama customer wajib diisi!");
+    if (!buyerName) throw new UserError("Nama customer wajib diisi!");
     const [orders, buyers, products, invoices, meta] = await Promise.all([
       this.ordersRepo.listAll(),
       this.buyersRepo.listAll(),
@@ -469,6 +570,14 @@ export class OrdersStore {
     input: AddPaymentInput,
     proofB64 = "",
   ): Promise<Order> {
+    return this.guarded("P01", "payment.add", () => this.addPaymentInner(orderId, input, proofB64));
+  }
+
+  private async addPaymentInner(
+    orderId: number,
+    input: AddPaymentInput,
+    proofB64 = "",
+  ): Promise<Order> {
     const order = await this.ordersRepo.get(orderId);
     if (!order) throw new Error("Pesanan tidak ditemukan.");
     const existing = order.payments || [];
@@ -496,6 +605,10 @@ export class OrdersStore {
   // is marked REVERSED and a REVERSAL entry with the flipped amount is
   // appended, so paid = sum(amount) stays correct.
   async reversePayment(orderId: number, payId: number): Promise<Order> {
+    return this.guarded("P02", "payment.reverse", () => this.reversePaymentInner(orderId, payId));
+  }
+
+  private async reversePaymentInner(orderId: number, payId: number): Promise<Order> {
     const order = await this.ordersRepo.get(orderId);
     if (!order) throw new Error("Pesanan tidak ditemukan.");
     const target = (order.payments || []).find((p) => p.id === payId);
@@ -523,6 +636,10 @@ export class OrdersStore {
   // trash store with a 7-day expiry; its photo and payment proofs stay
   // in the images store until permanent purge.
   async deleteToTrash(ids: number[]): Promise<void> {
+    return this.guarded("O02", "order.delete", () => this.deleteToTrashInner(ids));
+  }
+
+  private async deleteToTrashInner(ids: number[]): Promise<void> {
     const now = new Date();
     const expires = new Date(now.getTime() + TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000);
     for (const id of ids) {
@@ -552,6 +669,10 @@ export class OrdersStore {
   // data, not the trimmed in-memory list, so historical orders
   // outside the 6-month window sync too.
   async saveBuyer(input: SaveBuyerInput): Promise<SaveBuyerResult> {
+    return this.guarded("B01", "buyer.save", () => this.saveBuyerInner(input));
+  }
+
+  private async saveBuyerInner(input: SaveBuyerInput): Promise<SaveBuyerResult> {
     const name = input.name.trim();
     if (!name) return { ok: false, reason: "empty" };
     const [buyers, orders, invoices, meta] = await Promise.all([
@@ -634,6 +755,10 @@ export class OrdersStore {
   // its orders are NOT deleted. No fly-to-trash animation in the
   // rebuild (toast only, like the order delete flow).
   async deleteBuyerToTrash(id: number): Promise<void> {
+    return this.guarded("B02", "buyer.delete", () => this.deleteBuyerToTrashInner(id));
+  }
+
+  private async deleteBuyerToTrashInner(id: number): Promise<void> {
     const buyers = await this.buyersRepo.listAll();
     const buyer = buyers.find((b) => b.id === id);
     if (!buyer) return;
@@ -661,6 +786,10 @@ export class OrdersStore {
   // modal field) and the lean record (img stays ''). The photo lives
   // in the images store under 'prod-<id>'.
   async saveProduct(input: SaveProductInput): Promise<SaveProductResult> {
+    return this.guarded("UNKNOWN", "product.save", () => this.saveProductInner(input));
+  }
+
+  private async saveProductInner(input: SaveProductInput): Promise<SaveProductResult> {
     const code = input.code.trim();
     if (!code) return { ok: false, reason: "empty" };
     const [products, meta] = await Promise.all([
@@ -713,6 +842,10 @@ export class OrdersStore {
   // img stripped from the trashed copy; its photo stays in the images
   // store until permanent purge. Its orders are NOT deleted.
   async deleteProductToTrash(id: number): Promise<void> {
+    return this.guarded("UNKNOWN", "product.delete", () => this.deleteProductToTrashInner(id));
+  }
+
+  private async deleteProductToTrashInner(id: number): Promise<void> {
     const products = await this.productsRepo.listAll();
     const product = products.find((p) => p.id === id);
     if (!product) return;
@@ -735,6 +868,10 @@ export class OrdersStore {
   // changes get a statusLog entry ('Bulk update') and a write; frozen
   // invoice snapshots follow the new status.
   async applyBulkStatus(ids: number[], newStatus: OrderStatus): Promise<{ changed: number }> {
+    return this.guarded("O01", "order.bulkStatus", () => this.applyBulkStatusInner(ids, newStatus));
+  }
+
+  private async applyBulkStatusInner(ids: number[], newStatus: OrderStatus): Promise<{ changed: number }> {
     const [orders, invoices] = await Promise.all([
       this.ordersRepo.listAll(),
       this.invoicesRepo.listAll(),
@@ -777,6 +914,10 @@ export class OrdersStore {
   // invoice that still holds them, so an order belongs to exactly one
   // invoice. Returns the saved invoice.
   async createInvoice(input: SaveInvoiceInput): Promise<InvoiceRef> {
+    return this.guarded("I01", "invoice.create", () => this.createInvoiceInner(input));
+  }
+
+  private async createInvoiceInner(input: SaveInvoiceInput): Promise<InvoiceRef> {
     const [orders, invoices, buyers, meta] = await Promise.all([
       this.ordersRepo.listAll(),
       this.invoicesRepo.listAll(),
@@ -838,6 +979,10 @@ export class OrdersStore {
   // The old kursJual is dropped — an invoice always follows the
   // per-order custom kurs or the general setting.
   async updateInvoice(id: number, input: SaveInvoiceInput): Promise<InvoiceRef> {
+    return this.guarded("I03", "invoice.update", () => this.updateInvoiceInner(id, input));
+  }
+
+  private async updateInvoiceInner(id: number, input: SaveInvoiceInput): Promise<InvoiceRef> {
     const [orders, invoices, buyers] = await Promise.all([
       this.ordersRepo.listAll(),
       this.invoicesRepo.listAll(),
@@ -896,6 +1041,10 @@ export class OrdersStore {
   // unlinked (invNo cleared, 🛒 batch marker) and remembered in the
   // trash entry so a restore can re-link the ones still un-invoiced.
   async deleteInvoiceToTrash(id: number): Promise<void> {
+    return this.guarded("I02", "invoice.delete", () => this.deleteInvoiceToTrashInner(id));
+  }
+
+  private async deleteInvoiceToTrashInner(id: number): Promise<void> {
     const [orders, invoices] = await Promise.all([
       this.ordersRepo.listAll(),
       this.invoicesRepo.listAll(),
@@ -930,6 +1079,10 @@ export class OrdersStore {
   // Bayar Ongkir (old addOngkirPayment): appends a COMPLETED ongkir
   // payment, dated today. Returns the updated invoice.
   async addOngkirPayment(invId: number, amount: number, note: string): Promise<InvoiceRef> {
+    return this.guarded("P01", "invoice.ongkirPayment", () => this.addOngkirPaymentInner(invId, amount, note));
+  }
+
+  private async addOngkirPaymentInner(invId: number, amount: number, note: string): Promise<InvoiceRef> {
     const inv = (await this.invoicesRepo.listAll()).find((x) => x.id === invId);
     if (!inv) throw new Error("Invoice tidak ditemukan.");
     const payments = inv.ongkirPayments ?? [];
@@ -951,6 +1104,10 @@ export class OrdersStore {
 
   // Remove one ongkir payment (old deleteOngkirPayment).
   async deleteOngkirPayment(invId: number, payId: number): Promise<InvoiceRef> {
+    return this.guarded("P02", "invoice.ongkirPayment.delete", () => this.deleteOngkirPaymentInner(invId, payId));
+  }
+
+  private async deleteOngkirPaymentInner(invId: number, payId: number): Promise<InvoiceRef> {
     const inv = (await this.invoicesRepo.listAll()).find((x) => x.id === invId);
     if (!inv) throw new Error("Invoice tidak ditemukan.");
     inv.ongkirPayments = (inv.ongkirPayments ?? []).filter((p) => p.id !== payId);
@@ -962,6 +1119,10 @@ export class OrdersStore {
   // inlined from the images store — the same payload the old exportZIP
   // builds. noImages produces the _TanpaFoto variant.
   async exportZip(noImages = false): Promise<{ blob: Blob; filename: string }> {
+    return this.guarded("D01", "backup.export", () => this.exportZipInner(noImages));
+  }
+
+  private async exportZipInner(noImages = false): Promise<{ blob: Blob; filename: string }> {
     const data = await this.loadFull();
     const orders = await Promise.all(
       data.orders.map(async (o) => ({
@@ -992,7 +1153,10 @@ export class OrdersStore {
       meta: data.meta,
       settings: data.meta.settings,
     };
-    return buildLegacyBackup(payload, { noImages });
+    // The ZIP build itself gets its own code (D06): the outer D01
+    // guard skips it, because the inner guard already marked the
+    // error as reported.
+    return this.guarded("D06", "backup.zip.build", () => buildLegacyBackup(payload, { noImages }));
   }
 
   async markBackedUp(): Promise<string> {
@@ -1029,6 +1193,10 @@ export class OrdersStore {
   // Merge a settings patch into meta.settings (profile, kurs, dark
   // mode) and return the saved settings.
   async saveSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
+    return this.guarded("T01", "settings.save", () => this.saveSettingsInner(patch));
+  }
+
+  private async saveSettingsInner(patch: Partial<AppSettings>): Promise<AppSettings> {
     const meta = await this.metaRepo.getMeta();
     meta.settings = { ...meta.settings, ...patch };
     await this.metaRepo.putMeta(meta);
@@ -1038,6 +1206,10 @@ export class OrdersStore {
   // Store the shop logo (already compressed by the caller, 400px /
   // 0.9 like the old app); the invoice paper reads meta.logoData.
   async saveLogo(dataUrl: string): Promise<void> {
+    return this.guarded("T01", "settings.saveLogo", () => this.saveLogoInner(dataUrl));
+  }
+
+  private async saveLogoInner(dataUrl: string): Promise<void> {
     const meta = await this.metaRepo.getMeta();
     meta.logoData = dataUrl;
     await this.metaRepo.putMeta(meta);
@@ -1100,23 +1272,13 @@ export class OrdersStore {
     };
   }
 
-  // The old "Salin Backup (Teks)": the whole ZIP as base64 text. The
-  // old 5 MB cap applies to the text; over it the photos are dropped
-  // and the caller is told (toast "tanpa foto").
-  async buildBackupText(): Promise<{ text: string; noImages: boolean }> {
-    const { blob } = await this.exportZip(false);
-    let text = await zipToBase64(blob);
-    if (text.length > BACKUP_TEXT_MAX_CHARS) {
-      const { blob: slim } = await this.exportZip(true);
-      text = await zipToBase64(slim);
-      return { text, noImages: true };
-    }
-    return { text, noImages: false };
-  }
-
   // The old DataManager.exportCSV: the 20-column full export (see
   // buildFullCsv), downloaded with a BOM like the old Blob.
   async exportCsv(): Promise<{ blob: Blob; filename: string }> {
+    return this.guarded("D02", "backup.exportCsv", () => this.exportCsvInner());
+  }
+
+  private async exportCsvInner(): Promise<{ blob: Blob; filename: string }> {
     const data = await this.loadFull();
     const { csv, filename } = buildFullCsv(
       data.orders,
@@ -1139,6 +1301,10 @@ export class OrdersStore {
   // repository — nothing in the rebuild ever writes to it — so it is
   // left alone.
   async clearAllData(): Promise<void> {
+    return this.guarded("S01", "data.wipe", () => this.clearAllDataInner());
+  }
+
+  private async clearAllDataInner(): Promise<void> {
     await Promise.all([
       this.ordersRepo.clear(),
       this.invoicesRepo.clear(),
@@ -1154,11 +1320,412 @@ export class OrdersStore {
     meta.nextProductId = 1;
     await this.metaRepo.putMeta(meta);
   }
+
+  // ── Visual ZIP restore (v0.9.0) ───────────────────────────────
+  // The old ImportManager.previewJSON / _mergeIntoState /
+  // replaceFromBackup, over the Dexie repositories. The UI parses
+  // the file first (previewRestore), shows the summary, and only
+  // then calls merge or replace with the parsed data.
+
+  async previewRestore(file: File): Promise<{ summary: BackupSummary; data: LegacyBackupData }> {
+    return this.guarded("D03", "restore.preview", async () => {
+      const data = await parseLegacyBackup(file);
+      const current = await this.loadFull();
+      return {
+        summary: summarizeBackup(data, file, { ...current, trash: current.trashCount }),
+        data,
+      };
+    });
+  }
+
+  async restoreMerge(data: LegacyBackupData): Promise<RestoreResult> {
+    return this.guarded("D03", "restore.merge", () => this.restoreMergeInner(data));
+  }
+
+  private async restoreMergeInner(data: LegacyBackupData): Promise<RestoreResult> {
+    const [orders, buyers, products, invoices, meta, trash] = await Promise.all([
+      this.ordersRepo.listAll(),
+      this.buyersRepo.listAll(),
+      this.productsRepo.listAll(),
+      this.invoicesRepo.listAll(),
+      this.metaRepo.getMeta(),
+      this.trashRepo.listAll(),
+    ]);
+    const added = { orders: 0, invoices: 0, buyers: 0, products: 0, trash: 0 };
+    const skipped = { orders: 0, invoices: 0, buyers: 0, products: 0, trash: 0 };
+    const pendingImages: { key: string | number; imgData: string }[] = [];
+    const pendingProofs: { orderId: number; payId: number; imgData: string }[] = [];
+
+    // 1. Buyers — dedupe by custId (name fallback); a duplicate
+    // remaps to the existing buyer, a new one gets a fresh id.
+    const buyerIdMap = new Map<number | string, number>();
+    const newBuyers: Buyer[] = [];
+    for (const raw of legacyArray(data.buyers)) {
+      const b = normalizeBuyer(raw);
+      const key = b.custId ? `c:${b.custId}` : `n:${b.name}`;
+      const dup = [...buyers, ...newBuyers].find(
+        (x) => (x.custId ? `c:${x.custId}` : `n:${x.name}`) === key,
+      );
+      if (dup) {
+        buyerIdMap.set(raw.id as number | string, dup.id);
+        skipped.buyers++;
+        continue;
+      }
+      b.id = meta.nextBuyerId++;
+      buyerIdMap.set(raw.id as number | string, b.id);
+      newBuyers.push(b);
+      added.buyers++;
+    }
+
+    // 2. Orders — idempotent: an id that already exists is skipped,
+    // current data is never overwritten. New orders get a fresh id
+    // with buyerId remapped; photos move to the images store.
+    const orderIdMap = new Map<number | string, number>();
+    const newOrders: Order[] = [];
+    const liveOrderIds = new Set(orders.map((o) => o.id));
+    for (const raw of legacyArray(data.orders)) {
+      const rawId = raw.id as number | string;
+      if (liveOrderIds.has(Number(rawId))) {
+        orderIdMap.set(rawId, Number(rawId));
+        skipped.orders++;
+        continue;
+      }
+      const imgData = typeof raw.img === "string" ? raw.img : "";
+      const rawPayments = legacyArray(raw.payments);
+      const o = normalizeOrder(raw as unknown as LegacyOrder);
+      o.id = meta.nextOrderId++;
+      orderIdMap.set(rawId, o.id);
+      if (o.buyerId != null && buyerIdMap.has(o.buyerId)) {
+        o.buyerId = buyerIdMap.get(o.buyerId)!;
+      } else if (o.buyerId == null) {
+        const byName = [...buyers, ...newBuyers].find((x) => x.name === o.buyerName);
+        if (byName) o.buyerId = byName.id;
+      }
+      o.img = "";
+      for (const p of o.payments ?? []) {
+        const rawPay = rawPayments.find((rp) => Number(rp.id) === p.id);
+        const proof = rawPay && typeof rawPay.proofImg === "string" ? rawPay.proofImg : "";
+        if (proof) {
+          p.hasProof = true;
+          pendingProofs.push({ orderId: o.id, payId: p.id, imgData: proof });
+        }
+      }
+      if (!o.statusLog || o.statusLog.length === 0) {
+        o.statusLog = [
+          {
+            status: o.status || "ORDERED",
+            at: o.date ? `${o.date}T00:00:00.000Z` : new Date().toISOString(),
+            note: "Restore dari JSON",
+          },
+        ];
+      }
+      newOrders.push(o);
+      added.orders++;
+      if (imgData) pendingImages.push({ key: o.id, imgData });
+    }
+
+    // 3. Products — dedupe by code+name; a duplicate remaps, and a
+    // backup photo restores onto a duplicate that has none.
+    const productIdMap = new Map<number | string, number>();
+    const newProducts: Product[] = [];
+    for (const raw of legacyArray(data.products)) {
+      const p = normalizeProduct(raw);
+      const key = `${p.code}\0${p.name}`;
+      const dup = [...products, ...newProducts].find((x) => `${x.code}\0${x.name}` === key);
+      const imgData = typeof raw.img === "string" ? raw.img : "";
+      if (dup) {
+        productIdMap.set(raw.id as number | string, dup.id);
+        skipped.products++;
+        if (imgData && !(await this.imagesRepo.get(`prod-${dup.id}`))) {
+          pendingImages.push({ key: `prod-${dup.id}`, imgData });
+        }
+        continue;
+      }
+      p.id = meta.nextProductId++;
+      productIdMap.set(raw.id as number | string, p.id);
+      p.img = "";
+      newProducts.push(p);
+      added.products++;
+      if (imgData) pendingImages.push({ key: `prod-${p.id}`, imgData });
+    }
+
+    // Product references in the newly merged orders follow the map.
+    for (const o of newOrders) {
+      if (o.productId != null && productIdMap.has(o.productId)) {
+        o.productId = productIdMap.get(o.productId)!;
+      }
+    }
+
+    // 4. Invoices — skip when the number already exists; otherwise a
+    // fresh id with orderIds / buyerId remapped to local ids.
+    const invoiceIdMap = new Map<number | string, number>();
+    const newInvoices: InvoiceRef[] = [];
+    for (const raw of legacyArray(data.invoices)) {
+      const inv = normalizeInvoice(raw);
+      const existing = [...invoices, ...newInvoices].find((i) => i.invNo === inv.invNo);
+      if (existing) {
+        invoiceIdMap.set(raw.id as number | string, existing.id);
+        skipped.invoices++;
+        continue;
+      }
+      inv.id = meta.nextInvId++;
+      invoiceIdMap.set(raw.id as number | string, inv.id);
+      inv.orderIds = (inv.orderIds ?? []).map((oid) =>
+        orderIdMap.has(oid) ? orderIdMap.get(oid)! : oid,
+      );
+      if (inv.buyerId && buyerIdMap.has(inv.buyerId)) {
+        inv.buyerId = buyerIdMap.get(inv.buyerId)!;
+      } else if (!inv.buyerId) {
+        const byName = [...buyers, ...newBuyers].find((x) => x.name === inv.buyerName);
+        if (byName) inv.buyerId = byName.id;
+      }
+      newInvoices.push(inv);
+      added.invoices++;
+    }
+
+    // A merged order whose invNo belongs to an invoice that already
+    // exists joins that invoice's orderIds — otherwise it would show
+    // as invoiced but never appear in the invoice paper.
+    const modifiedInvoices = new Map<number, InvoiceRef>();
+    for (const o of newOrders) {
+      if (o.invNo == null) continue;
+      const inv = [...invoices, ...newInvoices].find((i) => i.invNo === o.invNo);
+      if (!inv || (inv.orderIds ?? []).includes(o.id)) continue;
+      inv.orderIds = [...(inv.orderIds ?? []), o.id];
+      modifiedInvoices.set(inv.id, inv);
+    }
+
+    // 5. Settings & logo only when the shop has no name yet (old
+    // rule); the current profile is never overwritten by a merge.
+    const backupSettings = (data.settings ?? {}) as Record<string, unknown>;
+    if (backupSettings && !meta.settings.name) {
+      meta.settings = { ...meta.settings, ...(backupSettings as Partial<AppSettings>) };
+    }
+    const backupMeta = (data.meta ?? {}) as Record<string, unknown>;
+    if (typeof backupMeta.logoData === "string" && backupMeta.logoData && !meta.logoData) {
+      meta.logoData = backupMeta.logoData;
+    }
+
+    // 6. Trash — a live twin wins, an existing trash id is skipped;
+    // counters stay ahead of restored trash ids so they are never reused.
+    // The live check includes the records just merged above.
+    const liveByKind: Record<string, { id: number }[]> = {
+      order: [...orders, ...newOrders],
+      invoice: [...invoices, ...newInvoices],
+      product: [...products, ...newProducts],
+      buyer: [...buyers, ...newBuyers],
+    };
+    const existingTrashIds = new Set(trash.map((t) => t.id));
+    const newTrash: LegacyTrashEntry[] = [];
+    for (const raw of legacyArray(data.trash)) {
+      const entry = raw as unknown as LegacyTrashEntry;
+      if (!entry || !entry.data || entry.data.id == null) {
+        skipped.trash++;
+        continue;
+      }
+      const live = liveByKind[entry.kind];
+      if (!live || live.some((x) => x.id === Number(entry.data.id))) {
+        skipped.trash++;
+        continue;
+      }
+      if (existingTrashIds.has(entry.id)) {
+        skipped.trash++;
+        continue;
+      }
+      const copy: LegacyTrashEntry = {
+        ...entry,
+        data: { ...entry.data },
+        meta: { ...((entry.meta as Record<string, unknown> | undefined) ?? {}) },
+      };
+      if (entry.kind === "order") {
+        const d = copy.data as unknown as LegacyOrder;
+        if (d.img) pendingImages.push({ key: Number(d.id), imgData: d.img as string });
+        (d.payments ?? []).forEach((p) => {
+          if (p.proofImg) {
+            pendingProofs.push({
+              orderId: Number(d.id),
+              payId: Number(p.id),
+              imgData: p.proofImg as string,
+            });
+            p.hasProof = true;
+            delete p.proofImg;
+          }
+        });
+        d.img = "";
+      }
+      if (entry.kind === "product") {
+        const d = copy.data as unknown as LegacyProduct;
+        if (d.img) pendingImages.push({ key: `prod-${d.id}`, imgData: d.img as string });
+        d.img = "";
+      }
+      const tMeta = copy.meta as Record<string, unknown>;
+      if (Array.isArray(tMeta.unlinkedOrderIds)) {
+        tMeta.unlinkedOrderIds = tMeta.unlinkedOrderIds.map(
+          (oid) => orderIdMap.get(oid as number | string) ?? oid,
+        );
+      }
+      if (Array.isArray(tMeta.memberInvoiceIds)) {
+        tMeta.memberInvoiceIds = tMeta.memberInvoiceIds.map(
+          (iid) => invoiceIdMap.get(iid as number | string) ?? iid,
+        );
+      }
+      const nextKey = {
+        order: "nextOrderId",
+        invoice: "nextInvId",
+        product: "nextProductId",
+        buyer: "nextBuyerId",
+      }[entry.kind] as "nextOrderId" | "nextInvId" | "nextProductId" | "nextBuyerId" | undefined;
+      if (nextKey && typeof entry.data.id === "number") {
+        meta[nextKey] = Math.max(meta[nextKey], entry.data.id + 1);
+      }
+      newTrash.push(copy);
+      added.trash++;
+    }
+
+    await this.buyersRepo.putMany(newBuyers);
+    await this.ordersRepo.putMany(newOrders);
+    await this.productsRepo.putMany(newProducts);
+    await this.invoicesRepo.putMany(newInvoices);
+    for (const inv of modifiedInvoices.values()) await this.invoicesRepo.put(inv);
+    for (const t of newTrash) await this.trashRepo.put(t);
+    for (const img of pendingImages) await this.imagesRepo.put(img.key, img.imgData);
+    for (const proof of pendingProofs) {
+      await this.imagesRepo.put(proofKey(proof.orderId, proof.payId), proof.imgData);
+    }
+    await this.metaRepo.putMeta(meta);
+    return { mode: "merge", added, skipped };
+  }
+
+  async restoreReplace(data: LegacyBackupData): Promise<RestoreResult> {
+    return this.guarded("D03", "restore.replace", () => this.restoreReplaceInner(data));
+  }
+
+  // Replace clears everything first (settings, kurs and logo survive,
+  // like the danger zone), then imports the backup with its original
+  // ids — the database is empty, so nothing collides.
+  private async restoreReplaceInner(data: LegacyBackupData): Promise<RestoreResult> {
+    await this.clearAllDataInner();
+    const meta = await this.metaRepo.getMeta();
+    const pendingImages: { key: string | number; imgData: string }[] = [];
+    const pendingProofs: { orderId: number; payId: number; imgData: string }[] = [];
+    const added = { orders: 0, invoices: 0, buyers: 0, products: 0, trash: 0 };
+
+    const orders: Order[] = [];
+    for (const raw of legacyArray(data.orders)) {
+      const imgData = typeof raw.img === "string" ? raw.img : "";
+      const rawPayments = legacyArray(raw.payments);
+      const o = normalizeOrder(raw as unknown as LegacyOrder);
+      o.img = "";
+      for (const p of o.payments ?? []) {
+        const rawPay = rawPayments.find((rp) => Number(rp.id) === p.id);
+        const proof = rawPay && typeof rawPay.proofImg === "string" ? rawPay.proofImg : "";
+        if (proof) {
+          p.hasProof = true;
+          pendingProofs.push({ orderId: o.id, payId: p.id, imgData: proof });
+        }
+      }
+      if (!o.statusLog || o.statusLog.length === 0) {
+        o.statusLog = [
+          {
+            status: o.status || "ORDERED",
+            at: o.date ? `${o.date}T00:00:00.000Z` : new Date().toISOString(),
+            note: "Restore dari JSON",
+          },
+        ];
+      }
+      orders.push(o);
+      added.orders++;
+      if (imgData) pendingImages.push({ key: o.id, imgData });
+    }
+
+    const buyers: Buyer[] = [];
+    for (const raw of legacyArray(data.buyers)) {
+      buyers.push(normalizeBuyer(raw));
+      added.buyers++;
+    }
+
+    const products: Product[] = [];
+    for (const raw of legacyArray(data.products)) {
+      const p = normalizeProduct(raw);
+      const imgData = typeof raw.img === "string" ? raw.img : "";
+      p.img = "";
+      products.push(p);
+      added.products++;
+      if (imgData) pendingImages.push({ key: `prod-${p.id}`, imgData });
+    }
+
+    const invoices: InvoiceRef[] = [];
+    for (const raw of legacyArray(data.invoices)) {
+      invoices.push(normalizeInvoice(raw));
+      added.invoices++;
+    }
+
+    const trash: LegacyTrashEntry[] = [];
+    for (const raw of legacyArray(data.trash)) {
+      const entry = raw as unknown as LegacyTrashEntry;
+      if (!entry || !entry.data || entry.data.id == null) continue;
+      const copy: LegacyTrashEntry = { ...entry, data: { ...entry.data } };
+      if (entry.kind === "order") {
+        const d = copy.data as unknown as LegacyOrder;
+        if (d.img) pendingImages.push({ key: Number(d.id), imgData: d.img as string });
+        (d.payments ?? []).forEach((p) => {
+          if (p.proofImg) {
+            pendingProofs.push({
+              orderId: Number(d.id),
+              payId: Number(p.id),
+              imgData: p.proofImg as string,
+            });
+            p.hasProof = true;
+            delete p.proofImg;
+          }
+        });
+        d.img = "";
+      }
+      if (entry.kind === "product") {
+        const d = copy.data as unknown as LegacyProduct;
+        if (d.img) pendingImages.push({ key: `prod-${d.id}`, imgData: d.img as string });
+        d.img = "";
+      }
+      trash.push(copy);
+      added.trash++;
+    }
+
+    // Counters: the backup's saved counters, or max id + 1 — never
+    // below the imported ids, so a new record never reuses one.
+    const backupMeta = (data.meta ?? {}) as Record<string, unknown>;
+    const savedNext = (key: string): number => {
+      const fromMeta = Number(backupMeta[key]);
+      const fromTop = Number((data as Record<string, unknown>)[key]);
+      return Number.isFinite(fromMeta) && fromMeta > 0
+        ? fromMeta
+        : Number.isFinite(fromTop) && fromTop > 0
+          ? fromTop
+          : 1;
+    };
+    const maxId = (rows: { id: number }[]): number =>
+      rows.reduce((m, r) => Math.max(m, r.id || 0), 0);
+    meta.nextOrderId = Math.max(savedNext("nextOrderId"), maxId(orders) + 1);
+    meta.nextInvId = Math.max(savedNext("nextInvId"), maxId(invoices) + 1);
+    meta.nextBuyerId = Math.max(savedNext("nextBuyerId"), maxId(buyers) + 1);
+    meta.nextProductId = Math.max(savedNext("nextProductId"), maxId(products) + 1);
+
+    await this.buyersRepo.putMany(buyers);
+    await this.ordersRepo.putMany(orders);
+    await this.productsRepo.putMany(products);
+    await this.invoicesRepo.putMany(invoices);
+    for (const t of trash) await this.trashRepo.put(t);
+    for (const img of pendingImages) await this.imagesRepo.put(img.key, img.imgData);
+    for (const proof of pendingProofs) {
+      await this.imagesRepo.put(proofKey(proof.orderId, proof.payId), proof.imgData);
+    }
+    await this.metaRepo.putMeta(meta);
+    return {
+      mode: "replace",
+      added,
+      skipped: { orders: 0, invoices: 0, buyers: 0, products: 0, trash: 0 },
+    };
+  }
 }
 
 // The old app's 250 MB storage limit (Storage.getStorageInfo).
 export const STORAGE_LIMIT_MB = 250;
-
-// The old copy-paste backup cap: base64 text longer than this falls
-// back to the no-photos ZIP.
-export const BACKUP_TEXT_MAX_CHARS = 5_000_000;

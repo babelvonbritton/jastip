@@ -42,10 +42,16 @@ Status: diport di v0.8.0.
   300ms — aplikasi lama menyimpan tiap keystroke; debounce supaya
   nilai setengah ketik tidak sempat jadi default baru), Selisih Kurs
   (jual − beli, mis. "+Rp5 / ¥").
-- Export Data: Export ZIP + Salin Backup (Teks) + Export CSV
-  (format 20 kolom lama, `buildFullCsv` di `src/lib/orders/csv.ts`).
-  Backup bar dipakai ulang (`BackupBar`). Import TIDAK di sini —
-  milik slice Backup UI.
+- Backup & Restore (v0.9.0): Export CSV (format 20 kolom lama,
+  `buildFullCsv` di `src/lib/orders/csv.ts`); Export ZIP tinggal di
+  bilah backup Beranda. Pulihkan dari ZIP: pilih file .zip → tabel
+  perbandingan (isi backup vs data sekarang vs yang akan ditambah
+  saat Gabung) → Gabungkan Data (semantik aplikasi lama: id yang
+  sudah ada dilewati, yang baru dapat id segar + referensi di-remap)
+  atau Ganti Semua Data (konfirmasi kedua; pengaturan + kurs +
+  logo dipertahankan, tidak men-seed ulang). Salin Backup (Teks)
+  DIHAPUS di v0.9.0 (Rein) — tidak ada lagi jalur impor teks.
+  Logika di `src/lib/backup/restore.ts`, UI `RestoreSection.tsx`.
 - Zona bahaya: konfirmasi ganda (lama: `clearAllData`); hapus
   PERMANEN (bukan ke Sampah) — pesanan/invoice/pembeli/produk/foto/
   sampah, id direset ke 1; pengaturan toko + kurs + logo + ops
@@ -54,12 +60,16 @@ Status: diport di v0.8.0.
   `metaRepo.exists()` di `store.load()` — tabel orders kosong +
   meta masih ada = sudah pernah dipakai, bukan first run).
 - Informasi Aplikasi: Versi (dari `package.json`), IDB Schema
-  (Dexie v11 → IDB 110), Data di Memori (hitungan penuh),
-  "Dibuat oleh Rein Arzenia" (verbatim dari aplikasi lama).
+  (Dexie v12 → IDB 120), Data di Memori (hitungan penuh),
+  "© {tahun} Alzam A. Hak cipta dilindungi." Baris "Dibuat oleh
+  Rein Arzenia" DIHAPUS di v0.9.0 (Rein).
+- Log Error (v0.9.0): log error tahan lama di IndexedDB (retensi
+  7 hari, maks 500, auto-purge tiap tulis) — kode + operasi + nama
+  error saja, tanpa teks personal. `src/lib/errors/` +
+  `ErrorLogSection.tsx`.
 
 ## Yang TIDAK diport di slice ini (nanti)
 
-- Import CSV + drop zone → slice Backup UI.
 - Kartu Arsip ("Pesanan berusia lebih dari 1 tahun...") dan kartu
   bersih-bersih foto ("Foto... lebih dari 6 bulan...") → slice Arsip.
 - Kartu cek integritas ("Cek Integritas Data") → belum dijadwalkan.

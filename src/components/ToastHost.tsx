@@ -31,7 +31,7 @@ export default function ToastHost() {
         <div
           key={t.id}
           role="status"
-          className="max-w-full rounded-full bg-ink px-4 py-2 text-sm font-medium text-white shadow-lg animate-screen-enter"
+          className="max-w-full rounded-full bg-ink px-4 py-2 text-sm font-medium text-white shadow-lg animate-screen-enter dark:bg-cream dark:text-ink"
         >
           {t.message}
         </div>

@@ -113,36 +113,3 @@ export function parseLegacyBackupJson(text: string): LegacyBackupData {
   }
   return { ...data, trash: data.trash ?? [] };
 }
-
-// Accepts pasted backup text: a base64 ZIP, or raw JSON.
-export async function parseLegacyBackupText(text: string): Promise<LegacyBackupData> {
-  const trimmed = text.trim();
-  if (trimmed.startsWith("{")) {
-    return parseLegacyBackupJson(trimmed);
-  }
-  return parseLegacyBackup(base64ToUint8Array(trimmed));
-}
-
-// Encodes a ZIP blob as base64 text for the copy-paste backup path.
-export async function zipToBase64(blob: Blob): Promise<string> {
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  let binary = "";
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(binary);
-}
-
-export function base64ToUint8Array(base64: string): Uint8Array {
-  const cleaned = base64.replace(/\s+/g, "");
-  if (!/^[A-Za-z0-9+/=]*$/.test(cleaned) || cleaned.length % 4 !== 0) {
-    throw new Error("Teks backup bukan base64 yang valid.");
-  }
-  const binary = atob(cleaned);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes;
-}

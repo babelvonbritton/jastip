@@ -149,16 +149,6 @@ describe("settings store", () => {
     expect(text.startsWith(FULL_CSV_HEADER)).toBe(true);
   });
 
-  it("buildBackupText returns the ZIP as base64 text with photos", async () => {
-    const { store } = await freshStore();
-    await store.load();
-    const { text, noImages } = await store.buildBackupText();
-    expect(noImages).toBe(false);
-    expect(text.length).toBeGreaterThan(100);
-    // Base64 of a ZIP: decodes to PK..
-    expect(atob(text).startsWith("PK")).toBe(true);
-  });
-
   it("clearAllData wipes everything, keeps settings, and does not re-seed", async () => {
     const { store } = await freshStore();
     await store.load();
@@ -200,8 +190,9 @@ describe("SettingsView", () => {
     await waitFor(() => expect(screen.getByText(/8 pesanan · 1 invoice/)).toBeTruthy());
     expect(screen.getByText(/Selisih Kurs:/)).toBeTruthy();
     expect(screen.getByText("+Rp5 / ¥")).toBeTruthy();
-    expect(screen.getByText("v110 (Dexie v11)")).toBeTruthy();
-    expect(screen.getByText("Dibuat oleh Rein Arzenia")).toBeTruthy();
+    expect(screen.getByText("v120 (Dexie v12)")).toBeTruthy();
+    expect(screen.getByText(/Alzam A\. Hak cipta dilindungi/)).toBeTruthy();
+    expect(screen.queryByText(/Dibuat oleh/)).toBeNull();
     expect(screen.getByText("Kebijakan Privasi")).toBeTruthy();
     expect(screen.getByText("Syarat & Ketentuan")).toBeTruthy();
   });

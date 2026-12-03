@@ -225,7 +225,7 @@ export default function CustomersView({
                         </span>
                         {shownLogs.map((cl, i) => (
                           <span key={`${cl.at}-${i}`} className="block">
-                            <AppIcon name="edit" size={11} /> {cl.field} — {formatChangeLogDate(cl.at)}
+                            <AppIcon name="edit" size={11} /> {cl.field} · {formatChangeLogDate(cl.at)}
                           </span>
                         ))}
                         {moreLogs > 0 ? <span className="opacity-60">+{moreLogs} perubahan lainnya</span> : null}
