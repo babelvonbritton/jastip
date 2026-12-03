@@ -173,4 +173,4 @@ Rein's report: tab transitions felt heavy, "like the app is heavy on performance
 | tests | done | `npm test` 82/82. |
 | build | done | `next build` exit 0, static export (default basePath `/jastip`; asset URLs `/jastip/_next/static/...` confirmed). Custom-domain build `JASTIP_BASE_PATH=""` also exit 0, root-relative assets, zero `/jastip` references. |
 | smoke test | done | Playwright vs built export under /jastip at 390px, exit 0: **31/31 pass** (`~/workspace/jastip-v033-smoke.mjs` — the v0.3.2 suite with visibility checks) + 360px overflow/nav sanity. Frame probes: animation replays (opacity curve above); remaining first-frame gaps are raster-bound on this VM (no longtasks), also present for modal open/close. Root build smoke (`/tmp/root-smoke2.mjs`): orders render at `/`, Invoice tab shows #INV1, Beranda hidden, zero failed requests, zero console errors. |
-| push | pending | |
+| push | done | Direct push to main (authorized): commit 93e9894, deploy workflow run 47007692914 completed success. Live site verified: https://babelvonbritton.github.io/jastip/ serves v0.3.3 (HTTP 200). |
