@@ -130,9 +130,17 @@ export default function BerandaShell() {
 
   return (
     <>
-      <div key={activeTab} className="animate-screen-enter">
-        {activeTab === "beranda" && (
-          <section id="beranda" aria-labelledby="judul-beranda">
+      {/* All four screens stay mounted and only the active one is
+          shown (display:none, like the old app's .screen elements).
+          Re-mounting on every switch (key={activeTab}) froze the UI
+          for ~200ms inside the click — the "heavy" feel Rein
+          reported — because the whole screen rendered synchronously
+          before the first animated frame. Toggling visibility is a
+          cheap class change; the enter animation replays because the
+          class is re-added when the screen is shown. Filter/search
+          state also survives a switch now. */}
+      <div className={activeTab === "beranda" ? "animate-screen-enter" : "hidden"}>
+        <section id="beranda" aria-labelledby="judul-beranda">
             <header className="sticky top-0 z-40 -mx-4 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur-sm">
               <h1 id="judul-beranda" className="font-serif text-lg font-bold leading-6 text-maroon-deep">
                 Beranda
@@ -176,10 +184,10 @@ export default function BerandaShell() {
               </ul>
             </section>
           </section>
-        )}
-        {activeTab === "invoice" &&
-          (data ? (
-            <InvoicesScreen
+      </div>
+      <div className={activeTab === "invoice" ? "animate-screen-enter" : "hidden"}>
+        {data ? (
+          <InvoicesScreen
               data={data}
               store={store}
               onRefresh={refresh}
@@ -187,25 +195,25 @@ export default function BerandaShell() {
               previewRequest={invoicePreviewRequest}
               onPreviewRequestConsumed={() => setInvoicePreviewRequest(null)}
             />
-          ) : (
-            <p className="py-10 text-center text-sm text-muted">Memuat...</p>
-          ))}
-        {activeTab === "omzet" && (
-          <PlaceholderScreen
+        ) : (
+          <p className="py-10 text-center text-sm text-muted">Memuat...</p>
+        )}
+      </div>
+      <div className={activeTab === "omzet" ? "animate-screen-enter" : "hidden"}>
+        <PlaceholderScreen
             title="Omzet"
             sub="Profit & Operasional"
             text="Ringkasan pemasukan dan keuntungan dari pesanan yang sudah selesai."
             headingId="judul-omzet"
           />
-        )}
-        {activeTab === "setting" && (
-          <PlaceholderScreen
+      </div>
+      <div className={activeTab === "setting" ? "animate-screen-enter" : "hidden"}>
+        <PlaceholderScreen
             title="Setting"
             sub="Toko & Data"
             text="Pengaturan toko, kurs, impor CSV, dan manajemen data."
             headingId="judul-setting"
           />
-        )}
       </div>
       <BottomNav
         activeTab={activeTab}

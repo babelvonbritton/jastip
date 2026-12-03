@@ -242,7 +242,7 @@ export default function OrdersScreen({
     : "—";
 
   return (
-    <div className="animate-screen-enter">
+    <div>
       <BackupBar
         store={store}
         lastBackupLabel={lastBackupLabel}

@@ -26,6 +26,33 @@ ada server, tidak ada secret.
 Untuk mengaktifkan Pages di repo: Settings → Pages → Build and deployment →
 Source: GitHub Actions.
 
+## Pindah ke domain sendiri (nanti)
+
+Aplikasi ini sudah siap pindah ke `jastipshu.my.id` kapan saja — tidak ada
+yang perlu diubah di kode. Yang berubah hanya konfigurasi saat deploy:
+
+1. **DNS (Cloudflare):** CNAME `jastipshu.my.id` → `babelvonbritton.github.io`,
+   proxied (awan oranye). SSL mode **Full** (bukan Full strict) sampai GitHub
+   selesai menerbitkan sertifikat untuk domain itu; setelahnya boleh
+   diperketat ke Full (strict).
+2. **GitHub:** repo Settings → Pages → Custom domain → `jastipshu.my.id`,
+   lalu nyalakan Enforce HTTPS.
+3. **Build:** jalankan workflow Deploy lewat workflow_dispatch dengan
+   `base_path` kosong (`""`) — itu membangun dengan `basePath ""` sehingga
+   semua rute dan aset jadi root-relative. Tambahkan juga file `public/CNAME`
+   berisi satu baris `jastipshu.my.id` supaya Pages mengikat domain itu
+   (jangan ditambahkan sebelum DNS dan Pages siap, karena CNAME langsung
+   mengaktifkan domainnya).
+4. **Data:** origin berubah (`github.io` → `jastipshu.my.id`), jadi IndexedDB
+   di origin baru masih kosong — Shu memulihkan backup ZIP-nya di alamat
+   baru, jalur migrasi yang sama seperti pindah dari file lokal ke github.io.
+   Biarkan situs github.io tetap live sampai migrasinya selesai.
+
+Bukti switch-nya bekerja: build dengan `JASTIP_BASE_PATH="" npm run build`
+menghasilkan `out/` yang bisa disajikan dari root (`/`), tanpa satupun
+referensi `/jastip` — diverifikasi dengan smoke test Playwright (daftar
+pesanan tampil, tab Invoice menampilkan #INV1, tanpa request gagal).
+
 ## Format backup (kontrak impor dari aplikasi lama)
 
 Backup dari aplikasi single-file (v18.16.9) adalah file ZIP dengan satu
