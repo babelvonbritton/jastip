@@ -160,6 +160,27 @@ export default function OrderFormModal({
   const [photoPreview, setPhotoPreview] = useState("");
   const [photoDeleted, setPhotoDeleted] = useState(false);
   const [suggestions, setSuggestions] = useState<Product[]>([]);
+  const suggestRef = useRef<HTMLDivElement>(null);
+
+  // The suggestions panel is a top-layer popover anchored to the code
+  // input (see .suggest-anchor/.suggest-panel): the old absolute panel
+  // was clipped by the section's overflow-hidden collapse wrapper.
+  // Shown programmatically while matches exist; auto light-dismiss
+  // (Escape / outside click) closes it, typing again reopens it.
+  useEffect(() => {
+    const panel = suggestRef.current;
+    if (!panel) return;
+    const isOpen = panel.matches(":popover-open");
+    if (suggestions.length > 0 && !isOpen) {
+      try {
+        panel.showPopover();
+      } catch {
+        // Already open.
+      }
+    } else if (suggestions.length === 0 && isOpen) {
+      panel.hidePopover();
+    }
+  }, [suggestions]);
   const [sections, setSections] = useState<Record<SectionKey, boolean>>({
     customer: true,
     harga: true,
@@ -592,7 +613,7 @@ export default function OrderFormModal({
           open={sections.harga}
           onToggle={() => setSections((s) => ({ ...s, harga: !s.harga }))}
         >
-          <div className="relative">
+          <div className="relative suggest-anchor">
             <label className={labelCls} htmlFor="o-code">Kode Produk</label>
             <input
               id="o-code"
@@ -602,21 +623,23 @@ export default function OrderFormModal({
               placeholder="B-121"
               autoComplete="off"
             />
-            {suggestions.length > 0 ? (
-              <div className="absolute inset-x-0 top-full z-20 mt-1 divide-y divide-line overflow-hidden rounded-lg border border-line bg-cream shadow-lg animate-csel-in">
-                {suggestions.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => pickProduct(p)}
-                    className="block w-full px-3 py-2.5 text-left hover:bg-paper motion-safe:transition-colors"
-                  >
-                    <span className="block text-sm font-bold text-maroon-deep">{p.code}</span>
-                    <span className="block text-xs text-muted">{p.name}</span>
-                  </button>
-                ))}
-              </div>
-            ) : null}
+            <div
+              ref={suggestRef}
+              popover="auto"
+              className="csel-popover suggest-panel divide-y divide-line"
+            >
+              {suggestions.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => pickProduct(p)}
+                  className="block w-full px-3 py-2.5 text-left hover:bg-paper motion-safe:transition-colors"
+                >
+                  <span className="block text-sm font-bold text-maroon-deep">{p.code}</span>
+                  <span className="block text-xs text-muted">{p.name}</span>
+                </button>
+              ))}
+            </div>
           </div>
           <div>
             <label className={labelCls} htmlFor="o-jpy">

@@ -3,6 +3,13 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import SearchableSelect from "@/components/SearchableSelect";
 
+// NOTE: jsdom has no Popover API (no showPopover, no popoverTarget
+// activation), so the panel never opens here and its options are
+// hidden from role queries. These tests therefore query options with
+// { hidden: true } and cover the option/filter/pick logic; the
+// popover opening, clipping and Escape behaviour are covered by the
+// Playwright smoke test in a real browser instead.
+
 afterEach(cleanup);
 
 const OPTIONS = [
@@ -18,7 +25,7 @@ describe("SearchableSelect (customer picker)", () => {
     );
     fireEvent.click(getByRole("button", { name: "— Pilih atau isi manual —" }));
     expect(getByPlaceholderText("Ketik untuk cari customer...")).toBeTruthy();
-    const options = getAllByRole("option");
+    const options = getAllByRole("option", { hidden: true });
     expect(options).toHaveLength(3);
     // Roomy (min-height 44px) and divided (border-bottom on every
     // option but the last), like the old app's csel-opt.
@@ -38,9 +45,9 @@ describe("SearchableSelect (customer picker)", () => {
     fireEvent.change(getByPlaceholderText("Ketik untuk cari customer..."), {
       target: { value: "sarah" },
     });
-    expect(getAllByRole("option")).toHaveLength(1);
+    expect(getAllByRole("option", { hidden: true })).toHaveLength(1);
     expect(queryByText("Budi (Jakarta)")).toBeNull();
-    fireEvent.click(getByRole("option", { name: "Sarah (Surabaya)" }));
+    fireEvent.click(getByRole("option", { name: "Sarah (Surabaya)", hidden: true }));
     expect(onChange).toHaveBeenCalledWith("4");
     expect(queryByText("Tidak ada hasil")).toBeNull();
   });
@@ -61,6 +68,6 @@ describe("SearchableSelect (customer picker)", () => {
       <SearchableSelect value="5" onChange={() => {}} options={OPTIONS} />,
     );
     fireEvent.click(getByRole("button", { name: "Budi (Jakarta)" }));
-    expect(getByRole("option", { name: "Budi (Jakarta)" }).getAttribute("aria-selected")).toBe("true");
+    expect(getByRole("option", { name: "Budi (Jakarta)", hidden: true }).getAttribute("aria-selected")).toBe("true");
   });
 });
