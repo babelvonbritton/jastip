@@ -24,6 +24,7 @@ import {
 } from "../db/repositories";
 import type { LegacyBackupData, LegacyTrashEntry } from "../db/types";
 import { buildLegacyBackup } from "../backup/legacy";
+import type { OpsEntry } from "../omzet/profit";
 import type {
   Buyer,
   InvoiceRef,
@@ -760,5 +761,24 @@ export class OrdersStore {
     meta.settings.lastBackup = now;
     await this.metaRepo.putMeta(meta);
     return now;
+  }
+
+  // OpsManager.saveOpsEntry: one ops record (per month or per batch)
+  // is written into meta on every change, like the old app's
+  // Storage.saveMeta() after each keystroke. The screen keeps its own
+  // local copy for display, so no refresh is needed after a save.
+  async saveOps(mode: "month" | "batch", key: string, ops: OpsEntry): Promise<void> {
+    const meta = await this.metaRepo.getMeta();
+    if (mode === "batch") meta.opsBatch[key] = ops;
+    else meta.ops[key] = ops;
+    await this.metaRepo.putMeta(meta);
+  }
+
+  // OpsManager.setOpsMode: the Per Bulan / Per Batch toggle survives
+  // a reload because it is stored in meta, like the old _opsMode.
+  async saveOpsMode(mode: string): Promise<void> {
+    const meta = await this.metaRepo.getMeta();
+    meta._opsMode = mode;
+    await this.metaRepo.putMeta(meta);
   }
 }

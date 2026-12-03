@@ -9,6 +9,7 @@ import BottomNav, { type TabId } from "@/components/BottomNav";
 import ToastHost from "@/components/ToastHost";
 import InvoicesScreen from "@/features/invoices/InvoicesScreen";
 import InvoiceFormModal, { type InvoiceFormState } from "@/features/invoices/InvoiceFormModal";
+import OmzetScreen from "@/features/omzet/OmzetScreen";
 import OrdersScreen from "./OrdersScreen";
 import OrderFormModal, { type OrderFormState } from "./OrderFormModal";
 import PaymentModal from "./PaymentModal";
@@ -200,12 +201,11 @@ export default function BerandaShell() {
         )}
       </div>
       <div className={activeTab === "omzet" ? "animate-screen-enter" : "hidden"}>
-        <PlaceholderScreen
-            title="Omzet"
-            sub="Profit & Operasional"
-            text="Ringkasan pemasukan dan keuntungan dari pesanan yang sudah selesai."
-            headingId="judul-omzet"
-          />
+        {data ? (
+          <OmzetScreen data={data} store={store} onRefresh={refresh} />
+        ) : (
+          <p className="py-10 text-center text-sm text-muted">Memuat...</p>
+        )}
       </div>
       <div className={activeTab === "setting" ? "animate-screen-enter" : "hidden"}>
         <PlaceholderScreen
