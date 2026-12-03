@@ -9,6 +9,7 @@ import {
   type FilterInput,
 } from "@/lib/orders/filters";
 import type { Buyer, InvoiceRef, Order } from "@/lib/orders/types";
+import { STATUSES, STATUS_LABELS, SUBTABS } from "@/lib/orders/types";
 
 function order(partial: Partial<Order> = {}): Order {
   return {
@@ -126,6 +127,38 @@ describe("sortOrders", () => {
       order({ id: 3, status: "ORDERED", date: "2025-04-05" }),
     ]);
     expect(sorted.map((o) => o.id)).toEqual([3, 2, 1]);
+  });
+});
+
+// OTW HC (v0.12.0, ported from old v18.17.0): directly after OTW CS
+// in every selector, equal hierarchy, never a terminal status.
+describe("OTW HC", () => {
+  it("sits directly after OTW CS in STATUSES, labels, and subtabs", () => {
+    expect(STATUSES.indexOf("OTW HC")).toBe(STATUSES.indexOf("OTW CS") + 1);
+    expect(STATUS_LABELS["OTW HC"]).toBe("OTW HC");
+    const values = SUBTABS.map((s) => s.value);
+    expect(values.indexOf("OTW HC")).toBe(values.indexOf("OTW CS") + 1);
+  });
+
+  it("sorts right after OTW CS and before DELIVERED", () => {
+    const sorted = sortOrders([
+      order({ id: 1, status: "DELIVERED", date: "2025-04-05" }),
+      order({ id: 2, status: "OTW HC", date: "2025-04-01" }),
+      order({ id: 3, status: "OTW CS", date: "2025-04-05" }),
+      order({ id: 4, status: "OTW HC", date: "2025-04-05" }),
+    ]);
+    expect(sorted.map((o) => o.id)).toEqual([3, 4, 2, 1]);
+  });
+
+  it("filters by the OTW HC subtab", () => {
+    const orders = [
+      order({ id: 1, status: "OTW HC", date: "2025-04-05" }),
+      order({ id: 2, status: "OTW CS", date: "2025-04-05" }),
+      order({ id: 3, status: "DELIVERED", date: "2025-04-05" }),
+    ];
+    expect(
+      applyOrderFilters(input({ orders, status: "OTW HC" })).map((o) => o.id),
+    ).toEqual([1]);
   });
 });
 

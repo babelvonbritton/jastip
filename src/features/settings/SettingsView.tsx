@@ -35,20 +35,16 @@ function Section({
   children,
   dirty = false,
   action,
-  id,
 }: {
   title: string;
   icon: IconName;
   children?: React.ReactNode;
   dirty?: boolean;
   action?: React.ReactNode;
-  // Anchor id for jump-to-section (the Backup module entry scrolls
-  // here). scroll-mt keeps the section clear of the sticky header.
-  id?: string;
 }) {
   const hasBody = children != null;
   return (
-    <section id={id} className="mb-4 scroll-mt-24 rounded-xl border border-line bg-cream p-4 shadow-sm">
+    <section className="mb-4 rounded-xl border border-line bg-cream p-4 shadow-sm">
       <h2
         className={`flex items-center gap-2 text-sm font-bold text-maroon-deep ${
           hasBody ? "mb-3" : ""
@@ -112,28 +108,16 @@ export default function SettingsView({
   data,
   store,
   onRefresh,
-  scrollToSection,
-  onScrollToSectionConsumed,
+  onOpenArchive,
 }: {
   data: OrdersData;
   store: OrdersStore;
   onRefresh: () => Promise<unknown>;
-  // Jump target requested by the shell (the Backup module entry).
-  // Consumed once the scroll lands.
-  scrollToSection?: string | null;
-  onScrollToSectionConsumed?: () => void;
+  // Opens the Arsip screen (owned by the shell, like Sampah): the
+  // old app kept its archive cards in Settings, so this is Arsip's
+  // primary home now that the Beranda module list is gone (v0.12.0).
+  onOpenArchive: () => void;
 }) {
-  // The shell's scroll-to-top effect runs after this component's
-  // effects in the same commit, so the jump is deferred a macrotask
-  // — otherwise the top-scroll would undo it.
-  useEffect(() => {
-    if (scrollToSection !== "backup") return;
-    const t = window.setTimeout(() => {
-      document.getElementById("backup-restore")?.scrollIntoView();
-      onScrollToSectionConsumed?.();
-    }, 0);
-    return () => window.clearTimeout(t);
-  }, [scrollToSection, onScrollToSectionConsumed]);
   const [view, setView] = useState<"main" | "privacy" | "terms">("main");
   const [counts, setCounts] = useState<{
     orders: number;
@@ -141,6 +125,7 @@ export default function SettingsView({
     buyers: number;
     products: number;
     trash: number;
+    archived: number;
   } | null>(null);
   const [storage, setStorage] = useState<{
     usedMB: number;
@@ -157,6 +142,9 @@ export default function SettingsView({
   const [city, setCity] = useState(settings.city);
   const [tag, setTag] = useState(settings.tag);
   const [logo, setLogo] = useState(data.meta.logoData || "");
+  // Confirm before removing the shop logo from the profile (it only
+  // takes effect when the profile is saved).
+  const [logoConfirm, setLogoConfirm] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const logoInputRef = useRef<HTMLInputElement>(null);
@@ -193,8 +181,12 @@ export default function SettingsView({
   const [wiping, setWiping] = useState(false);
 
   async function loadStats() {
-    const [c, s] = await Promise.all([store.counts(), store.getStorageInfo()]);
-    setCounts(c);
+    const [c, s, archived] = await Promise.all([
+      store.counts(),
+      store.getStorageInfo(),
+      store.listArchivedOrders(),
+    ]);
+    setCounts({ ...c, archived: archived.length });
     setStorage(s);
   }
 
@@ -400,7 +392,7 @@ export default function SettingsView({
               {logo ? (
                 <button
                   type="button"
-                  onClick={() => setLogo("")}
+                  onClick={() => setLogoConfirm(true)}
                   className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-[#dc2626] motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
                 >
                   <AppIcon name="trash" size={14} />
@@ -566,7 +558,7 @@ export default function SettingsView({
           </p>
         </Section>
 
-        <Section title="Backup &amp; Restore" icon="download" id="backup-restore">
+        <Section title="Backup &amp; Restore" icon="download">
           <div className="flex flex-col items-start gap-2">
             <button
               type="button"
@@ -596,6 +588,35 @@ export default function SettingsView({
               }}
               onLogChanged={() => setLogNonce((n) => n + 1)}
             />
+          </div>
+        </Section>
+
+        {/* Arsip (old Settings archive cards, v18.16.9 L2024-2090):
+            the old app kept archiving in Settings, so this section is
+            Arsip's primary home — it opens the Arsip screen, where the
+            archive-old + photo-cleanup cards live. */}
+        <Section title="Arsip" icon="archive">
+          <p className="text-sm leading-relaxed text-ink2">
+            Pesanan terarsip tidak muncul di daftar aktif. Invoice, profit, dan
+            customer tetap utuh, dan arsip bisa dikembalikan kapan saja.
+          </p>
+          <p className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-amber-pale px-2 py-1 text-xs font-bold text-maroon-deep">
+            <AppIcon name="archive" size={14} />
+            {counts === null
+              ? "Menghitung..."
+              : counts.archived > 0
+                ? `${counts.archived} pesanan terarsip`
+                : "Belum ada pesanan terarsip"}
+          </p>
+          <div className="mt-3">
+            <button
+              type="button"
+              onClick={onOpenArchive}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-maroon px-4 py-2 text-sm font-bold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+            >
+              <AppIcon name="archive" size={16} />
+              Buka Arsip
+            </button>
           </div>
         </Section>
 
@@ -670,6 +691,36 @@ export default function SettingsView({
           <ErrorLogSection store={store} refreshKey={logNonce} />
         </Section>
       </div>
+
+      <Modal
+        open={logoConfirm}
+        onClose={() => setLogoConfirm(false)}
+        title="Hapus Logo?"
+      >
+        <p className="text-sm leading-relaxed text-ink2">
+          Logo toko akan dihapus dari profil saat perubahan disimpan — kertas
+          invoice kembali tanpa logo. Logo bisa diunggah lagi kapan saja.
+        </p>
+        <div className="mt-4 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => setLogoConfirm(false)}
+            className="inline-flex min-h-11 items-center rounded-lg border border-line bg-cream px-4 py-2 text-sm font-semibold text-ink motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setLogo("");
+              setLogoConfirm(false);
+            }}
+            className="inline-flex min-h-11 items-center rounded-lg bg-[#dc2626] px-4 py-2 text-sm font-bold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+          >
+            Hapus Logo
+          </button>
+        </div>
+      </Modal>
 
       <Modal
         open={dangerStep === "first"}

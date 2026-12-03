@@ -27,6 +27,9 @@ export const STATUS_BADGE: Record<OrderStatus, string> = {
   "OTW ID": "bg-[#fce7f3] text-[#9d174d]",
   "WR ID": "bg-[#ede9fe] text-[#5b21b6]",
   "OTW CS": "bg-[#fef3c7] text-[#92400e]",
+  // OTW HC (old v18.17.0, b-otwhc): pale teal bg + teal text, like
+  // the old app — not the amber OTW CS chip.
+  "OTW HC": "bg-[#f0fdfa] text-[#0d9488]",
   DELIVERED: "bg-[#d1fae5] text-[#065f46]",
   CANCELED: "bg-[#fee2e2] text-[#991b1b]",
 };

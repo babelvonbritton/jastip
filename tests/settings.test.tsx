@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "fake-indexeddb/auto";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { JastipDatabase } from "@/lib/db/index";
 import { OrdersStore } from "@/lib/orders/store";
 import { SEED } from "@/lib/orders/seed";
@@ -186,7 +186,7 @@ describe("SettingsView", () => {
   it("shows full counts, the kurs diff, and the app info", async () => {
     const { store } = await freshStore();
     const data = await store.load();
-    render(<SettingsView data={data} store={store} onRefresh={async () => {}} />);
+    render(<SettingsView data={data} store={store} onRefresh={async () => {}} onOpenArchive={() => {}} />);
     await waitFor(() => expect(screen.getByText(/8 pesanan · 1 invoice/)).toBeTruthy());
     expect(screen.getByText(/Selisih Kurs:/)).toBeTruthy();
     expect(screen.getByText("+Rp5 / ¥")).toBeTruthy();
@@ -200,7 +200,7 @@ describe("SettingsView", () => {
   it("dark toggle flips .dark and persists in meta.settings", async () => {
     const { store } = await freshStore();
     const data = await store.load();
-    render(<SettingsView data={data} store={store} onRefresh={async () => {}} />);
+    render(<SettingsView data={data} store={store} onRefresh={async () => {}} onOpenArchive={() => {}} />);
     const toggle = screen.getByRole("switch", { name: "Mode Gelap" });
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(toggle);
@@ -214,7 +214,7 @@ describe("SettingsView", () => {
   it("editing the shop name enables Simpan and shows Tersimpan", async () => {
     const { store } = await freshStore();
     const data = await store.load();
-    render(<SettingsView data={data} store={store} onRefresh={async () => {}} />);
+    render(<SettingsView data={data} store={store} onRefresh={async () => {}} onOpenArchive={() => {}} />);
     const save = screen.getByRole("button", { name: /Simpan/ });
     expect(save.hasAttribute("disabled")).toBe(true);
     fireEvent.change(screen.getByLabelText("Nama Toko"), {
@@ -230,7 +230,7 @@ describe("SettingsView", () => {
   it("danger zone: confirm 1 -> Lanjut keeps confirm 2 open (no stale close)", async () => {
     const { store } = await freshStore();
     const data = await store.load();
-    render(<SettingsView data={data} store={store} onRefresh={async () => {}} />);
+    render(<SettingsView data={data} store={store} onRefresh={async () => {}} onOpenArchive={() => {}} />);
     fireEvent.click(
       screen.getByRole("button", { name: "Hapus Pesanan, Invoice & Customer" }),
     );
@@ -253,7 +253,7 @@ describe("SettingsView", () => {
   it("privacy page opens and goes back", async () => {
     const { store } = await freshStore();
     const data = await store.load();
-    render(<SettingsView data={data} store={store} onRefresh={async () => {}} />);
+    render(<SettingsView data={data} store={store} onRefresh={async () => {}} onOpenArchive={() => {}} />);
     fireEvent.click(screen.getByText("Kebijakan Privasi"));
     await waitFor(() =>
       expect(
@@ -262,5 +262,47 @@ describe("SettingsView", () => {
     );
     fireEvent.click(screen.getByText("Kembali ke Setting"));
     await waitFor(() => expect(screen.getByText("Info Toko")).toBeTruthy());
+  });
+
+  // Arsip's primary home (v0.12.0): the Settings section opens the
+  // same ArchiveView the buried Beranda module entry used to open.
+  it("Arsip section shows the archived count and opens the Arsip screen", async () => {
+    const { store } = await freshStore();
+    const data = await store.load();
+    const onOpenArchive = vi.fn();
+    render(
+      <SettingsView data={data} store={store} onRefresh={async () => {}} onOpenArchive={onOpenArchive} />,
+    );
+    await waitFor(() => expect(screen.getByText("Belum ada pesanan terarsip")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Buka Arsip" }));
+    expect(onOpenArchive).toHaveBeenCalledTimes(1);
+  });
+
+  // Hapus Logo (v0.12.0): destructive actions need a confirm — the
+  // logo used to be cleared on a single tap with no dialog.
+  it("Hapus Logo asks for confirmation before clearing the logo", async () => {
+    const { store } = await freshStore();
+    await store.saveLogo("data:image/png;base64,AAAA");
+    const data = await store.load();
+    render(<SettingsView data={data} store={store} onRefresh={async () => {}} onOpenArchive={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Hapus Logo" }));
+    await waitFor(() => expect(screen.getByText("Hapus Logo?")).toBeTruthy());
+    // Cancel keeps the logo: the profile stays clean (Simpan disabled).
+    // (The dialog stays mounted through its 220ms exit animation, so
+    // the assertion is on dialog.open, not on the text disappearing.)
+    fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+    await new Promise((r) => setTimeout(r, 600));
+    const dlg = screen.queryByText("Hapus Logo?")?.closest("dialog");
+    expect(dlg == null || (dlg as HTMLDialogElement).open === false).toBe(true);
+    expect(screen.getByRole("button", { name: /Simpan/ }).hasAttribute("disabled")).toBe(true);
+    // Confirm marks the profile dirty (Simpan enabled) for the save.
+    fireEvent.click(screen.getByRole("button", { name: "Hapus Logo" }));
+    await waitFor(() => expect(screen.getByText("Hapus Logo?")).toBeTruthy());
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Hapus Logo" }).find((b) => b.closest("dialog"))!,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Simpan/ }).hasAttribute("disabled")).toBe(false),
+    );
   });
 });
