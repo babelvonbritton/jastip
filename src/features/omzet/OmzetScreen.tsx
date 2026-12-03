@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import BackupBar, { downloadBlob } from "@/components/BackupBar";
 import { FadeMarquee } from "@/components/FadeMarquee";
+import Lightbox from "@/components/Lightbox";
 import { ScrollHint, useScrollEdges } from "@/components/ScrollHint";
 import { AppIcon, type IconName } from "@/components/icons";
 import SearchableSelect from "@/components/SearchableSelect";
@@ -174,9 +175,15 @@ function ProfitBox({
 function Ptbl({ head, widths, moneyFrom, children }: { head: string[]; widths: number[]; moneyFrom: number; children: ReactNode }) {
   const tblScroll = useScrollEdges();
   const total = widths.reduce((a, b) => a + b, 0);
+  // The hint is a SIBLING of the scroll element, never a child of
+  // it: an absolutely-positioned descendant of a scroller scrolls
+  // with the content, so a hint inside the scroller drifts
+  // mid-table once scrolled (v0.10.1, Omzet Per Batch — the chevron
+  // sat over the ¥/KB column instead of at the right edge).
   return (
-    <div ref={tblScroll.scrollRef} className="relative overflow-x-auto">
-      <table className={`ptbl border-collapse text-sm ${moneyFrom === 2 ? "ptbl-m2" : "ptbl-m3"}`} style={{ width: total }}>
+    <div className="relative">
+      <div ref={tblScroll.scrollRef} className="overflow-x-auto">
+        <table className={`ptbl border-collapse text-sm ${moneyFrom === 2 ? "ptbl-m2" : "ptbl-m3"}`} style={{ width: total }}>
         <colgroup>
           {widths.map((w, i) => (
             <col key={i} style={{ width: w }} />
@@ -198,6 +205,7 @@ function Ptbl({ head, widths, moneyFrom, children }: { head: string[]; widths: n
         </thead>
         <tbody>{children}</tbody>
       </table>
+      </div>
       <ScrollHint
         fadeTo="var(--color-cream)"
         atStart={tblScroll.atStart}
@@ -1295,7 +1303,6 @@ function MutationView({
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [pages, setPages] = useState(1);
   const [proofImg, setProofImg] = useState<string | null>(null);
-  const proofRef = useRef<HTMLDialogElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
   // Search debounces 180ms, like the other screens.
@@ -1307,14 +1314,6 @@ function MutationView({
   useEffect(() => {
     setPages(1);
   }, [rangeMode, monthOffset, filter, debouncedSearch]);
-
-  // The proof lightbox mirrors OrderCard's dialog pattern.
-  useEffect(() => {
-    const dialog = proofRef.current;
-    if (!dialog) return;
-    if (proofImg && !dialog.open) dialog.showModal();
-    if (!proofImg && dialog.open) dialog.close();
-  }, [proofImg]);
 
   const ledger = useMemo(
     () => buildGlobalMutationLedger(invoices, ordersById, buyers),
@@ -1642,18 +1641,12 @@ function MutationView({
           </div>
         ) : null}
       </div>
-      <dialog
-        ref={proofRef}
-        aria-label="Bukti transaksi"
-        className="max-w-[92vw] rounded-xl border-0 bg-transparent p-0"
-        onClick={(event) => {
-          if (event.target === proofRef.current) setProofImg(null);
-        }}
-      >
-        {proofImg ? (
-          <img src={proofImg} alt="Bukti transaksi" className="max-h-[80vh] w-auto rounded-xl" />
-        ) : null}
-      </dialog>
+      <Lightbox
+        src={proofImg}
+        alt="Bukti transaksi"
+        open={proofImg !== null}
+        onClose={() => setProofImg(null)}
+      />
     </div>
   );
 }

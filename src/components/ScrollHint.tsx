@@ -81,10 +81,14 @@ function Fade({
 }
 
 // Renders inside the strip's relative wrapper, over the scroll
-// element's edges. `fadeTo` is the strip's own background colour
-// (CSS var, so it stays tied to the token); `flush` puts the fades
-// at the container's outer edge (bulk bar), otherwise they sit
-// inside the strip's padding like the mockup.
+// element's edges — as a SIBLING of the scroll element, never a
+// child of it: an absolutely-positioned descendant of a scroller
+// scrolls with its content, so a hint inside the scroller drifts
+// mid-table once scrolled (v0.10.1, Omzet Per Batch). `fadeTo` is
+// the strip's own background colour (CSS var, so it stays tied to
+// the token); `flush` puts the fades at the container's outer edge
+// (bulk bar), otherwise they sit inside the strip's padding like
+// the mockup.
 export function ScrollHint({
   fadeTo,
   atStart,

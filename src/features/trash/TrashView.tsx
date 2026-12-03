@@ -6,8 +6,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Lightbox from "@/components/Lightbox";
 import Modal from "@/components/Modal";
 import { AppIcon, type IconName } from "@/components/icons";
+import { invoiceTotals, type InvoiceTotals } from "@/lib/invoices/totals";
+import { itemSell, rp } from "@/lib/orders/money";
+import type { Buyer, InvoiceRef, Order, Product } from "@/lib/orders/types";
+import { productPriceRp } from "@/features/products/products";
 import { toast } from "@/lib/toast";
 import type { LegacyTrashEntry } from "@/lib/db/types";
 import type { OrdersStore } from "@/lib/orders/store";
@@ -30,6 +35,19 @@ const KIND_ICON: Record<string, IconName> = {
 
 function str(v: unknown): string {
   return typeof v === "string" ? v : "";
+}
+
+function num(v: unknown): number {
+  return typeof v === "number" && Number.isFinite(v) ? v : 0;
+}
+
+// Short date for the detail modal: "2025-03-20" -> "20 Mar 2025"
+// (same helper as the order card).
+function shortDate(date: string): string {
+  const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+  const [y, m, d] = date.split("-").map(Number);
+  if (!y || !m || !d || m < 1 || m > 12) return date;
+  return `${d} ${months[m - 1]} ${y}`;
 }
 
 // The old TrashManager.labelFor, per kind.
@@ -77,6 +95,14 @@ export default function TrashView({
   const [items, setItems] = useState<LegacyTrashEntry[] | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [emptyOpen, setEmptyOpen] = useState(false);
+  // Detail peek: the whole row opens a modal with the snapshot's
+  // fields (v0.10.1). Photo + invoice totals load on open — the
+  // snapshot carries no image and only orderIds.
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [detailPhoto, setDetailPhoto] = useState("");
+  const [detailPhotoOpen, setDetailPhotoOpen] = useState(false);
+  const [detailInv, setDetailInv] = useState<{ totals: InvoiceTotals; count: number } | null>(null);
+  const [detailKursJual, setDetailKursJual] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     setItems(await store.listTrash());
@@ -98,6 +124,50 @@ export default function TrashView({
   }, [store, load, open]);
 
   const deleteItem = deleteId ? items?.find((x) => x.id === deleteId) : undefined;
+  const detailItem = detailId ? items?.find((x) => x.id === detailId) : undefined;
+
+  // Detail data loads when a row opens: shop kurs (snapshots carry
+  // kursJualCustom, not the global kurs), the photo from the images
+  // store (snapshots store img: ''), and the invoice totals from
+  // the still-existing unlinked orders.
+  useEffect(() => {
+    if (!detailItem) {
+      setDetailPhoto("");
+      setDetailPhotoOpen(false);
+      setDetailInv(null);
+      setDetailKursJual(null);
+      return;
+    }
+    const d = detailItem.data ?? {};
+    const origId = num(detailItem.origId);
+    let cancelled = false;
+    void (async () => {
+      const settings = await store.getSettings();
+      if (cancelled) return;
+      const kj = settings.kursJual || 130;
+      setDetailKursJual(kj);
+      if (detailItem.kind === "order" && origId) {
+        const img = await store.getOrderImage(origId);
+        if (!cancelled) setDetailPhoto(img || "");
+      } else if (detailItem.kind === "product" && origId) {
+        const img = await store.getProductImage(origId);
+        if (!cancelled) setDetailPhoto(img || "");
+      }
+      if (detailItem.kind === "invoice") {
+        const inv = d as unknown as InvoiceRef;
+        const orders = await store.getOrdersByIds((inv.orderIds ?? []) as number[]);
+        if (!cancelled) {
+          setDetailInv({
+            totals: invoiceTotals(inv, orders, inv.kursJual || kj),
+            count: orders.length,
+          });
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [detailItem, store]);
 
   async function restore(id: string) {
     const item = items?.find((x) => x.id === id);
@@ -136,6 +206,91 @@ export default function TrashView({
     items: (items ?? []).filter((x) => x.kind === kind),
   })).filter((g) => g.items.length > 0);
   const count = items?.length ?? 0;
+
+  // Snapshot fields per kind for the detail peek (the snapshot is
+  // the deleted record itself, so the values match what the list
+  // showed before the delete).
+  const detailRows: { label: string; value: string }[] = (() => {
+    if (!detailItem) return [];
+    const d = detailItem.data ?? {};
+    if (detailItem.kind === "order") {
+      const o = d as unknown as Order;
+      const kj = detailKursJual ?? 130;
+      const sell = itemSell(o, kj);
+      const price =
+        o.currency === "idr" && o.idr
+          ? `${rp(o.idr)}${sell.qty > 1 ? ` ×${sell.qty}` : ""}`
+          : o.jpy
+            ? `¥${o.jpy.toLocaleString("id-ID")}${sell.qty > 1 ? ` ×${sell.qty}` : ""} → ${rp(sell.sell)}`
+            : "—";
+      return [
+        { label: "Kode", value: str(o.code) || str(o.name) || "—" },
+        { label: "Pembeli", value: str(o.buyerName) || "—" },
+        { label: "Harga", value: price },
+        { label: "Status", value: str(o.status) || "—" },
+        { label: "Tanggal", value: shortDate(str(o.date)) },
+        { label: "Berat", value: o.weight ? `${o.weight}g` : "—" },
+      ];
+    }
+    if (detailItem.kind === "buyer") {
+      const b = d as unknown as Buyer;
+      return [
+        { label: "Nama", value: str(b.name) || "—" },
+        { label: "ID", value: str(b.custId) || "—" },
+        { label: "Kota", value: str(b.city) || "Kota tidak diisi" },
+        { label: "WhatsApp", value: str(b.wa) || "—" },
+        { label: "Catatan", value: str(b.note) || "—" },
+      ];
+    }
+    if (detailItem.kind === "product") {
+      const p = d as unknown as Product;
+      const kj = detailKursJual ?? 130;
+      return [
+        { label: "Kode", value: str(p.code) || "—" },
+        { label: "Nama", value: str(p.name) || "—" },
+        { label: "Harga Jual", value: rp(productPriceRp(p, kj)) },
+        { label: "Modal", value: p.hargaBeli ? rp(p.hargaBeli) : "—" },
+        { label: "Berat", value: p.weight ? `${p.weight}g` : "—" },
+      ];
+    }
+    if (detailItem.kind === "invoice") {
+      const inv = d as unknown as InvoiceRef;
+      const rows = [
+        { label: "Nomor", value: `#INV${inv.invNo ?? ""}` },
+        { label: "Pembeli", value: str(inv.buyerName) || "—" },
+        { label: "Batch", value: str(inv.batch) || "—" },
+        { label: "Tanggal", value: shortDate(str(inv.date)) },
+        {
+          label: "Pesanan",
+          value: detailInv
+            ? `${detailInv.count} pesanan`
+            : `${(inv.orderIds ?? []).length} pesanan`,
+        },
+      ];
+      if (detailInv) {
+        rows.push(
+          { label: "Total", value: rp(detailInv.totals.grand) },
+          { label: "Dibayar", value: rp(detailInv.totals.totalPaid) },
+          { label: "Sisa", value: rp(detailInv.totals.due) },
+        );
+      }
+      return rows;
+    }
+    if (detailItem.kind === "folder") {
+      const members =
+        (detailItem.meta as { memberInvoiceIds?: unknown[] } | undefined)
+          ?.memberInvoiceIds ?? [];
+      return [
+        { label: "Nama", value: str(d.name) || "—" },
+        {
+          label: "Dibuat",
+          value: str(d.createdAt) ? shortDate(str(d.createdAt).slice(0, 10)) : "—",
+        },
+        { label: "Invoice", value: `${members.length} invoice` },
+      ];
+    }
+    return [];
+  })();
 
   return (
     <section aria-labelledby="judul-sampah">
@@ -217,7 +372,17 @@ export default function TrashView({
                     return (
                       <li
                         key={item.id}
-                        className="rounded-xl border border-line bg-cream p-3 shadow-sm"
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`Detail ${labelFor(item)}`}
+                        onClick={() => setDetailId(item.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setDetailId(item.id);
+                          }
+                        }}
+                        className="cursor-pointer rounded-xl border border-line bg-cream p-3 shadow-sm motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.99]"
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0 flex-1">
@@ -234,7 +399,10 @@ export default function TrashView({
                           <div className="flex shrink-0 gap-1.5">
                             <button
                               type="button"
-                              onClick={() => void restore(item.id)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void restore(item.id);
+                              }}
                               className="inline-flex min-h-9 items-center rounded-lg bg-paper px-3 py-1.5 text-xs font-bold text-ink2 ring-1 ring-line motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
                             >
                               Pulihkan
@@ -242,7 +410,10 @@ export default function TrashView({
                             <button
                               type="button"
                               aria-label={`Hapus permanen ${labelFor(item)}`}
-                              onClick={() => setDeleteId(item.id)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDeleteId(item.id);
+                              }}
                               className="inline-flex min-h-9 w-9 items-center justify-center rounded-lg bg-red-50 text-red-600 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
                             >
                               <AppIcon name="trash" size={15} />
@@ -258,6 +429,72 @@ export default function TrashView({
           </div>
         )}
       </div>
+
+      <Modal
+        open={detailItem !== undefined}
+        onClose={() => setDetailId(null)}
+        title={detailItem ? labelFor(detailItem) : "Detail"}
+        autofocusClose={false}
+      >
+        {detailItem ? (
+          <>
+            {detailPhoto ? (
+              <button
+                type="button"
+                aria-label="Lihat foto"
+                onClick={() => setDetailPhotoOpen(true)}
+                className="mb-3 block overflow-hidden rounded-lg border border-line motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+              >
+                <img src={detailPhoto} alt="Foto item" className="h-20 w-20 object-cover" />
+              </button>
+            ) : null}
+            <dl>
+              {detailRows.map((r) => (
+                <div
+                  key={r.label}
+                  className="flex items-start justify-between gap-3 border-b border-line/70 py-2 text-sm last:border-b-0"
+                >
+                  <dt className="shrink-0 font-semibold text-muted">{r.label}</dt>
+                  <dd className="text-right font-medium text-ink">{r.value}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-3 text-xs leading-5 text-muted">
+              Dihapus {dateStr(String(detailItem.deletedAt || ""))} ·{" "}
+              {daysLeft(detailItem) <= 0
+                ? "Kedaluwarsa hari ini"
+                : `Sisa ${daysLeft(detailItem)} hari`}
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  void restore(detailItem.id).then(() => setDetailId(null));
+                }}
+                className="min-h-11 rounded-full bg-maroon px-4 py-2 text-sm font-semibold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+              >
+                Pulihkan
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDetailId(null);
+                  setDeleteId(detailItem.id);
+                }}
+                className="min-h-11 rounded-full bg-red-600 px-4 py-2 text-sm font-semibold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+              >
+                Hapus Permanen
+              </button>
+            </div>
+          </>
+        ) : null}
+      </Modal>
+      <Lightbox
+        src={detailPhoto || null}
+        alt={detailItem ? `Foto ${labelFor(detailItem)}` : "Foto"}
+        open={detailPhotoOpen}
+        onClose={() => setDetailPhotoOpen(false)}
+      />
 
       <Modal
         open={deleteId !== null}

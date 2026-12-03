@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Lightbox from "@/components/Lightbox";
 import Modal from "@/components/Modal";
 import { FadeMarquee } from "@/components/FadeMarquee";
 import { AppIcon } from "@/components/icons";
@@ -24,7 +25,6 @@ function ProductThumb({ product, store }: { product: Product; store: OrdersStore
   const [imgLoaded, setImgLoaded] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const thumbRef = useRef<HTMLDivElement>(null);
-  const lightboxRef = useRef<HTMLDialogElement>(null);
   const lastProductRef = useRef(product);
 
   useEffect(() => {
@@ -58,13 +58,6 @@ function ProductThumb({ product, store }: { product: Product; store: OrdersStore
     return () => io.disconnect();
   }, [imgLoaded, product.id, store]);
 
-  useEffect(() => {
-    const dialog = lightboxRef.current;
-    if (!dialog) return;
-    if (lightboxOpen && !dialog.open) dialog.showModal();
-    if (!lightboxOpen && dialog.open) dialog.close();
-  }, [lightboxOpen]);
-
   return (
     <>
       <div
@@ -83,21 +76,12 @@ function ProductThumb({ product, store }: { product: Product; store: OrdersStore
           <AppIcon name="package" size={20} />
         )}
       </div>
-      <dialog
-        ref={lightboxRef}
-        aria-label={`Foto ${product.code || "produk"}`}
-        onClick={(event) => {
-          if (event.target === lightboxRef.current) setLightboxOpen(false);
-        }}
+      <Lightbox
+        src={imgSrc}
+        alt={`Foto ${product.code || "produk"}`}
+        open={lightboxOpen}
         onClose={() => setLightboxOpen(false)}
-        className="max-w-[92vw] rounded-xl border-0 bg-transparent p-0"
-      >
-        {imgSrc ? (
-          <div className="animate-lb-fade">
-            <img src={imgSrc} alt={`Foto ${product.code || "produk"}`} className="max-h-[80vh] max-w-full rounded-xl object-contain" />
-          </div>
-        ) : null}
-      </dialog>
+      />
     </>
   );
 }

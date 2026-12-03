@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { FadeMarquee } from "@/components/FadeMarquee";
+import Lightbox from "@/components/Lightbox";
 import Modal from "@/components/Modal";
 import { AppIcon } from "@/components/icons";
 import { toast } from "@/lib/toast";
@@ -86,7 +87,6 @@ export default function OrderCard({
   const [confirmPhotoDelete, setConfirmPhotoDelete] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   const thumbRef = useRef<HTMLDivElement>(null);
-  const lightboxRef = useRef<HTMLDialogElement>(null);
   const lastOrderRef = useRef(order);
 
   // After a save the parent reloads from Dexie and hands the card a
@@ -129,13 +129,6 @@ export default function OrderCard({
     io.observe(el);
     return () => io.disconnect();
   }, [imgLoaded, order.id, store]);
-
-  useEffect(() => {
-    const dialog = lightboxRef.current;
-    if (!dialog) return;
-    if (lightboxOpen && !dialog.open) dialog.showModal();
-    if (!lightboxOpen && dialog.open) dialog.close();
-  }, [lightboxOpen]);
 
   // The old card uses kbEff = order.kursBeli || settings.kursBeli || 125.
   const totals = orderTotals(order, kursJual, order.kursBeli || kursBeli, invoiceLunas);
@@ -426,21 +419,12 @@ export default function OrderCard({
         </div>
       ) : null}
 
-      <dialog
-        ref={lightboxRef}
-        aria-label={`Foto ${order.code || "pesanan"}`}
-        onClick={(event) => {
-          if (event.target === lightboxRef.current) setLightboxOpen(false);
-        }}
+      <Lightbox
+        src={imgSrc}
+        alt={`Foto ${order.code || "pesanan"}`}
+        open={lightboxOpen}
         onClose={() => setLightboxOpen(false)}
-        className="max-w-[92vw] rounded-xl border-0 bg-transparent p-0"
-      >
-        {imgSrc ? (
-          <div className="animate-lb-fade">
-            <img src={imgSrc} alt={`Foto ${order.code || "pesanan"}`} className="max-h-[80vh] max-w-full rounded-xl object-contain" />
-          </div>
-        ) : null}
-      </dialog>
+      />
 
       <Modal
         open={confirmDelete}

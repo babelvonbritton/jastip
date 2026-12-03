@@ -39,6 +39,7 @@ export type IconName =
   | "warn"
   | "edit"
   | "plus"
+  | "minus"
   | "pin"
   | "balance"
   | "chevron-left"
@@ -269,6 +270,9 @@ const PATHS: Record<IconName, ReactNode> = {
       <line x1="5" y1="12" x2="19" y2="12" />
     </>
   ),
+  // Feather minus, added in v0.10.1 for the Lightbox zoom-out
+  // button — same verbatim Feather source as the rest.
+  minus: <line x1="5" y1="12" x2="19" y2="12" />,
   // Old app's custom scale icon (v18.16.9 Icons.balance), used in
   // the product card meta line — copied verbatim, like the rest.
   balance: <path d="M12 3v18M3 9l9-6 9 6M5 15l7 4 7-4" />,
