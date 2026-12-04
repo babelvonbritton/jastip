@@ -1,4 +1,4 @@
 {
-  "version": "1.0.10",
-  "notes": "Logo PWA & favicon baru dari foto ByShu; invoice selalu tampil terang; dialog di desktop tampil di tengah."
+  "version": "1.0.11",
+  "notes": "Tombol Cetak/PDF di bar cetak invoice kini terbaca jelas di mode gelap."
 }
