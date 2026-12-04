@@ -16,9 +16,9 @@ function order(partial: Partial<Order> = {}): Order {
   return {
     id: 1,
     code: "B-401",
-    name: "Toner COSRX",
+    name: "Toner Hada Labo",
     buyerId: 4,
-    buyerName: "Sarah",
+    buyerName: "Sinta",
     buyerCity: "Surabaya",
     reseller: "",
     productId: 7,

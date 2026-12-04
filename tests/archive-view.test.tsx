@@ -25,7 +25,7 @@ function newOrderInput(partial: Partial<SaveOrderInput> = {}): SaveOrderInput {
     editId: null,
     buyerId: 4,
     buyerPickerValue: "4",
-    buyerName: "Sarah",
+    buyerName: "Sinta",
     buyerCity: "Surabaya",
     code: "B-401",
     priceCurrency: "jpy",

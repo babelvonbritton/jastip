@@ -211,13 +211,13 @@ describe("calcOrderDetails / matchesCalcQuery / sortCalcOrders", () => {
       id: 7,
       code: "B-401",
       name: "Boneka",
-      buyerName: "Sarah",
+      buyerName: "Sinta",
       buyerCity: "Surabaya",
       status: "OTW ID",
       note: "titip cepat",
     });
     const d = calcOrderDetails(o, products);
-    for (const q of ["boneka", "B-401", "sarah", "surabaya", "otw", "7", "cepat"]) {
+    for (const q of ["boneka", "B-401", "sinta", "surabaya", "otw", "7", "cepat"]) {
       expect(matchesCalcQuery(o, d, q)).toBe(true);
     }
     expect(matchesCalcQuery(o, d, "bandung")).toBe(false);

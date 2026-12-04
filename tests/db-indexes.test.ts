@@ -49,7 +49,7 @@ describe("JastipDB v12 granular indexes", () => {
       { id: 3, status: "ORDERED", date: "2025-01-05", buyerId: 5, productId: 10, invNo: null },
     ]);
     await db.buyers.bulkPut([
-      { id: 4, name: "Sarah", city: "Surabaya" },
+      { id: 4, name: "Sinta", city: "Surabaya" },
       { id: 5, name: "Budi", city: "Jakarta" },
     ]);
     await db.products.bulkPut([
@@ -71,7 +71,7 @@ describe("JastipDB v12 granular indexes", () => {
     expect(await db.orders.where("buyerId").equals(4).primaryKeys()).toEqual([1, 2]);
     expect(await db.orders.where("productId").equals(10).primaryKeys()).toEqual([1, 3]);
     expect(await db.orders.where("invNo").equals("1").primaryKeys()).toEqual([1]);
-    expect(await db.buyers.where("name").startsWithIgnoreCase("sar").primaryKeys()).toEqual([4]);
+    expect(await db.buyers.where("name").startsWithIgnoreCase("sin").primaryKeys()).toEqual([4]);
     expect(await db.products.where("code").startsWithIgnoreCase("b-40").primaryKeys()).toEqual([10, 11]);
     expect(await db.invoices.where("orderIds").equals(1).primaryKeys()).toEqual([1]);
     expect(await db.trash.where("[kind+deletedAt]").between(["order", "2025-01-01"], ["order", "2025-12-31"]).primaryKeys()).toEqual(["t1"]);

@@ -82,16 +82,16 @@ describe("buildFullCsv", () => {
     expect(filename).toMatch(/^jastip-export-\d{8}\.csv$/);
     // B-401: invoiced, invoice kurs 130, modal 1200×126, profit 4800.
     expect(lines[1]).toContain(
-      "INV1,Batch 1 - Maret 2025,Sarah,CUST-20250101-004,B-401,1,1200,130,126,156000,0,151200,4800,OTW ID,20/03/2025,,300,200000,",
+      "INV1,Batch 1 - Maret 2025,Sinta,CUST-20250101-004,B-401,1,1200,130,126,156000,0,151200,4800,OTW ID,20/03/2025,,300,200000,",
     );
     expect(lines[1].endsWith(",0")).toBe(true);
     // B-402: profit 4500.
     expect(lines[2]).toContain(
-      "INV1,Batch 1 - Maret 2025,Sarah,CUST-20250101-004,B-402,1,900,130,125,117000,0,112500,4500,DELIVERED,20/03/2025,,200,200000,",
+      "INV1,Batch 1 - Maret 2025,Sinta,CUST-20250101-004,B-402,1,900,130,125,117000,0,112500,4500,DELIVERED,20/03/2025,,200,200000,",
     );
     // First un-invoiced order: default kurs, DD/MM/YYYY date.
     expect(lines[3]).toContain(
-      ",,Felencia,CUST-20250101-001,B-121,1,500,130,124,65000,0,62000,3000,ARRIVED JP WH,01/04/2025,,166,0,",
+      ",,Kirana,CUST-20250101-001,B-121,1,500,130,124,65000,0,62000,3000,ARRIVED JP WH,01/04/2025,,166,0,",
     );
   });
 

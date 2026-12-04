@@ -20,24 +20,24 @@ async function freshStore(): Promise<{ store: OrdersStore; db: JastipDatabase }>
 }
 
 // A legacy-format backup: one of each kind already exists locally
-// (same id / custId / code+name / invNo — the seed's Sarah, B-121,
+// (same id / custId / code+name / invNo — the seed's Sinta, B-121,
 // order #1 and invoice #1), one of each is new.
 function makeBackup(): LegacyBackupData {
   return {
     orders: [
-      { id: 1, code: "B-001", buyerId: 4, buyerName: "Sarah", status: "ORDERED", date: "2025-03-20", currency: "jpy", jpy: 1200, qty: 1 },
-      { id: 99, code: "B-999", buyerId: 9, buyerName: "Rina", status: "ORDERED", date: "2025-04-01", currency: "jpy", jpy: 500, qty: 1 },
+      { id: 1, code: "B-001", buyerId: 4, buyerName: "Sinta", status: "ORDERED", date: "2025-03-20", currency: "jpy", jpy: 1200, qty: 1 },
+      { id: 99, code: "B-999", buyerId: 9, buyerName: "Rani", status: "ORDERED", date: "2025-04-01", currency: "jpy", jpy: 500, qty: 1 },
     ],
     invoices: [
-      { id: 1, invNo: 1, buyerId: 4, buyerName: "Sarah", orderIds: [1], date: "2025-03-21" },
-      { id: 2, invNo: 2, buyerId: 9, buyerName: "Rina", orderIds: [99], date: "2025-04-02" },
+      { id: 1, invNo: 1, buyerId: 4, buyerName: "Sinta", orderIds: [1], date: "2025-03-21" },
+      { id: 2, invNo: 2, buyerId: 9, buyerName: "Rani", orderIds: [99], date: "2025-04-02" },
     ],
     buyers: [
-      { id: 4, custId: "CUST-20250101-004", name: "Sarah", city: "Surabaya" },
-      { id: 9, custId: "CUST-20250101-009", name: "Rina", city: "Jakarta" },
+      { id: 4, custId: "CUST-20250101-004", name: "Sinta", city: "Surabaya" },
+      { id: 9, custId: "CUST-20250101-009", name: "Rani", city: "Jakarta" },
     ],
     products: [
-      { id: 1, code: "B-121", name: "Lip Tint Etude" },
+      { id: 1, code: "B-121", name: "Lip Tint Peripera" },
       { id: 9, code: "B-999", name: "Tas Baru" },
     ],
     folders: [],
@@ -74,8 +74,8 @@ describe("restore summary (pure)", () => {
     const data = makeBackup();
     const adds = planMergeAdds(data, {
       orders: [{ id: 1 }, { id: 2 }],
-      buyers: [{ id: 4, custId: "CUST-20250101-004", name: "Sarah" }],
-      products: [{ id: 1, code: "B-121", name: "Lip Tint Etude" }],
+      buyers: [{ id: 4, custId: "CUST-20250101-004", name: "Sinta" }],
+      products: [{ id: 1, code: "B-121", name: "Lip Tint Peripera" }],
       invoices: [{ id: 1, invNo: 1 }],
     });
     expect(adds).toEqual({ orders: 1, invoices: 1, buyers: 1, products: 1, trash: 0 });
@@ -88,8 +88,8 @@ describe("restore summary (pure)", () => {
       { name: "Jastip_Backup_20250402_090000.zip", size: 1234, lastModified: 0 },
       {
         orders: [{ id: 1 }],
-        buyers: [{ id: 4, custId: "CUST-20250101-004", name: "Sarah" }],
-        products: [{ id: 1, code: "B-121", name: "Lip Tint Etude" }],
+        buyers: [{ id: 4, custId: "CUST-20250101-004", name: "Sinta" }],
+        products: [{ id: 1, code: "B-121", name: "Lip Tint Peripera" }],
         invoices: [{ id: 1, invNo: 1 }],
         trash: 0,
       },
@@ -129,7 +129,7 @@ describe("restore merge (store)", () => {
     const addedOrder = after.orders.find((o) => o.code === "B-999");
     expect(addedOrder).toBeTruthy();
     expect(addedOrder!.id).not.toBe(99);
-    const rina = after.buyers.find((b) => b.name === "Rina");
+    const rina = after.buyers.find((b) => b.name === "Rani");
     expect(rina).toBeTruthy();
     expect(addedOrder!.buyerId).toBe(rina!.id);
     const addedInvoice = after.invoices.find((i) => i.invNo === 2);
@@ -154,7 +154,7 @@ describe("restore replace (store)", () => {
     expect(after.orders).toHaveLength(2);
     expect(after.orders.map((o) => o.id).sort((a, b) => a - b)).toEqual([1, 99]);
     expect(after.invoices).toHaveLength(2);
-    expect(after.buyers.map((b) => b.name).sort()).toEqual(["Rina", "Sarah"]);
+    expect(after.buyers.map((b) => b.name).sort()).toEqual(["Rani", "Sinta"]);
     // Settings survive the wipe, like the danger zone.
     expect(after.meta.settings.name).toBe("By Shu");
     // The seed guard holds: loading again does not re-seed.

@@ -71,9 +71,9 @@ describe("Invoice Batch view closed by default", () => {
       expect(header.getAttribute("aria-expanded")).toBe("false");
     }
     // No invoice row of any batch is visible …
-    expect(screen.queryByText("#INV1 · Sarah")).toBeNull();
-    expect(screen.queryByText("#INV2 · Manda")).toBeNull();
-    expect(screen.queryByText("#INV3 · Manda")).toBeNull();
+    expect(screen.queryByText("#INV1 · Sinta")).toBeNull();
+    expect(screen.queryByText("#INV2 · Ayu")).toBeNull();
+    expect(screen.queryByText("#INV3 · Ayu")).toBeNull();
     // … but the collapsed headers stay informative.
     expect(screen.getAllByText("sisa tagihan")).toHaveLength(3);
     expect(screen.getByText("1 invoice · 2 item")).toBeTruthy();
@@ -83,13 +83,13 @@ describe("Invoice Batch view closed by default", () => {
     const { data } = await seedWithThreeBatches();
     renderBatchView(data);
     fireEvent.click(headerButton(/Batch 2/));
-    expect(screen.getByText("#INV2 · Manda")).toBeTruthy();
-    expect(screen.queryByText("#INV1 · Sarah")).toBeNull();
-    expect(screen.queryByText("#INV3 · Manda")).toBeNull();
+    expect(screen.getByText("#INV2 · Ayu")).toBeTruthy();
+    expect(screen.queryByText("#INV1 · Sinta")).toBeNull();
+    expect(screen.queryByText("#INV3 · Ayu")).toBeNull();
     expect(headerButton(/Batch 2/).getAttribute("aria-expanded")).toBe("true");
     expect(headerButton(/Batch 3/).getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(headerButton(/Batch 2/));
-    expect(screen.queryByText("#INV2 · Manda")).toBeNull();
+    expect(screen.queryByText("#INV2 · Ayu")).toBeNull();
     expect(headerButton(/Batch 2/).getAttribute("aria-expanded")).toBe("false");
   });
 
@@ -97,7 +97,7 @@ describe("Invoice Batch view closed by default", () => {
     const { store, data } = await seedWithThreeBatches();
     const view = renderBatchView(data);
     fireEvent.click(headerButton(/Batch 2/));
-    expect(screen.getByText("#INV2 · Manda")).toBeTruthy();
+    expect(screen.getByText("#INV2 · Ayu")).toBeTruthy();
     await store.createInvoice({
       buyerId: 2,
       orderIds: [5],
@@ -121,18 +121,18 @@ describe("Invoice Batch view closed by default", () => {
       />,
     );
     expect(headerButton(/Batch 4/).getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByText("#INV4 · Manda")).toBeNull();
+    expect(screen.queryByText("#INV4 · Ayu")).toBeNull();
     // The batch the user opened stays open.
-    expect(screen.getByText("#INV2 · Manda")).toBeTruthy();
+    expect(screen.getByText("#INV2 · Ayu")).toBeTruthy();
   });
 
   it("search shows the matching batch header but never auto-opens it", async () => {
     const { data } = await seedWithThreeBatches();
-    renderBatchView(data, "Manda");
+    renderBatchView(data, "Ayu");
     expect(headerButton(/Batch 2/)).toBeTruthy();
     expect(headerButton(/Batch 3/)).toBeTruthy();
     expect(screen.queryByText(/Batch 1 - Maret 2025/)).toBeNull();
-    expect(screen.queryByText("#INV2 · Manda")).toBeNull();
-    expect(screen.queryByText("#INV3 · Manda")).toBeNull();
+    expect(screen.queryByText("#INV2 · Ayu")).toBeNull();
+    expect(screen.queryByText("#INV3 · Ayu")).toBeNull();
   });
 });

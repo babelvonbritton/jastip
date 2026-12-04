@@ -16,9 +16,9 @@ function order(partial: Partial<Order> = {}): Order {
   return {
     id: 1,
     code: "B-401",
-    name: "Toner COSRX",
+    name: "Toner Hada Labo",
     buyerId: 4,
-    buyerName: "Sarah",
+    buyerName: "Sinta",
     buyerCity: "Surabaya",
     reseller: "",
     productId: 7,
@@ -47,13 +47,13 @@ function order(partial: Partial<Order> = {}): Order {
 }
 
 const BUYERS: Buyer[] = [
-  { id: 4, name: "Sarah", city: "Surabaya", wa: "", note: "", custId: "CUST-20250101-004", createdDate: "2025-01-01", changeLog: [] },
-  { id: 1, name: "Felencia", city: "Kyoto", wa: "", note: "", custId: "CUST-20250101-001", createdDate: "2025-01-01", changeLog: [] },
+  { id: 4, name: "Sinta", city: "Surabaya", wa: "", note: "", custId: "CUST-20250101-004", createdDate: "2025-01-01", changeLog: [] },
+  { id: 1, name: "Kirana", city: "Kyoto", wa: "", note: "", custId: "CUST-20250101-001", createdDate: "2025-01-01", changeLog: [] },
 ];
 
 const PRODUCTS = [
-  { id: 7, code: "B-401", name: "Toner COSRX" },
-  { id: 1, code: "B-121", name: "Lip Tint Etude" },
+  { id: 7, code: "B-401", name: "Toner Hada Labo" },
+  { id: 1, code: "B-121", name: "Lip Tint Peripera" },
 ];
 
 function input(partial: Partial<FilterInput> = {}): FilterInput {
@@ -75,7 +75,7 @@ describe("applyOrderFilters", () => {
   const orders = [
     order({ id: 1, status: "ORDERED", date: "2025-04-05" }),
     order({ id: 2, status: "DELIVERED", date: "2025-03-20", invNo: 1, code: "B-402", productId: 8 }),
-    order({ id: 3, status: "CANCELED", date: "2025-04-01", buyerId: 1, buyerName: "Felencia", buyerCity: "Kyoto", code: "B-121", productId: 1 }),
+    order({ id: 3, status: "CANCELED", date: "2025-04-01", buyerId: 1, buyerName: "Kirana", buyerCity: "Kyoto", code: "B-121", productId: 1 }),
   ];
 
   it("filters by status subtab", () => {
@@ -91,7 +91,7 @@ describe("applyOrderFilters", () => {
 
   it("counts a fully-lunas parent invoice as lunas for the pay filter", () => {
     const inv: InvoiceRef = {
-      id: 1, invNo: 1, buyerId: 4, buyerName: "Sarah", buyerCity: "Surabaya",
+      id: 1, invNo: 1, buyerId: 4, buyerName: "Sinta", buyerCity: "Surabaya",
       kursJual: 130, ongkir: 0, ongkir2: 0, ongkir3: 0, manualPrice: null, diskon: 0, batch: "B1", month: "2025-03",
       date: "2025-03-25", note: "", orderIds: [7, 8],
     };
@@ -107,16 +107,16 @@ describe("applyOrderFilters", () => {
 
 
   it("requires every search term to match somewhere", () => {
-    expect(applyOrderFilters(input({ orders, search: "sarah b-401" })).map((o) => o.id)).toEqual([1]);
-    expect(applyOrderFilters(input({ orders, search: "sarah b-402" })).map((o) => o.id)).toEqual([2]);
-    expect(applyOrderFilters(input({ orders, search: "sarah b-121" })).map((o) => o.id)).toEqual([]);
+    expect(applyOrderFilters(input({ orders, search: "sinta b-401" })).map((o) => o.id)).toEqual([1]);
+    expect(applyOrderFilters(input({ orders, search: "sinta b-402" })).map((o) => o.id)).toEqual([2]);
+    expect(applyOrderFilters(input({ orders, search: "sinta b-121" })).map((o) => o.id)).toEqual([]);
     expect(applyOrderFilters(input({ orders, search: "#3" })).map((o) => o.id)).toEqual([3]);
-    expect(applyOrderFilters(input({ orders, search: "felencia kyoto" })).map((o) => o.id)).toEqual([3]);
+    expect(applyOrderFilters(input({ orders, search: "kirana kyoto" })).map((o) => o.id)).toEqual([3]);
   });
 
   it("applies advanced product/buyer/city filters together", () => {
     expect(
-      applyOrderFilters(input({ orders, advanced: { product: "b-121", buyer: "felencia", city: "kyoto" } })).map((o) => o.id),
+      applyOrderFilters(input({ orders, advanced: { product: "b-121", buyer: "kirana", city: "kyoto" } })).map((o) => o.id),
     ).toEqual([3]);
     expect(countActiveAdvanced({ product: "x", buyer: "", city: "y" })).toBe(2);
   });
@@ -124,7 +124,7 @@ describe("applyOrderFilters", () => {
 
 describe("lunasInvoiceIds follows the frozen kurs (kurs rule)", () => {
   const inv: InvoiceRef = {
-    id: 1, invNo: 1, buyerId: 4, buyerName: "Sarah", buyerCity: "Surabaya",
+    id: 1, invNo: 1, buyerId: 4, buyerName: "Sinta", buyerCity: "Surabaya",
     kursJual: 130, ongkir: 0, ongkir2: 0, ongkir3: 0, manualPrice: null, diskon: 0, batch: "B1", month: "2025-03",
     date: "2025-03-25", note: "", orderIds: [7, 8],
   };
@@ -200,7 +200,7 @@ describe("OTW HC", () => {
 describe("trimToRecent", () => {
   it("keeps recent, undated, and invoice-pinned orders only", () => {
     const inv: InvoiceRef = {
-      id: 1, invNo: 1, buyerId: 4, buyerName: "Sarah", buyerCity: "Surabaya",
+      id: 1, invNo: 1, buyerId: 4, buyerName: "Sinta", buyerCity: "Surabaya",
       kursJual: 130, ongkir: 0, ongkir2: 0, ongkir3: 0, manualPrice: null, diskon: 0, batch: "B1", month: "2025-03",
       date: "2025-03-25", note: "", orderIds: [3],
     };

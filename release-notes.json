@@ -1,5 +1,6 @@
 {
   "1.0.4": "Pembaruan kini dipilih sendiri: banner & tombol Perbarui di Setting.",
   "1.0.5": "Batch di menu Invoice kini tertutup semua secara default; buka satu per satu sesuai kebutuhan.",
-  "1.0.6": "Lisensi berubah menjadi proprietary dengan izin pemakaian untuk Shu."
+  "1.0.6": "Lisensi berubah menjadi proprietary dengan izin pemakaian untuk Shu.",
+  "1.0.7": "Nama pelanggan & produk pada data demo diganti; README menampilkan screenshot fitur."
 }

@@ -6,9 +6,9 @@ function order(partial: Partial<Order> = {}): Order {
   return {
     id: 7,
     code: "B-401",
-    name: "Toner COSRX",
+    name: "Toner Hada Labo",
     buyerId: 4,
-    buyerName: "Sarah",
+    buyerName: "Sinta",
     buyerCity: "Surabaya",
     reseller: "",
     productId: 7,
@@ -37,7 +37,7 @@ function order(partial: Partial<Order> = {}): Order {
 }
 
 const INV: InvoiceRef = {
-  id: 1, invNo: 1, buyerId: 4, buyerName: "Sarah", buyerCity: "Surabaya",
+  id: 1, invNo: 1, buyerId: 4, buyerName: "Sinta", buyerCity: "Surabaya",
   kursJual: 130, ongkir: 0, ongkir2: 0, ongkir3: 0, manualPrice: null, diskon: 0, batch: "B1", month: "2025-03",
   date: "2025-03-25", note: "", orderIds: [7],
 };

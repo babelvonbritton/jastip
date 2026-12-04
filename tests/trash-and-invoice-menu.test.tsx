@@ -49,7 +49,7 @@ beforeEach(() => {
   }
 });
 
-async function makeMandaInvoices(store: OrdersStore) {
+async function makeAyuInvoices(store: OrdersStore) {
   const inv2 = await store.createInvoice({
     buyerId: 2,
     orderIds: [3],
@@ -221,7 +221,7 @@ describe("Folder invoice", () => {
 describe("Gabung invoice", () => {
   it("merges two same-buyer invoices: orders, ongkir, note combined", async () => {
     const { store } = await freshStore();
-    const { inv2, inv3 } = await makeMandaInvoices(store);
+    const { inv2, inv3 } = await makeAyuInvoices(store);
     const target = await store.mergeInvoices(inv2.id, inv3.id);
     expect(target.orderIds).toEqual([3, 4]);
     expect(target.ongkir).toBe(15000);
@@ -236,8 +236,8 @@ describe("Gabung invoice", () => {
 
   it("rejects different buyers, self-merge, and an already-merged source", async () => {
     const { store } = await freshStore();
-    const { inv2, inv3 } = await makeMandaInvoices(store);
-    const yuli = await store.createInvoice({
+    const { inv2, inv3 } = await makeAyuInvoices(store);
+    const rina = await store.createInvoice({
       buyerId: 3,
       orderIds: [5],
       manualPrice: null,
@@ -249,7 +249,7 @@ describe("Gabung invoice", () => {
       month: "2025-04",
       note: "",
     });
-    await expect(store.mergeInvoices(inv2.id, yuli.id)).rejects.toThrow(
+    await expect(store.mergeInvoices(inv2.id, rina.id)).rejects.toThrow(
       "Invoice harus milik customer yang sama.",
     );
     await expect(store.mergeInvoices(inv2.id, inv2.id)).rejects.toThrow(
@@ -282,7 +282,7 @@ describe("Pindah Batch", () => {
 
   it("skips merged invoices", async () => {
     const { store } = await freshStore();
-    const { inv2, inv3 } = await makeMandaInvoices(store);
+    const { inv2, inv3 } = await makeAyuInvoices(store);
     await store.mergeInvoices(inv2.id, inv3.id);
     await expect(store.moveInvoicesBatch([inv3.id], "Batch Z", "")).rejects.toThrow(
       "Tidak ada invoice yang bisa diperbarui.",
@@ -376,7 +376,7 @@ describe("TrashView membuka layar", () => {
     // Closed: nothing loaded yet (count label + loading paragraph).
     expect(screen.getAllByText("Memuat...")).toHaveLength(2);
     rerender(ui(true));
-    await waitFor(() => expect(screen.getByText(/Toner COSRX/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Toner Hada Labo/)).toBeTruthy());
     expect(screen.getByText("Sisa 7 hari")).toBeTruthy();
   });
 });

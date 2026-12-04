@@ -29,7 +29,7 @@ Status: diport di v0.7.0.
   prefill harga beli untuk Pesan Ulang.
 - Modal produk TIDAK punya field nama — aplikasi lama menyetel
   `name = code` di setiap save, jadi mengedit produk seed (namanya
-  beda dari kode, mis. "Lip Tint Etude") menimpa namanya dengan kode.
+  beda dari kode, mis. "Lip Tint Peripera") menimpa namanya dengan kode.
   Diport apa adanya; dicatat di STAGE_LOG.
 - Hapus = pindah ke Sampah (kind `product`, 7 hari, foto tetap di
   images store); pesanan tidak ikut terhapus. Peringatan bila produk

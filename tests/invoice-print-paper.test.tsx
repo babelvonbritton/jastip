@@ -52,8 +52,8 @@ const orders = [
   order({
     id: 7,
     code: "B-401",
-    name: "Toner COSRX",
-    buyerName: "Sarah",
+    name: "Toner Hada Labo",
+    buyerName: "Sinta",
     buyerCity: "Surabaya",
     jpy: 1200,
     kursBeli: 126,
@@ -66,8 +66,8 @@ const orders = [
   order({
     id: 8,
     code: "B-402",
-    name: "Serum Anua",
-    buyerName: "Sarah",
+    name: "Serum Some By Mi",
+    buyerName: "Sinta",
     buyerCity: "Surabaya",
     jpy: 900,
     kursBeli: 125,
@@ -83,7 +83,7 @@ const inv: InvoiceRef = {
   id: 1,
   invNo: 1,
   buyerId: 4,
-  buyerName: "Sarah",
+  buyerName: "Sinta",
   buyerCity: "Surabaya",
   kursJual: 130,
   ongkir: 0,
@@ -184,8 +184,8 @@ describe("InvoicePrintPaper (old-format export/print paper)", () => {
 
 describe("invoiceFileName (old doCapture convention)", () => {
   it("invoice-INV{no}-{buyer spaces -> _}.{png|jpg}", () => {
-    expect(invoiceFileName(1, "Sarah", "png")).toBe("invoice-INV1-Sarah.png");
-    expect(invoiceFileName(1, "Sarah", "jpg")).toBe("invoice-INV1-Sarah.jpg");
+    expect(invoiceFileName(1, "Sinta", "png")).toBe("invoice-INV1-Sinta.png");
+    expect(invoiceFileName(1, "Sinta", "jpg")).toBe("invoice-INV1-Sinta.jpg");
     expect(invoiceFileName(96, "Akbar Hidayat", "jpg")).toBe(
       "invoice-INV96-Akbar_Hidayat.jpg",
     );

@@ -27,7 +27,7 @@ function newOrderInput(partial: Partial<SaveOrderInput> = {}): SaveOrderInput {
     editId: null,
     buyerId: 4,
     buyerPickerValue: "4",
-    buyerName: "Sarah",
+    buyerName: "Sinta",
     buyerCity: "Surabaya",
     code: "B-401",
     priceCurrency: "jpy",
@@ -180,10 +180,10 @@ describe("OrdersStore.archiveOrders / unarchiveOrders", () => {
     const full = await store.loadFull();
     expect(productOrderCount(full.orders, 7)).toBe(0);
     expect(await store.countOrdersForProduct(7)).toBe(0);
-    const sarah = full.buyers.find((b) => b.id === 4)!;
-    expect(buyerCounts(full.orders, full.invoices, sarah).orders).toBe(1);
+    const sinta = full.buyers.find((b) => b.id === 4)!;
+    expect(buyerCounts(full.orders, full.invoices, sinta).orders).toBe(1);
     // Order 8 is DELIVERED (not active) and order 7 is archived, so
-    // Sarah has no active orders left; before the archive it was 1.
+    // Sinta has no active orders left; before the archive it was 1.
     expect(await store.countActiveOrdersForBuyer(4)).toBe(0);
   });
 });

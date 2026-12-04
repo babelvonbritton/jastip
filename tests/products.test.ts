@@ -37,7 +37,7 @@ describe("filterProducts", () => {
   it("matches code or name, case-insensitive, sorted by code", () => {
     expect(filterProducts(SEED.products, "b-401").map((p) => p.code)).toEqual(["B-401"]);
     expect(filterProducts(SEED.products, "Serum").map((p) => p.code)).toEqual(["B-402"]);
-    expect(filterProducts(SEED.products, "etude").map((p) => p.code)).toEqual(["B-121", "B-302"]);
+    expect(filterProducts(SEED.products, "laneige").map((p) => p.code)).toEqual(["B-122", "B-302"]);
     expect(filterProducts(SEED.products, "zzz")).toHaveLength(0);
   });
 
