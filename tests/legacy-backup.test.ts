@@ -29,7 +29,7 @@ function fixture(): LegacyBackupData {
       {
         id: "PRD-002",
         code: "PRD-002",
-        buyerName: "Andi",
+        buyerName: "Pembeli A",
         city: "Jakarta",
         status: "PURCHASED",
         img: "",

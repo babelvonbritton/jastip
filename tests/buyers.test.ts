@@ -147,8 +147,8 @@ describe("filterBuyers", () => {
 
 describe("alpha bar", () => {
   it("maps the first letter, '#' for digits and empty names", () => {
-    expect(alphaLetterOf("Andi")).toBe("A");
-    expect(alphaLetterOf("  budi")).toBe("B");
+    expect(alphaLetterOf("Abc")).toBe("A");
+    expect(alphaLetterOf("  bcd")).toBe("B");
     expect(alphaLetterOf("9lives")).toBe("#");
     expect(alphaLetterOf("")).toBe("#");
   });

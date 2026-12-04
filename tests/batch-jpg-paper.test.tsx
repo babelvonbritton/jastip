@@ -64,11 +64,11 @@ function invoice(partial: Partial<InvoiceRef> & { id: number }): InvoiceRef {
 // Two invoices in the default batch: one with a long product name
 // (the v1.0.1 marquee case) and one with shipping + modal discount.
 const orders = [
-  order({ id: 7, code: "Chiikawa Clinic Nurse Kabutomushi", buyerName: "Venetta", jpy: 1650, kursBeli: 126, invNo: 264 }),
+  order({ id: 7, code: "Chiikawa Clinic Nurse Kabutomushi", buyerName: "Pembeli B", jpy: 1650, kursBeli: 126, invNo: 264 }),
   order({ id: 8, code: "PRD-002", buyerName: "Pembeli A", jpy: 1000, kursBeli: 100, invNo: 252, extraFeeJpy: 0, diskonModal: 10 }),
 ];
 const invoices = [
-  invoice({ id: 264, invNo: 264, buyerName: "Venetta", orderIds: [7] }),
+  invoice({ id: 264, invNo: 264, buyerName: "Pembeli B", orderIds: [7] }),
   invoice({ id: 252, invNo: 252, buyerName: "Pembeli A", orderIds: [8] }),
 ];
 const ordersById = new Map(orders.map((o) => [o.id, o]));
@@ -124,7 +124,7 @@ describe("BatchJpgPaper (v1.0.2)", () => {
     // ¥1650 @130 = Rp214.500, modal 1650×126 = Rp207.900.
     expect(container.textContent).toContain("Rp214.500");
     expect(container.textContent).toContain("Rp207.900");
-    expect(container.textContent).toContain("#INV264 – Venetta");
+    expect(container.textContent).toContain("#INV264 – Pembeli B");
     expect(container.textContent).toContain("#INV252 – Pembeli A");
   });
 });

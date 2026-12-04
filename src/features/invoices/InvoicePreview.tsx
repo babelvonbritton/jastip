@@ -110,7 +110,7 @@ export default function InvoicePreview({
   return (
     <div className="animate-screen-enter">
       <div className="no-print mb-3 mt-3 flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => window.print()} className={`${printBtn} bg-ink text-white`}>
+        <button type="button" onClick={() => window.print()} className={`${printBtn} bg-maroon-dark text-white`}>
           <AppIcon name="printer" size={18} />
           Cetak/PDF
         </button>

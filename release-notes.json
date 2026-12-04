@@ -5,5 +5,6 @@
   "1.0.7": "Nama pelanggan & produk pada data demo diganti; README menampilkan screenshot fitur.",
   "1.0.8": "Data demo dihapus dari aplikasi; instalasi baru mulai kosong.",
   "1.0.9": "Navigasi pindah ke samping kiri di desktop.",
-  "1.0.10": "Logo PWA & favicon baru dari foto ByShu; invoice selalu tampil terang; dialog di desktop tampil di tengah."
+  "1.0.10": "Logo PWA & favicon baru dari foto ByShu; invoice selalu tampil terang; dialog di desktop tampil di tengah.",
+  "1.0.11": "Tombol Cetak/PDF di bar cetak invoice kini terbaca jelas di mode gelap."
 }
