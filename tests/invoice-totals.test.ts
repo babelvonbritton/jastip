@@ -56,7 +56,7 @@ function invoice(partial: Partial<InvoiceRef> = {}): InvoiceRef {
     id: 1,
     invNo: 1,
     buyerId: 4,
-    buyerName: "Sarah",
+    buyerName: "Sinta",
     buyerCity: "Surabaya",
     kursJual: 130,
     ongkir: 0,
@@ -251,7 +251,7 @@ describe("buildWaText", () => {
     const txt = buildWaText(invoice(), seedOrders, DEFAULT_SETTINGS, 130);
     expect(txt).toContain("*INVOICE *");
     expect(txt).toContain("No. #INV1 | Batch: Batch 1 - Maret 2025");
-    expect(txt).toContain("Customer: Sarah");
+    expect(txt).toContain("Customer: Sinta");
     expect(txt).toContain("1. B-401 — ¥1200 (Rp156.000)");
     expect(txt).toContain("2. B-402 — ¥900 (Rp117.000)");
     expect(txt).toContain("Total: *Rp273.000*");

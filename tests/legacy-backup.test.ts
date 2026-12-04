@@ -17,7 +17,7 @@ function fixture(): LegacyBackupData {
       {
         id: "B-401",
         code: "B-401",
-        buyerName: "Sarah",
+        buyerName: "Sinta",
         city: "Surabaya",
         status: "UNPURCHASED",
         img: IMG,
@@ -54,8 +54,8 @@ function fixture(): LegacyBackupData {
         data: { id: "PR-9", name: "Dompet lama", img: IMG },
       },
     ],
-    invoices: [{ id: "INV-1", number: "INV161", buyerName: "Sarah" }],
-    buyers: [{ id: "BY-1", name: "Sarah", city: "Surabaya" }],
+    invoices: [{ id: "INV-1", number: "INV161", buyerName: "Sinta" }],
+    buyers: [{ id: "BY-1", name: "Sinta", city: "Surabaya" }],
     folders: [{ id: "F-1", name: "Jepang 2026" }],
     settings: { lastBackup: "2026-12-02T15:00:00.000Z" },
   };
@@ -120,7 +120,7 @@ describe("legacy backup format", () => {
     expect(parsed.orders[0].payments?.[0].proofImg).toBe("");
     expect(parsed.products[0].img).toBe("");
     expect(parsed.trash[0].data.img).toBe("");
-    expect(parsed.orders[0].buyerName).toBe("Sarah");
+    expect(parsed.orders[0].buyerName).toBe("Sinta");
     expect(parsed.orders[1]).toEqual(data.orders[1]);
   });
 

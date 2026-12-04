@@ -18,7 +18,7 @@ function newOrderInput(partial: Partial<SaveOrderInput> = {}): SaveOrderInput {
     editId: null,
     buyerId: 4,
     buyerPickerValue: "4",
-    buyerName: "Sarah",
+    buyerName: "Sinta",
     buyerCity: "Surabaya",
     code: "B-401",
     priceCurrency: "jpy",
@@ -122,7 +122,7 @@ describe("OrdersStore.saveOrder", () => {
     ]);
     const data = await store.loadFull();
     expect(data.meta.nextOrderId).toBe(10);
-    expect(data.orders.find((o) => o.id === 9)?.buyerName).toBe("Sarah");
+    expect(data.orders.find((o) => o.id === 9)?.buyerName).toBe("Sinta");
   });
 
   it("converts an IDR price to JPY via the effective kurs", async () => {
@@ -139,7 +139,7 @@ describe("OrdersStore.saveOrder", () => {
       newOrderInput({
         buyerId: null,
         buyerPickerValue: "",
-        buyerName: "Rina",
+        buyerName: "Dewi",
         buyerCity: "Medan",
         code: "B-777",
         productId: null,
@@ -154,7 +154,7 @@ describe("OrdersStore.saveOrder", () => {
     // the order itself stored no custom kurs.
     expect(product?.kursJual).toBe(130);
     expect(order.productId).toBe(product?.id);
-    const buyer = data.buyers.find((b) => b.name === "Rina");
+    const buyer = data.buyers.find((b) => b.name === "Dewi");
     expect(buyer).toBeDefined();
     expect(buyer?.custId).toMatch(/^CUST-\d{8}-005$/);
     expect(order.buyerId).toBe(buyer?.id);
@@ -344,7 +344,7 @@ describe("OrdersStore export", () => {
     const parsed = await parseLegacyBackup(blob);
     expect(parsed.orders).toHaveLength(8);
     expect(parsed.products).toHaveLength(8);
-    expect(parsed.orders.find((o) => o.id === 7)?.buyerName).toBe("Sarah");
+    expect(parsed.orders.find((o) => o.id === 7)?.buyerName).toBe("Sinta");
   });
 
   it("marks the backup time in meta", async () => {
@@ -388,11 +388,11 @@ describe("OrdersStore.saveBuyer / deleteBuyer", () => {
   });
 
   it("rejects a duplicate name case-insensitively, but allows the same name on its own edit", async () => {
-    expect(await store.saveBuyer({ editId: null, name: "sarah", city: "", wa: "", note: "" })).toEqual({
+    expect(await store.saveBuyer({ editId: null, name: "sinta", city: "", wa: "", note: "" })).toEqual({
       ok: false,
       reason: "duplicate",
     });
-    const ok = await store.saveBuyer({ editId: 4, name: "Sarah", city: "Malang", wa: "", note: "" });
+    const ok = await store.saveBuyer({ editId: 4, name: "Sinta", city: "Malang", wa: "", note: "" });
     expect(ok.ok).toBe(true);
   });
 
@@ -404,7 +404,7 @@ describe("OrdersStore.saveBuyer / deleteBuyer", () => {
   });
 
   it("records a changeLog entry per changed field on edit", async () => {
-    const res = await store.saveBuyer({ editId: 4, name: "Sarah", city: "Malang", wa: "+62812", note: "" });
+    const res = await store.saveBuyer({ editId: 4, name: "Sinta", city: "Malang", wa: "+62812", note: "" });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.buyer.changeLog.map((e) => e.field)).toEqual(["Kota", "WhatsApp"]);
@@ -415,19 +415,19 @@ describe("OrdersStore.saveBuyer / deleteBuyer", () => {
   it("propagates a rename to orders and invoices, and repairs a missing buyerId", async () => {
     // An order with buyerId null but the buyer's name.
     await store.saveOrder(
-      newOrderInput({ editId: null, buyerId: null, buyerPickerValue: "", buyerName: "Sarah", code: "B-999", invNo: null }),
+      newOrderInput({ editId: null, buyerId: null, buyerPickerValue: "", buyerName: "Sinta", code: "B-999", invNo: null }),
     );
-    const res = await store.saveBuyer({ editId: 4, name: "Sarah Baru", city: "Surabaya", wa: "", note: "" });
+    const res = await store.saveBuyer({ editId: 4, name: "Sinta Baru", city: "Surabaya", wa: "", note: "" });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.buyer.changeLog.map((e) => e.field)).toEqual(["Nama"]);
     const data = await store.loadFull();
-    expect(data.orders.filter((o) => o.buyerName === "Sarah Baru").map((o) => o.id).sort()).toEqual([7, 8, 9]);
+    expect(data.orders.filter((o) => o.buyerName === "Sinta Baru").map((o) => o.id).sort()).toEqual([7, 8, 9]);
     expect(data.orders.find((o) => o.id === 9)?.buyerId).toBe(4);
-    expect(data.invoices.find((i) => i.invNo === 1)?.buyerName).toBe("Sarah Baru");
+    expect(data.invoices.find((i) => i.invNo === 1)?.buyerName).toBe("Sinta Baru");
   });
 
-  it("counts active orders: Sarah has 1 (B-401 OTW ID; B-402 DELIVERED)", async () => {
+  it("counts active orders: Sinta has 1 (B-401 OTW ID; B-402 DELIVERED)", async () => {
     expect(await store.countActiveOrdersForBuyer(4)).toBe(1);
     expect(await store.countActiveOrdersForBuyer(1)).toBe(2);
     expect(await store.countActiveOrdersForBuyer(999)).toBe(0);
@@ -442,7 +442,7 @@ describe("OrdersStore.saveBuyer / deleteBuyer", () => {
     const entries = await db.trash.toArray();
     expect(entries[0].id).toBe("buyer:4");
     expect(entries[0].kind).toBe("buyer");
-    expect((entries[0].data as { name: string }).name).toBe("Sarah");
+    expect((entries[0].data as { name: string }).name).toBe("Sinta");
   });
 });
 

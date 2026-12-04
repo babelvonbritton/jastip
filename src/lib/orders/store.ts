@@ -885,7 +885,7 @@ export class OrdersStore {
   // Save a product (old ProductManager.saveProduct): code required.
   // There is NO name field in the old modal — name is set to the code
   // on every save, so editing a seed product (whose name differs from
-  // its code, e.g. "Lip Tint Etude") overwrites its name with the
+  // its code, e.g. "Lip Tint Peripera") overwrites its name with the
   // code. Ported as-is. A new product gets id = nextProductId++; an
   // edit keeps id and kursBeli (the order-derived buy rate, not a
   // modal field) and the lean record (img stays ''). The photo lives

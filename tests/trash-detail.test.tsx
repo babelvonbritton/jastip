@@ -62,16 +62,16 @@ async function openDetail(rowLabel: RegExp, dialogName: RegExp) {
 describe("Trash detail peek", () => {
   it("order row opens a modal with code, buyer, price, status, dates", async () => {
     const { store } = await freshStore();
-    await store.deleteToTrash([1]); // B-121 Lip Tint Etude, Felencia, ¥500
+    await store.deleteToTrash([1]); // B-121 Lip Tint Peripera, Kirana, ¥500
     await openTrash(store);
-    await openDetail(/Detail Lip Tint Etude — Felencia/, /Lip Tint Etude — Felencia/);
-    const dlg = screen.getByRole("dialog", { name: /Lip Tint Etude — Felencia/ });
+    await openDetail(/Detail Lip Tint Peripera — Kirana/, /Lip Tint Peripera — Kirana/);
+    const dlg = screen.getByRole("dialog", { name: /Lip Tint Peripera — Kirana/ });
     // Scope to the modal: the row behind it repeats the name and
     // the "Dihapus" line.
     const modal = within(dlg);
     // Price: ¥500 → Rp65.000 at the default kurs 130.
     expect(modal.getByText("B-121")).toBeTruthy();
-    expect(modal.getByText("Felencia")).toBeTruthy();
+    expect(modal.getByText("Kirana")).toBeTruthy();
     expect(modal.getByText(/¥500 → Rp65\.000/)).toBeTruthy();
     expect(modal.getByText("ARRIVED JP WH")).toBeTruthy();
     expect(modal.getByText("1 Apr 2025")).toBeTruthy();
@@ -85,7 +85,7 @@ describe("Trash detail peek", () => {
     await db.images.put("data:image/jpeg;base64,AAAA", 1);
     await store.deleteToTrash([1]);
     await openTrash(store);
-    await openDetail(/Detail Lip Tint Etude — Felencia/, /Lip Tint Etude — Felencia/);
+    await openDetail(/Detail Lip Tint Peripera — Kirana/, /Lip Tint Peripera — Kirana/);
     // The thumb loads async from the images store after the modal
     // opens, so wait for it instead of asserting immediately.
     await waitFor(() => expect(screen.getByAltText("Foto item")).toBeTruthy());
@@ -95,9 +95,9 @@ describe("Trash detail peek", () => {
 
   it("buyer row shows name, ID, city, WA, note", async () => {
     const { store } = await freshStore();
-    await store.deleteBuyerToTrash(1); // Felencia, Kyoto, CUST-20250101-001
+    await store.deleteBuyerToTrash(1); // Kirana, Kyoto, CUST-20250101-001
     await openTrash(store);
-    await openDetail(/Detail Felencia/, /Felencia/);
+    await openDetail(/Detail Kirana/, /Kirana/);
     expect(screen.getByText("CUST-20250101-001")).toBeTruthy();
     expect(screen.getByText("Kyoto")).toBeTruthy();
     // Empty WA / note render as the em-dash placeholder.
@@ -108,7 +108,7 @@ describe("Trash detail peek", () => {
     const { store } = await freshStore();
     await store.deleteProductToTrash(1); // B-121, ¥500, 166g
     await openTrash(store);
-    await openDetail(/Detail Lip Tint Etude/, /Lip Tint Etude/);
+    await openDetail(/Detail Lip Tint Peripera/, /Lip Tint Peripera/);
     expect(screen.getByText("B-121")).toBeTruthy();
     expect(screen.getByText("Rp65.000")).toBeTruthy();
     expect(screen.getByText("166g")).toBeTruthy();
@@ -116,9 +116,9 @@ describe("Trash detail peek", () => {
 
   it("invoice row shows number, buyer, batch, totals", async () => {
     const { store } = await freshStore();
-    await store.deleteInvoiceToTrash(1); // #INV1 Sarah, Batch 1 - Maret 2025
+    await store.deleteInvoiceToTrash(1); // #INV1 Sinta, Batch 1 - Maret 2025
     await openTrash(store);
-    await openDetail(/Detail #INV1 — Sarah/, /#INV1 — Sarah/);
+    await openDetail(/Detail #INV1 — Sinta/, /#INV1 — Sinta/);
     // Totals load async (invoice orders are fetched after the modal
     // opens), so wait for the anchor total.
     await waitFor(() => expect(screen.getByText("Rp273.000")).toBeTruthy());
@@ -133,8 +133,8 @@ describe("Trash detail peek", () => {
     const { store } = await freshStore();
     await store.deleteToTrash([1]);
     await openTrash(store);
-    await openDetail(/Detail Lip Tint Etude — Felencia/, /Lip Tint Etude — Felencia/);
-    const dlg = screen.getByRole("dialog", { name: /Lip Tint Etude — Felencia/ });
+    await openDetail(/Detail Lip Tint Peripera — Kirana/, /Lip Tint Peripera — Kirana/);
+    const dlg = screen.getByRole("dialog", { name: /Lip Tint Peripera — Kirana/ });
     fireEvent.click(within(dlg).getByRole("button", { name: "Pulihkan" }));
     // The modal closes with the 220ms exit animation after the
     // restore resolves; wait for the dialog's `open` to drop.
@@ -148,8 +148,8 @@ describe("Trash detail peek", () => {
     const { store } = await freshStore();
     await store.deleteToTrash([1]);
     await openTrash(store);
-    await openDetail(/Detail Lip Tint Etude — Felencia/, /Lip Tint Etude — Felencia/);
-    const dlg = screen.getByRole("dialog", { name: /Lip Tint Etude — Felencia/ });
+    await openDetail(/Detail Lip Tint Peripera — Kirana/, /Lip Tint Peripera — Kirana/);
+    const dlg = screen.getByRole("dialog", { name: /Lip Tint Peripera — Kirana/ });
     fireEvent.click(within(dlg).getByRole("button", { name: "Hapus Permanen" }));
     await waitFor(() =>
       expect(screen.getByRole("dialog", { name: "Hapus Permanen?" })).toBeTruthy(),

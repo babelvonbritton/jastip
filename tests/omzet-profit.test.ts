@@ -162,8 +162,8 @@ describe("buildBatchMap / buildMonthlyAggregates (seed #INV1)", () => {
       "Invoice,Customer,Kode,Qty,Yen,Kurs Beli,Jual (Rp),Biaya Tambahan (Rp),Modal (Rp),Profit (Rp)",
     );
     // B-401: sell 156000, modal 151200, profit 4800; B-402: 117000/112500/4500.
-    expect(csv).toContain('"#INV1","Sarah","B-401",1,1200,126,156000,0,151200,4800');
-    expect(csv).toContain('"#INV1","Sarah","B-402",1,900,125,117000,0,112500,4500');
+    expect(csv).toContain('"#INV1","Sinta","B-401",1,1200,126,156000,0,151200,4800');
+    expect(csv).toContain('"#INV1","Sinta","B-402",1,900,125,117000,0,112500,4500');
     expect(lines[lines.length - 1]).toBe('"TOTAL",,,,,,,,9300');
   });
 
@@ -220,7 +220,7 @@ describe("mutation ledger (seed payments)", () => {
     expect(l.entries[0].type).toBe("DP");
     expect(l.entries[0].amount).toBe(200000);
     expect(l.entries[0].orderCode).toBe("B-401");
-    expect(l.entries[0].customerName).toBe("Sarah");
+    expect(l.entries[0].customerName).toBe("Sinta");
     expect(l.entries[1].type).toBe("LUNAS");
     expect(l.entries[1].orderCode).toBe("B-402");
     expect(l.totalMasuk).toBe(400000);
@@ -306,7 +306,7 @@ describe("mutation ledger (seed payments)", () => {
     expect(csv.split("\n")[0]).toBe(
       "Customer,Invoice,Tanggal Input,Waktu Input,Waktu Pembayaran,Item,Tipe,Metode,Jumlah,Status,Catatan",
     );
-    expect(csv).toContain("Sarah");
+    expect(csv).toContain("Sinta");
     expect(csv).toContain("200000");
   });
 });
