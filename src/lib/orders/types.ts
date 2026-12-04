@@ -164,8 +164,8 @@ export interface Product {
   img: string;
   // Custom kurs jual stored on the product (set when a product is
   // auto-created from an order); prefilled into the order form's
-  // Kurs Jual Custom field when the product is picked. Seed products
-  // do not carry it.
+  // Kurs Jual Custom field when the product is picked. Products
+  // created directly do not carry it.
   kursJual?: number;
 }
 
@@ -270,10 +270,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
 export const DEFAULT_META: MetaRecord = {
   settings: DEFAULT_SETTINGS,
   logoData: "",
-  nextOrderId: 9,
-  nextInvId: 2,
-  nextBuyerId: 5,
-  nextProductId: 9,
+  nextOrderId: 1,
+  nextInvId: 1,
+  nextBuyerId: 1,
+  nextProductId: 1,
   nextFolderId: 1,
   _schemaVersion: 4,
   ops: {},

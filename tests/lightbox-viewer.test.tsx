@@ -34,20 +34,20 @@ describe("Lightbox", () => {
     // The dialog stays mounted while closed so showModal/close
     // can be driven from the `open` prop — assert it is not open
     // rather than absent.
-    render(<Lightbox src={SRC} alt="Foto B-401" open={false} onClose={() => {}} />);
+    render(<Lightbox src={SRC} alt="Foto PRD-001" open={false} onClose={() => {}} />);
     const dlg = screen.getByTestId("lightbox") as HTMLDialogElement;
     expect(dlg.hasAttribute("open")).toBe(false);
   });
 
   it("centres the image in a full-viewport top-layer dialog when open", () => {
-    render(<Lightbox src={SRC} alt="Foto B-401" open onClose={() => {}} />);
-    const dlg = screen.getByRole("dialog", { name: "Foto B-401" });
+    render(<Lightbox src={SRC} alt="Foto PRD-001" open onClose={() => {}} />);
+    const dlg = screen.getByRole("dialog", { name: "Foto PRD-001" });
     // Explicit full-viewport sizing (not margin:auto centring,
     // which Tailwind preflight kills on <dialog>).
     expect(dlg.className).toContain("w-screen");
     expect(dlg.className).toContain("h-dvh");
     expect(dlg.className).toContain("bg-black/85");
-    const img = screen.getByAltText("Foto B-401");
+    const img = screen.getByAltText("Foto PRD-001");
     // The flex centring lives two levels up (transform wrapper
     // between the image and the centring flexbox), not on the
     // dialog itself.
@@ -62,7 +62,7 @@ describe("Lightbox", () => {
 
   it("Esc closes, × closes, +/− step the zoom", () => {
     const onClose = vi.fn();
-    render(<Lightbox src={SRC} alt="Foto B-401" open onClose={onClose} />);
+    render(<Lightbox src={SRC} alt="Foto PRD-001" open onClose={onClose} />);
     fireEvent.click(screen.getByRole("button", { name: "Perbesar" }));
     expect(screen.getByText("150%")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Perbesar" }));
@@ -71,7 +71,7 @@ describe("Lightbox", () => {
     expect(screen.getByText("150%")).toBeTruthy();
     // Esc arrives as the dialog's `cancel` event, not a window
     // keydown.
-    const dlg = screen.getByRole("dialog", { name: "Foto B-401" });
+    const dlg = screen.getByRole("dialog", { name: "Foto PRD-001" });
     fireEvent(dlg, new Event("cancel", { cancelable: true }));
     expect(onClose).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
@@ -80,8 +80,8 @@ describe("Lightbox", () => {
 
   it("a tap on the backdrop (outside the image) closes", () => {
     const onClose = vi.fn();
-    render(<Lightbox src={SRC} alt="Foto B-401" open onClose={onClose} />);
-    const stage = screen.getByRole("dialog", { name: "Foto B-401" }).firstChild as HTMLElement;
+    render(<Lightbox src={SRC} alt="Foto PRD-001" open onClose={onClose} />);
+    const stage = screen.getByRole("dialog", { name: "Foto PRD-001" }).firstChild as HTMLElement;
     fireEvent.pointerDown(stage, { pointerId: 1, clientX: 5, clientY: 5 });
     fireEvent.pointerUp(stage, { pointerId: 1, clientX: 5, clientY: 5 });
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -96,7 +96,7 @@ describe("Lightbox", () => {
     const onClose = vi.fn();
     render(
       <div onClick={onCardClick}>
-        <Lightbox src={SRC} alt="Foto B-401" open onClose={onClose} />
+        <Lightbox src={SRC} alt="Foto PRD-001" open onClose={onClose} />
       </div>,
     );
     fireEvent.click(screen.getByRole("button", { name: "Tutup" }));

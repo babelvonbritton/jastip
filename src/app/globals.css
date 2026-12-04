@@ -4,7 +4,7 @@
    (its FontMetrics.parseMetrics); Tailwind's preflight makes img
    display:block, so that test image lands below the text instead of
    on the baseline, and every exported text sits ~0.55em too low
-   (measured: thead +5.2, rows +7.2/+7.5 CSS px in the #INV1 PNG).
+   (measured: thead +5.2, rows +7.2/+7.5 CSS px in the invoice PNG).
    Inline restores the true baseline (measured after: < 2px). App
    images keep their layout: logo/photo imgs live in flex containers
    (blockified anyway) or fill their table-cell line box exactly. */
@@ -207,8 +207,8 @@ html.dark {
    never stretches columns unevenly when content is narrower
    than the screen. Widths are per table (Ptbl `widths` prop,
    via <colgroup>), measured from the longest realistic content:
-   No ~84px ("#INV164" + padding), Customer 150px, Tgl 100px
-   ("2025-03-20" + padding), money cols 120px ("Rp1.486.100" +
+   No ~84px (invoice number + padding), Customer 150px, Tgl 100px
+   ("2026-03-20" + padding), money cols 120px ("Rp1.486.100" +
    padding; covers 13-char values like "Rp100.000.000"). One
    alignment per column, same for header and every cell:
    text/date left, money right (old L954-955), nowrap, without

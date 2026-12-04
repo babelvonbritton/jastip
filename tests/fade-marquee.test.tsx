@@ -18,7 +18,7 @@ beforeAll(() => {
 });
 
 const LONG = "Chiikawa Clinic Dr. Ramune Special Edition";
-const SHORT = "B-401";
+const SHORT = "PRD-001";
 
 function TwoItems() {
   return (

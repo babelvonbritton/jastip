@@ -51,16 +51,15 @@ Status: diport di v0.8.0.
   saat Gabung) → Gabungkan Data (semantik aplikasi lama: id yang
   sudah ada dilewati, yang baru dapat id segar + referensi di-remap)
   atau Ganti Semua Data (konfirmasi kedua; pengaturan + kurs +
-  logo dipertahankan, tidak men-seed ulang). Salin Backup (Teks)
+  logo dipertahankan; tidak ada data demo yang dikembalikan). Salin Backup (Teks)
   DIHAPUS di v0.9.0 (Rein) — tidak ada lagi jalur impor teks.
   Logika di `src/lib/backup/restore.ts`, UI `RestoreSection.tsx`.
 - Zona bahaya: konfirmasi ganda (lama: `clearAllData`); hapus
   PERMANEN (bukan ke Sampah) — pesanan/invoice/pembeli/produk/foto/
   sampah, id direset ke 1; pengaturan toko + kurs + logo + ops
   TIDAK ikut terhapus. "Backup & Lanjut Hapus" mengekspor ZIP dulu.
-  Setelah wipe, `load()` TIDAK men-seed ulang data demo (guard
-  `metaRepo.exists()` di `store.load()` — tabel orders kosong +
-  meta masih ada = sudah pernah dipakai, bukan first run).
+  Setelah wipe, `load()` tidak mengembalikan apa pun — tidak ada data
+  demo yang di-seed; database kosong sampai pengguna menambah data baru.
 - Informasi Aplikasi: Versi (dari `package.json`), IDB Schema
   (ditampilkan sebagai versi schema Dexie, v12 — bukan versi IDB
   mentah 120; Dexie mengalikan versi yang dideklarasikan ×10 saat

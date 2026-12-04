@@ -684,7 +684,7 @@ function OrderFormInner({
             className={inputCls}
             value={code}
             onChange={(e) => onCodeChange(e.target.value)}
-            placeholder="B-121"
+            placeholder="Kode produk"
             autoComplete="off"
           />
           <div

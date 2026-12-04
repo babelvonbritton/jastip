@@ -374,7 +374,6 @@ export interface MetaRepository {
   lastBackupAt(): Promise<string | null>;
   getMeta(): Promise<MetaRecord>;
   putMeta(meta: MetaRecord): Promise<void>;
-  exists(): Promise<boolean>;
 }
 
 export class DexieMetaRepository implements MetaRepository {
@@ -395,13 +394,6 @@ export class DexieMetaRepository implements MetaRepository {
 
   async putMeta(meta: MetaRecord): Promise<void> {
     await this.db.meta.put(meta as unknown as Record<string, unknown>, "meta");
-  }
-
-  // Whether a meta row exists at all (first run vs. wiped): getMeta()
-  // merges defaults, so it cannot tell the two apart. The seed guard
-  // in the store needs the raw answer.
-  async exists(): Promise<boolean> {
-    return (await this.db.meta.get("meta")) !== undefined;
   }
 }
 

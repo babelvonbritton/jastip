@@ -3,12 +3,14 @@ import "fake-indexeddb/auto";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { JastipDatabase } from "@/lib/db/index";
-import { OrdersStore } from "@/lib/orders/store";
-import { SEED } from "@/lib/orders/seed";
-import type { Order } from "@/lib/orders/types";
+import { OrdersStore, type SaveOrderInput } from "@/lib/orders/store";
+import type { Buyer, InvoiceRef, Order } from "@/lib/orders/types";
 import { buildFullCsv, FULL_CSV_HEADER } from "@/lib/orders/csv";
 import { applyDarkMode, formatKursDiff } from "@/lib/settings";
 import SettingsView from "@/features/settings/SettingsView";
+
+// All values below are minimal inline fixtures — no demo data. A
+// fresh database starts empty (no starter data).
 
 let dbName = 0;
 
@@ -17,6 +19,149 @@ async function freshStore(): Promise<{ store: OrdersStore; db: JastipDatabase }>
   await db.open();
   return { store: OrdersStore.create(db), db };
 }
+
+function newOrderInput(partial: Partial<SaveOrderInput> = {}): SaveOrderInput {
+  return {
+    editId: null,
+    buyerId: null,
+    buyerPickerValue: "",
+    buyerName: "Pembeli A",
+    buyerCity: "Jakarta",
+    code: "PRD-001",
+    priceCurrency: "jpy",
+    priceInput: 1000,
+    qty: 1,
+    kursJualCustom: 0,
+    kursBeli: 100,
+    hargaBeliInput: 0,
+    hargaBeliCurrency: "idr",
+    diskonModal: 0,
+    extraFeeCurrency: "jpy",
+    extraFeeInput: 0,
+    weight: 100,
+    reseller: "",
+    status: "ORDERED",
+    date: "2026-12-03",
+    invNo: null,
+    note: "",
+    img: "",
+    photoDeleted: false,
+    dibayar: 0,
+    prevPaid: 0,
+    productId: null,
+    ...partial,
+  };
+}
+
+function order(partial: Partial<Order> & { id: number }): Order {
+  return {
+    img: "",
+    code: "",
+    name: "",
+    buyerId: null,
+    buyerName: "",
+    buyerCity: "",
+    reseller: "",
+    productId: null,
+    qty: 1,
+    jpy: 0,
+    idr: 0,
+    currency: "jpy",
+    kursJualCustom: 0,
+    kursBeli: 0,
+    hargaBeli: 0,
+    diskonModal: 0,
+    extraFeeJpy: 0,
+    extraFeeIdr: 0,
+    extraFeeCurrency: "jpy",
+    weight: 0,
+    status: "ORDERED",
+    date: "",
+    note: "",
+    invNo: null,
+    batch: null,
+    payments: [],
+    statusLog: [],
+    ...partial,
+  };
+}
+
+function buyer(partial: Partial<Buyer> & { id: number }): Buyer {
+  return {
+    name: "",
+    city: "",
+    wa: "",
+    note: "",
+    custId: "",
+    createdDate: "2026-01-01",
+    changeLog: [],
+    ...partial,
+  };
+}
+
+// Inline CSV fixtures: invoice #INV201 (Batch Uji) with two orders,
+// plus one un-invoiced order.
+const csvBuyers = [
+  buyer({ id: 1, name: "Pembeli A", city: "Jakarta", custId: "CUST-UJI-001" }),
+  buyer({ id: 2, name: "Pembeli B", city: "Bandung", custId: "CUST-UJI-002" }),
+];
+const csvInvoice: InvoiceRef = {
+  id: 201,
+  invNo: 201,
+  buyerId: 1,
+  buyerName: "Pembeli A",
+  buyerCity: "Jakarta",
+  kursJual: 130,
+  ongkir: 0,
+  ongkir2: 0,
+  ongkir3: 0,
+  manualPrice: null,
+  diskon: 0,
+  batch: "Batch Uji",
+  month: "2026-03",
+  date: "2026-03-25",
+  note: "",
+  orderIds: [7, 8],
+};
+const csvOrders = [
+  order({
+    id: 7,
+    code: "PRD-001",
+    buyerId: 1,
+    buyerName: "Pembeli A",
+    jpy: 1000,
+    kursBeli: 100,
+    weight: 300,
+    status: "OTW ID",
+    date: "2026-03-20",
+    invNo: 201,
+    payments: [{ id: 1, amount: 150000, type: "DP", date: "2026-03-22", note: "" }],
+  }),
+  order({
+    id: 8,
+    code: "PRD-002",
+    buyerId: 1,
+    buyerName: "Pembeli A",
+    jpy: 500,
+    kursBeli: 100,
+    weight: 200,
+    status: "DELIVERED",
+    date: "2026-03-20",
+    invNo: 201,
+    payments: [{ id: 1, amount: 50000, type: "LUNAS", date: "2026-03-28", note: "" }],
+  }),
+  order({
+    id: 9,
+    code: "PRD-003",
+    buyerId: 2,
+    buyerName: "Pembeli B",
+    jpy: 1000,
+    kursBeli: 100,
+    weight: 100,
+    status: "ARRIVED JP WH",
+    date: "2026-04-01",
+  }),
+];
 
 afterEach(() => {
   cleanup();
@@ -70,37 +215,37 @@ describe("applyDarkMode", () => {
 describe("buildFullCsv", () => {
   it("matches the old 20-column export: header, invoiced rows, then un-invoiced", () => {
     const { csv, filename } = buildFullCsv(
-      SEED.orders,
-      [SEED.invoice],
-      SEED.buyers,
+      csvOrders,
+      [csvInvoice],
+      csvBuyers,
       130,
       125,
     );
     const lines = csv.split("\n");
     expect(lines[0]).toBe(FULL_CSV_HEADER);
-    expect(lines).toHaveLength(1 + SEED.orders.length);
+    expect(lines).toHaveLength(1 + csvOrders.length);
     expect(filename).toMatch(/^jastip-export-\d{8}\.csv$/);
-    // B-401: invoiced, invoice kurs 130, modal 1200×126, profit 4800.
+    // PRD-001: invoiced, invoice kurs 130, modal 1000×100, profit 30000.
     expect(lines[1]).toContain(
-      "INV1,Batch 1 - Maret 2025,Sinta,CUST-20250101-004,B-401,1,1200,130,126,156000,0,151200,4800,OTW ID,20/03/2025,,300,200000,",
+      "INV201,Batch Uji,Pembeli A,CUST-UJI-001,PRD-001,1,1000,130,100,130000,0,100000,30000,OTW ID,20/03/2026,,300,150000,",
     );
     expect(lines[1].endsWith(",0")).toBe(true);
-    // B-402: profit 4500.
+    // PRD-002: profit 15000.
     expect(lines[2]).toContain(
-      "INV1,Batch 1 - Maret 2025,Sinta,CUST-20250101-004,B-402,1,900,130,125,117000,0,112500,4500,DELIVERED,20/03/2025,,200,200000,",
+      "INV201,Batch Uji,Pembeli A,CUST-UJI-001,PRD-002,1,500,130,100,65000,0,50000,15000,DELIVERED,20/03/2026,,200,50000,",
     );
     // First un-invoiced order: default kurs, DD/MM/YYYY date.
     expect(lines[3]).toContain(
-      ",,Kirana,CUST-20250101-001,B-121,1,500,130,124,65000,0,62000,3000,ARRIVED JP WH,01/04/2025,,166,0,",
+      ",,Pembeli B,CUST-UJI-002,PRD-003,1,1000,130,100,130000,0,100000,30000,ARRIVED JP WH,01/04/2026,,100,0,",
     );
   });
 
   it("quotes fields containing a comma", () => {
-    const order = {
-      ...SEED.orders[0],
+    const o = {
+      ...csvOrders[0],
       buyerName: "A, B",
     } as Order;
-    const { csv } = buildFullCsv([order], [], SEED.buyers, 130, 125);
+    const { csv } = buildFullCsv([o], [], csvBuyers, 130, 125);
     expect(csv.split("\n")[1]).toContain('"A, B"');
   });
 });
@@ -123,13 +268,20 @@ describe("settings store", () => {
   it("getStorageInfo measures data + photos against the 250 MB limit", async () => {
     const { store } = await freshStore();
     await store.load();
+    // A photo makes the usage measurable (an empty database rounds
+    // to 0.00 MB).
+    await store.saveOrder(
+      newOrderInput({ img: "data:image/jpeg;base64," + "A".repeat(20000) }),
+    );
     const info = await store.getStorageInfo();
     expect(info.limitMB).toBe(250);
     expect(info.usedMB).toBeGreaterThan(0);
-    expect(info.imgMB).toBe(0);
+    expect(info.imgMB).toBeGreaterThan(0);
     expect(info.percent).toBeGreaterThanOrEqual(0);
     expect(info.percent).toBeLessThan(1);
-    expect(info.dataMB + info.imgMB).toBeCloseTo(info.usedMB, 2);
+    // Each MB figure is rounded to 2 decimals, so the parts can sit
+    // 0.01 off the rounded total.
+    expect(info.dataMB + info.imgMB).toBeCloseTo(info.usedMB, 1);
   });
 
   it("exportCsv downloads with a BOM and the old filename", async () => {
@@ -149,7 +301,7 @@ describe("settings store", () => {
     expect(text.startsWith(FULL_CSV_HEADER)).toBe(true);
   });
 
-  it("clearAllData wipes everything, keeps settings, and does not re-seed", async () => {
+  it("clearAllData wipes everything, keeps settings, and does not repopulate", async () => {
     const { store } = await freshStore();
     await store.load();
     await store.saveSettings({ name: "Toko Uji", kursJual: 140 });
@@ -168,15 +320,12 @@ describe("settings store", () => {
     expect(after.meta.nextProductId).toBe(1);
   });
 
-  it("deleting every order one by one does not re-seed either", async () => {
+  it("deleting every order one by one leaves the database empty", async () => {
     const { store } = await freshStore();
-    // load() seeds on first run; loadFull() does not seed, so seed
-    // first, then read the full untrimmed list (load() itself trims
-    // to the recent 6 months, so only the 2 invoice-pinned seeds show).
     await store.load();
-    const seeded = await store.loadFull();
-    expect(seeded.orders).toHaveLength(8);
-    await store.deleteToTrash(seeded.orders.map((o) => o.id));
+    const a = await store.saveOrder(newOrderInput());
+    const b = await store.saveOrder(newOrderInput({ code: "PRD-002" }));
+    await store.deleteToTrash([a.order.id, b.order.id]);
     const after = await store.load();
     expect(after.orders).toHaveLength(0);
   });
@@ -185,9 +334,25 @@ describe("settings store", () => {
 describe("SettingsView", () => {
   it("shows full counts, the kurs diff, and the app info", async () => {
     const { store } = await freshStore();
+    await store.load();
+    const a = await store.saveOrder(newOrderInput());
+    const b = await store.saveOrder(newOrderInput({ code: "PRD-002" }));
+    const buyer = (await store.loadFull()).buyers.find((x) => x.name === "Pembeli A")!;
+    await store.createInvoice({
+      buyerId: buyer.id,
+      orderIds: [a.order.id, b.order.id],
+      manualPrice: null,
+      ongkir: 0,
+      ongkir2: 0,
+      ongkir3: 0,
+      diskon: 0,
+      batch: "Batch Uji",
+      month: "2026-12",
+      note: "",
+    });
     const data = await store.load();
     render(<SettingsView data={data} store={store} onRefresh={async () => {}} onOpenArchive={() => {}} />);
-    await waitFor(() => expect(screen.getByText(/8 pesanan · 1 invoice/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/2 pesanan · 1 invoice/)).toBeTruthy());
     expect(screen.getByText(/Selisih Kurs:/)).toBeTruthy();
     expect(screen.getByText("+Rp5 / ¥")).toBeTruthy();
     expect(screen.getByText("v12")).toBeTruthy();

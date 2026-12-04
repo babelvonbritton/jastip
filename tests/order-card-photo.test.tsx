@@ -14,18 +14,18 @@ const PHOTO =
 function makeOrder(over: Partial<Order> = {}): Order {
   return {
     id: 7,
-    code: "B-401",
-    name: "Toner Hada Labo",
-    buyerId: 4,
-    buyerName: "Sinta",
-    buyerCity: "Surabaya",
-    productId: 7,
+    code: "PRD-001",
+    name: "Produk A",
+    buyerId: 1,
+    buyerName: "Pembeli A",
+    buyerCity: "Kota Uji",
+    productId: 1,
     qty: 1,
-    jpy: 1200,
+    jpy: 1000,
     idr: 0,
     currency: "jpy",
     kursJualCustom: 0,
-    kursBeli: 126,
+    kursBeli: 100,
     hargaBeli: 0,
     diskonModal: 0,
     extraFeeJpy: 0,
@@ -33,10 +33,10 @@ function makeOrder(over: Partial<Order> = {}): Order {
     extraFeeCurrency: "jpy",
     weight: 300,
     status: "OTW ID",
-    date: "2025-03-20",
+    date: "2026-03-20",
     note: "",
-    invNo: 1,
-    batch: "Batch 1 - Maret 2025",
+    invNo: 201,
+    batch: "Batch Uji",
     payments: [],
     statusLog: [],
     img: "",
@@ -72,8 +72,8 @@ describe("OrderCard layout (v0.7.1 patch 1): fixed homes for weight + date", () 
     const store = { getOrderImage: vi.fn(async () => "") } as unknown as OrdersStore;
     renderCard(makeOrder(), store);
     const weight = screen.getByText("300g");
-    const date = screen.getByText("20 Mar 2025");
-    const price = screen.getByText("¥1.200 → Rp156.000");
+    const date = screen.getByText("20 Mar 2026");
+    const price = screen.getByText("¥1.000 → Rp130.000");
     const thumbBtn = screen.getByRole("button", { name: "Tambah foto" });
     const badge = screen.getByText("OTW ID");
 
@@ -85,9 +85,9 @@ describe("OrderCard layout (v0.7.1 patch 1): fixed homes for weight + date", () 
     expect(date.parentElement?.contains(price)).toBe(false);
     // The price row holds the price and nothing else from the old row.
     const priceRow = price.closest("div.mt-2\\.5");
-    expect(priceRow?.textContent).toContain("¥1.200 → Rp156.000");
+    expect(priceRow?.textContent).toContain("¥1.000 → Rp130.000");
     expect(priceRow?.textContent).not.toContain("300g");
-    expect(priceRow?.textContent).not.toContain("20 Mar 2025");
+    expect(priceRow?.textContent).not.toContain("20 Mar 2026");
   });
 
   it("shows no weight line for a weightless order and no date line for a dateless one", () => {
@@ -96,7 +96,7 @@ describe("OrderCard layout (v0.7.1 patch 1): fixed homes for weight + date", () 
     expect(screen.queryByText(/^\d+g$/)).toBeNull();
     unmount();
     renderCard(makeOrder({ date: "" }), store);
-    expect(screen.queryByText("20 Mar 2025")).toBeNull();
+    expect(screen.queryByText("20 Mar 2026")).toBeNull();
   });
 });
 describe("OrderCard photo refresh after a save", () => {
@@ -112,7 +112,7 @@ describe("OrderCard photo refresh after a save", () => {
     // reload returns a new order object (same id, img still '').
     getOrderImage.mockResolvedValueOnce(PHOTO);
     rerenderOrder(makeOrder());
-    const viewBtn = await screen.findByRole("button", { name: "Lihat foto B-401" });
+    const viewBtn = await screen.findByRole("button", { name: "Lihat foto PRD-001" });
     expect(viewBtn.querySelector("img")?.getAttribute("src")).toBe(PHOTO);
     expect(getOrderImage).toHaveBeenCalledTimes(2);
   });
@@ -121,7 +121,7 @@ describe("OrderCard photo refresh after a save", () => {
     const getOrderImage = vi.fn(async () => PHOTO);
     const store = { getOrderImage } as unknown as OrdersStore;
     const { rerenderOrder } = renderCard(makeOrder(), store);
-    await screen.findByRole("button", { name: "Lihat foto B-401" });
+    await screen.findByRole("button", { name: "Lihat foto PRD-001" });
 
     getOrderImage.mockResolvedValueOnce("");
     rerenderOrder(makeOrder());

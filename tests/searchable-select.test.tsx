@@ -14,7 +14,7 @@ afterEach(cleanup);
 
 const OPTIONS = [
   { value: "", label: "— Pilih atau isi manual —" },
-  { value: "4", label: "Sinta (Surabaya)" },
+  { value: "1", label: "Pembeli A (Kota Uji)" },
   { value: "5", label: "Budi (Jakarta)" },
 ];
 
@@ -43,12 +43,12 @@ describe("SearchableSelect (customer picker)", () => {
     );
     fireEvent.click(getByRole("button", { name: "— Pilih atau isi manual —" }));
     fireEvent.change(getByPlaceholderText("Ketik untuk cari customer..."), {
-      target: { value: "sinta" },
+      target: { value: "pembeli" },
     });
     expect(getAllByRole("option", { hidden: true })).toHaveLength(1);
     expect(queryByText("Budi (Jakarta)")).toBeNull();
-    fireEvent.click(getByRole("option", { name: "Sinta (Surabaya)", hidden: true }));
-    expect(onChange).toHaveBeenCalledWith("4");
+    fireEvent.click(getByRole("option", { name: "Pembeli A (Kota Uji)", hidden: true }));
+    expect(onChange).toHaveBeenCalledWith("1");
     expect(queryByText("Tidak ada hasil")).toBeNull();
   });
 

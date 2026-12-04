@@ -1,9 +1,9 @@
 // Calculator math (old OrderCalculator, v18.16.9): standard
 // precedence, fund summary, per-order nominals via orderTotals.
-// The seed #INV1 orders are the anchor: B-401 ¥1200 (kurs beli 126)
-// and B-402 ¥900 (kurs beli 125), kurs jual 130 → totals Rp156.000
-// and Rp117.000, paid Rp200.000 each, due Rp0 each (overpaid
-// invoice, clamped like the old details()).
+// All values below are minimal inline fixtures — no demo data.
+// The anchor orders: ¥1000 (kurs beli 100) and ¥500 (kurs beli 100),
+// kurs jual 130 → totals Rp130.000 and Rp65.000; the first is
+// overpaid (paid Rp150.000, due Rp0 clamped like the old details()).
 
 import { describe, expect, it } from "vitest";
 import {
@@ -21,7 +21,6 @@ import {
   normalizeCalcOperators,
   sortCalcOrders,
 } from "@/lib/calculator/orders";
-import { SEED } from "@/lib/orders/seed";
 import type { Order, Product } from "@/lib/orders/types";
 
 const KJ = 130;
@@ -60,9 +59,30 @@ function order(partial: Partial<Order> & { id: number }): Order {
   };
 }
 
+// Inline anchor orders: ¥1000 → Rp130.000 (paid Rp150.000, overpaid),
+// ¥500 → Rp65.000 (paid Rp20.000, due Rp45.000).
+const oA = order({
+  id: 7,
+  code: "PRD-001",
+  buyerName: "Pembeli A",
+  jpy: 1000,
+  kursBeli: 100,
+  date: "2026-03-20",
+  payments: [{ id: 1, amount: 150000, type: "DP", date: "2026-03-22", note: "" }],
+});
+const oB = order({
+  id: 8,
+  code: "PRD-002",
+  buyerName: "Pembeli A",
+  jpy: 500,
+  kursBeli: 100,
+  date: "2026-03-20",
+  payments: [{ id: 1, amount: 20000, type: "DP", date: "2026-03-22", note: "" }],
+});
+
 describe("evaluateCalc", () => {
   it("returns the single value untouched", () => {
-    expect(evaluateCalc([156000], [])).toEqual({ result: 156000 });
+    expect(evaluateCalc([150000], [])).toEqual({ result: 150000 });
   });
 
   it("adds and subtracts left to right", () => {
@@ -93,16 +113,16 @@ describe("evaluateCalc", () => {
 
 describe("formatCalcResult / calcExpression", () => {
   it("formats Rp with a − prefix for negatives", () => {
-    expect(formatCalcResult(156000)).toBe("Rp156.000");
+    expect(formatCalcResult(150000)).toBe("Rp150.000");
     expect(formatCalcResult(0)).toBe("Rp0");
     expect(formatCalcResult(-5000)).toBe("−Rp5.000");
     expect(formatCalcResult(3333.333)).toBe("Rp3.333,33");
   });
 
   it("joins values with the display operators", () => {
-    expect(calcExpression([156000, 117000], ["+"])).toBe("Rp156.000 + Rp117.000");
-    expect(calcExpression([156000, 117000, 50000], ["+", "-"])).toBe(
-      "Rp156.000 + Rp117.000 − Rp50.000",
+    expect(calcExpression([150000, 100000], ["+"])).toBe("Rp150.000 + Rp100.000");
+    expect(calcExpression([150000, 100000, 50000], ["+", "-"])).toBe(
+      "Rp150.000 + Rp100.000 − Rp50.000",
     );
     expect(calcExpression([100, 3], ["*"])).toBe("Rp100 × Rp3");
     expect(calcExpression([100, 4], ["/"])).toBe("Rp100 ÷ Rp4");
@@ -111,7 +131,7 @@ describe("formatCalcResult / calcExpression", () => {
 
 describe("calcFundSummary", () => {
   it("shows — when no fund is entered", () => {
-    const s = calcFundSummary("", 273000);
+    const s = calcFundSummary("", 195000);
     expect(s.fundLabel).toBe("—");
     expect(s.remainingLabel).toBe("—");
     expect(s.isNegative).toBe(false);
@@ -119,18 +139,18 @@ describe("calcFundSummary", () => {
   });
 
   it("shows the remaining balance when the fund covers the total", () => {
-    const s = calcFundSummary("400000", 273000);
-    expect(s.fundLabel).toBe("Rp400.000");
-    expect(s.remainingLabel).toBe("Rp127.000");
+    const s = calcFundSummary("300000", 195000);
+    expect(s.fundLabel).toBe("Rp300.000");
+    expect(s.remainingLabel).toBe("Rp105.000");
     expect(s.isNegative).toBe(false);
     expect(s.alert).toBeNull();
   });
 
   it("alerts when the fund is short", () => {
-    const s = calcFundSummary("200000", 273000);
-    expect(s.remainingLabel).toBe("−Rp73.000");
+    const s = calcFundSummary("100000", 195000);
+    expect(s.remainingLabel).toBe("−Rp95.000");
     expect(s.isNegative).toBe(true);
-    expect(s.alert).toBe("Dana tidak cukup. Kekurangan Rp73.000.");
+    expect(s.alert).toBe("Dana tidak cukup. Kekurangan Rp95.000.");
   });
 
   it("treats non-numeric or negative funds as empty", () => {
@@ -148,23 +168,26 @@ describe("calcResultNote", () => {
   });
 });
 
-describe("calcOrderAmounts (seed orders)", () => {
-  const o7 = SEED.orders.find((o) => o.id === 7)!;
-  const o8 = SEED.orders.find((o) => o.id === 8)!;
-
+describe("calcOrderAmounts (inline anchor orders)", () => {
   it("uses total owed in total mode", () => {
-    expect(calcOrderAmounts(o7, KJ, KB, false, "total").amount).toBe(156000);
-    expect(calcOrderAmounts(o8, KJ, KB, false, "total").amount).toBe(117000);
+    expect(calcOrderAmounts(oA, KJ, KB, false, "total").amount).toBe(130000);
+    expect(calcOrderAmounts(oB, KJ, KB, false, "total").amount).toBe(65000);
   });
 
   it("uses the remaining due in due mode, clamped at zero", () => {
-    // Both seed orders are paid Rp200.000 against totals below that,
-    // so due is Rp0 — never negative, like the old details().
-    expect(calcOrderAmounts(o7, KJ, KB, false, "due")).toMatchObject({
-      total: 156000,
-      paid: 200000,
+    // oA is paid Rp150.000 against a Rp130.000 total, so due is Rp0
+    // — never negative, like the old details().
+    expect(calcOrderAmounts(oA, KJ, KB, false, "due")).toMatchObject({
+      total: 130000,
+      paid: 150000,
       due: 0,
       amount: 0,
+    });
+    expect(calcOrderAmounts(oB, KJ, KB, false, "due")).toMatchObject({
+      total: 65000,
+      paid: 20000,
+      due: 45000,
+      amount: 45000,
     });
   });
 
@@ -181,8 +204,8 @@ describe("calcOrderDetails / matchesCalcQuery / sortCalcOrders", () => {
       5,
       {
         id: 5,
-        code: "P-5",
-        name: "Tas Kulit",
+        code: "PRD-005",
+        name: "Produk E",
         currency: "jpy",
         jpy: 0,
         idr: 0,
@@ -197,8 +220,8 @@ describe("calcOrderDetails / matchesCalcQuery / sortCalcOrders", () => {
 
   it("falls back from order name to product name to code", () => {
     expect(calcOrderDetails(order({ id: 1, name: "Jaket" }), products).name).toBe("Jaket");
-    expect(calcOrderDetails(order({ id: 1, productId: 5 }), products).name).toBe("Tas Kulit");
-    expect(calcOrderDetails(order({ id: 1, code: "B-1" }), products).name).toBe("B-1");
+    expect(calcOrderDetails(order({ id: 1, productId: 5 }), products).name).toBe("Produk E");
+    expect(calcOrderDetails(order({ id: 1, code: "PRD-001" }), products).name).toBe("PRD-001");
     expect(calcOrderDetails(order({ id: 1 }), products).name).toBe("Pesanan #1");
     expect(calcOrderDetails(order({ id: 1 }), products).customer).toBe(
       "Customer belum ditentukan",
@@ -209,15 +232,15 @@ describe("calcOrderDetails / matchesCalcQuery / sortCalcOrders", () => {
   it("matches name, code, customer, city, status, id and note", () => {
     const o = order({
       id: 7,
-      code: "B-401",
-      name: "Boneka",
-      buyerName: "Sinta",
-      buyerCity: "Surabaya",
+      code: "PRD-001",
+      name: "Produk A",
+      buyerName: "Pembeli A",
+      buyerCity: "Jakarta",
       status: "OTW ID",
       note: "titip cepat",
     });
     const d = calcOrderDetails(o, products);
-    for (const q of ["boneka", "B-401", "sinta", "surabaya", "otw", "7", "cepat"]) {
+    for (const q of ["produk a", "PRD-001", "pembeli a", "jakarta", "otw", "7", "cepat"]) {
       expect(matchesCalcQuery(o, d, q)).toBe(true);
     }
     expect(matchesCalcQuery(o, d, "bandung")).toBe(false);
@@ -226,9 +249,9 @@ describe("calcOrderDetails / matchesCalcQuery / sortCalcOrders", () => {
 
   it("sorts newest date first, then highest id", () => {
     const sorted = sortCalcOrders([
-      order({ id: 1, date: "2025-01-01" }),
-      order({ id: 3, date: "2025-03-01" }),
-      order({ id: 2, date: "2025-03-01" }),
+      order({ id: 1, date: "2026-01-01" }),
+      order({ id: 3, date: "2026-03-01" }),
+      order({ id: 2, date: "2026-03-01" }),
     ]);
     expect(sorted.map((o) => o.id)).toEqual([3, 2, 1]);
   });

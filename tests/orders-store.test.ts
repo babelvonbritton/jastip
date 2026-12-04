@@ -3,7 +3,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { JastipDatabase } from "@/lib/db/index";
 import { parseLegacyBackup } from "@/lib/backup/legacy";
 import { OrdersStore, type SaveOrderInput, type SaveProductInput } from "@/lib/orders/store";
-import { SEED } from "@/lib/orders/seed";
+
+// All values below are minimal inline fixtures — no demo data. A
+// fresh database starts empty (no starter data); ids start at the
+// DEFAULT_META counters (first order id 1, first buyer id 1, first
+// product id 1).
 
 let dbName = 0;
 
@@ -16,22 +20,22 @@ async function freshStore(): Promise<{ store: OrdersStore; db: JastipDatabase }>
 function newOrderInput(partial: Partial<SaveOrderInput> = {}): SaveOrderInput {
   return {
     editId: null,
-    buyerId: 4,
-    buyerPickerValue: "4",
-    buyerName: "Sinta",
-    buyerCity: "Surabaya",
-    code: "B-401",
+    buyerId: null,
+    buyerPickerValue: "",
+    buyerName: "Pembeli A",
+    buyerCity: "Jakarta",
+    code: "PRD-001",
     priceCurrency: "jpy",
-    priceInput: 1200,
+    priceInput: 1000,
     qty: 1,
     kursJualCustom: 0,
-    kursBeli: 126,
+    kursBeli: 100,
     hargaBeliInput: 0,
     hargaBeliCurrency: "idr",
     diskonModal: 0,
     extraFeeCurrency: "jpy",
     extraFeeInput: 0,
-    weight: 300,
+    weight: 100,
     reseller: "",
     status: "ORDERED",
     date: "2026-12-03",
@@ -41,7 +45,7 @@ function newOrderInput(partial: Partial<SaveOrderInput> = {}): SaveOrderInput {
     photoDeleted: false,
     dibayar: 0,
     prevPaid: 0,
-    productId: 7,
+    productId: null,
     ...partial,
   };
 }
@@ -60,34 +64,23 @@ describe("OrdersStore.load", () => {
     await db.delete();
   });
 
-  it("seeds the exact sample data on a fresh database", async () => {
+  it("starts empty on a fresh database", async () => {
     const data = await store.load();
-    expect(data.buyers).toHaveLength(4);
-    expect(data.products).toHaveLength(8);
-    expect(data.invoices).toHaveLength(1);
-    expect(data.meta.nextOrderId).toBe(9);
-    // The in-memory load is trimmed to recent: seed orders are from
-    // 2025, so only the invoice-pinned ones (7, 8) stay in memory.
-    expect(data.orders.map((o) => o.id)).toEqual([7, 8]);
-    const full = await store.loadFull();
-    expect(full.orders).toHaveLength(8);
-    expect(full.orders.map((o) => o.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(data.buyers).toHaveLength(0);
+    expect(data.products).toHaveLength(0);
+    expect(data.invoices).toHaveLength(0);
+    expect(data.orders).toHaveLength(0);
+    expect(data.trashCount).toBe(0);
   });
 
-  it("does not re-seed when data already exists", async () => {
+  it("load is stable: data created between loads is still there, nothing is invented", async () => {
     await store.load();
+    const { order } = await store.saveOrder(newOrderInput());
+    expect(order.id).toBe(1);
     const again = await store.load();
-    expect(again.meta.nextOrderId).toBe(9);
-    expect((await store.loadFull()).orders).toHaveLength(8);
-  });
-
-  it("seed matches the old app exactly", () => {
-    expect(SEED.orders).toHaveLength(8);
-    expect(SEED.orders[6].payments).toEqual([
-      { id: 1, amount: 200000, type: "DP", date: "2025-03-22", note: "DP via GoPay" },
-    ]);
-    expect(SEED.invoice.orderIds).toEqual([7, 8]);
-    expect(SEED.products[0]).toMatchObject({ code: "B-121", weight: 166, kursBeli: 124 });
+    expect(again.orders).toHaveLength(1);
+    expect(again.meta.nextOrderId).toBe(2);
+    expect((await store.loadFull()).orders).toHaveLength(1);
   });
 });
 
@@ -114,20 +107,20 @@ describe("OrdersStore.saveOrder", () => {
 
   it("creates an order with an initial DP payment and the 'Pesanan dibuat' log", async () => {
     const { order } = await store.saveOrder(newOrderInput({ dibayar: 50000 }));
-    expect(order.id).toBe(9);
+    expect(order.id).toBe(1);
     expect(order.payments).toHaveLength(1);
     expect(order.payments[0]).toMatchObject({ id: 1, amount: 50000, type: "DP", note: "Pembayaran awal (dari form pesanan)" });
     expect(order.statusLog).toEqual([
       { status: "ORDERED", at: expect.any(String), note: "Pesanan dibuat" },
     ]);
     const data = await store.loadFull();
-    expect(data.meta.nextOrderId).toBe(10);
-    expect(data.orders.find((o) => o.id === 9)?.buyerName).toBe("Sinta");
+    expect(data.meta.nextOrderId).toBe(2);
+    expect(data.orders.find((o) => o.id === 1)?.buyerName).toBe("Pembeli A");
   });
 
   it("converts an IDR price to JPY via the effective kurs", async () => {
     const { order } = await store.saveOrder(
-      newOrderInput({ priceCurrency: "idr", priceInput: 260000, kursJualCustom: 0, productId: null, code: "B-999" }),
+      newOrderInput({ priceCurrency: "idr", priceInput: 260000, kursJualCustom: 0, productId: null, code: "PRD-002" }),
     );
     expect(order.currency).toBe("idr");
     expect(order.idr).toBe(260000);
@@ -139,14 +132,14 @@ describe("OrdersStore.saveOrder", () => {
       newOrderInput({
         buyerId: null,
         buyerPickerValue: "",
-        buyerName: "Dewi",
+        buyerName: "Pembeli B",
         buyerCity: "Medan",
-        code: "B-777",
+        code: "PRD-003",
         productId: null,
       }),
     );
     const data = await store.loadFull();
-    const product = data.products.find((p) => p.code === "B-777");
+    const product = data.products.find((p) => p.code === "PRD-003");
     expect(product).toBeDefined();
     // Kurs freeze (v1.0.1): the order was formed at the current
     // default kursJual 130, so the auto-created product carries 130
@@ -154,22 +147,37 @@ describe("OrdersStore.saveOrder", () => {
     // the order itself stored no custom kurs.
     expect(product?.kursJual).toBe(130);
     expect(order.productId).toBe(product?.id);
-    const buyer = data.buyers.find((b) => b.name === "Dewi");
+    const buyer = data.buyers.find((b) => b.name === "Pembeli B");
     expect(buyer).toBeDefined();
-    expect(buyer?.custId).toMatch(/^CUST-\d{8}-005$/);
+    expect(buyer?.custId).toMatch(/^CUST-\d{8}-001$/);
     expect(order.buyerId).toBe(buyer?.id);
   });
 
   it("links an existing product by code instead of creating one", async () => {
-    const { order } = await store.saveOrder(newOrderInput({ code: "B-121", productId: null }));
+    await store.saveOrder(newOrderInput());
+    const { order } = await store.saveOrder(newOrderInput({ code: "PRD-001", productId: null }));
     const data = await store.loadFull();
-    expect(data.products.filter((p) => p.code === "B-121")).toHaveLength(1);
+    expect(data.products.filter((p) => p.code === "PRD-001")).toHaveLength(1);
     expect(order.productId).toBe(1);
   });
 
   it("attaches to an existing invoice and clears the batch", async () => {
-    const { order } = await store.saveOrder(newOrderInput({ invNo: 1 }));
-    expect(order.invNo).toBe(1);
+    const first = await store.saveOrder(newOrderInput());
+    const buyer = (await store.loadFull()).buyers.find((b) => b.name === "Pembeli A")!;
+    const inv = await store.createInvoice({
+      buyerId: buyer.id,
+      orderIds: [first.order.id],
+      manualPrice: null,
+      ongkir: 0,
+      ongkir2: 0,
+      ongkir3: 0,
+      diskon: 0,
+      batch: "Batch Uji",
+      month: "2026-12",
+      note: "",
+    });
+    const { order } = await store.saveOrder(newOrderInput({ invNo: inv.invNo }));
+    expect(order.invNo).toBe(inv.invNo);
     expect(order.batch).toBeNull();
     const data = await store.loadFull();
     expect(data.invoices[0].orderIds).toContain(order.id);
@@ -184,31 +192,43 @@ describe("OrdersStore.saveOrder", () => {
   });
 
   it("edits: appends a status-log entry and syncs the frozen snapshot", async () => {
+    const { order } = await store.saveOrder(newOrderInput({ dibayar: 50000 }));
+    const buyer = (await store.loadFull()).buyers.find((b) => b.name === "Pembeli A")!;
+    const inv = await store.createInvoice({
+      buyerId: buyer.id,
+      orderIds: [order.id],
+      manualPrice: null,
+      ongkir: 0,
+      ongkir2: 0,
+      ongkir3: 0,
+      diskon: 0,
+      batch: "Batch Uji",
+      month: "2026-12",
+      note: "",
+    });
     await db.invoices.put({
-      ...(await db.invoices.get(1)),
-      frozenItems: [
-        { id: 7, status: "OTW ID" },
-        { id: 8, status: "DELIVERED" },
-      ],
+      ...(await db.invoices.get(inv.id)),
+      frozenItems: [{ id: order.id, status: "OTW ID" }],
     });
     await store.saveOrder(
-      newOrderInput({ editId: 7, status: "DELIVERED", invNo: 1, dibayar: 200000, prevPaid: 200000 }),
+      newOrderInput({ editId: order.id, status: "DELIVERED", invNo: inv.invNo, dibayar: 50000, prevPaid: 50000 }),
     );
     const after = await store.loadFull();
-    const edited = after.orders.find((o) => o.id === 7)!;
+    const edited = after.orders.find((o) => o.id === order.id)!;
     expect(edited.status).toBe("DELIVERED");
-    expect(edited.statusLog).toHaveLength(1);
-    expect(edited.statusLog[0]).toMatchObject({ status: "DELIVERED", note: "" });
-    expect(after.invoices[0].frozenItems?.find((f) => f.id === 7)?.status).toBe("DELIVERED");
+    expect(edited.statusLog).toHaveLength(2);
+    expect(edited.statusLog[1]).toMatchObject({ status: "DELIVERED", note: "" });
+    expect(after.invoices[0].frozenItems?.find((f) => f.id === order.id)?.status).toBe("DELIVERED");
     expect(edited.payments).toHaveLength(1);
   });
 
   it("edits: adds the Dibayar difference as a new payment", async () => {
+    const { order } = await store.saveOrder(newOrderInput({ dibayar: 50000 }));
     await store.saveOrder(
-      newOrderInput({ editId: 7, dibayar: 250000, prevPaid: 200000, status: "OTW ID" }),
+      newOrderInput({ editId: order.id, dibayar: 100000, prevPaid: 50000, status: "OTW ID" }),
     );
     const after = await store.loadFull();
-    const edited = after.orders.find((o) => o.id === 7)!;
+    const edited = after.orders.find((o) => o.id === order.id)!;
     expect(edited.payments).toHaveLength(2);
     expect(edited.payments[1]).toMatchObject({ amount: 50000, type: "DP", note: "Ditambahkan via form edit pesanan" });
   });
@@ -261,8 +281,9 @@ describe("OrdersStore payments", () => {
   });
 
   it("stores a REFUND as a negative amount and flags the proof", async () => {
+    const { order } = await store.saveOrder(newOrderInput());
     const updated = await store.addPayment(
-      7,
+      order.id,
       { amount: 50000, type: "REFUND", date: "2026-12-03", note: "Batal sebagian", method: "Transfer Bank" },
       "data:image/jpeg;base64,proof",
     );
@@ -270,11 +291,12 @@ describe("OrdersStore payments", () => {
     expect(pay.amount).toBe(-50000);
     expect(pay.method).toBe("Transfer Bank");
     expect(pay.hasProof).toBe(true);
-    expect(await store.getPaymentProof(7, pay.id)).toBe("data:image/jpeg;base64,proof");
+    expect(await store.getPaymentProof(order.id, pay.id)).toBe("data:image/jpeg;base64,proof");
   });
 
   it("reverses a payment with an immutable ledger entry", async () => {
-    const updated = await store.reversePayment(7, 1);
+    const { order } = await store.saveOrder(newOrderInput({ dibayar: 200000 }));
+    const updated = await store.reversePayment(order.id, 1);
     const original = updated.payments.find((p) => p.id === 1)!;
     expect(original.status).toBe("REVERSED");
     const reversal = updated.payments.find((p) => p.type === "REVERSAL")!;
@@ -300,26 +322,34 @@ describe("OrdersStore trash and bulk status", () => {
   });
 
   it("moves orders to trash with a 7-day expiry", async () => {
-    await store.deleteToTrash([1, 2]);
+    const a = await store.saveOrder(newOrderInput());
+    const b = await store.saveOrder(newOrderInput({ code: "PRD-002" }));
+    await store.deleteToTrash([a.order.id, b.order.id]);
     const data = await store.loadFull();
-    expect(data.orders.find((o) => o.id === 1)).toBeUndefined();
+    expect(data.orders.find((o) => o.id === a.order.id)).toBeUndefined();
     expect(data.trashCount).toBe(2);
     const entries = await db.trash.toArray();
-    expect(entries[0].id).toBe("order:1");
-    expect(entries[0].kind).toBe("order");
-    const expires = new Date(entries[0].expiresAt as string).getTime();
-    const deleted = new Date(entries[0].deletedAt as string).getTime();
+    // Dexie returns rows in primary-key order — find the entry by id.
+    const entry = entries.find((e) => e.id === `order:${a.order.id}`)!;
+    expect(entry.kind).toBe("order");
+    const expires = new Date(entry.expiresAt as string).getTime();
+    const deleted = new Date(entry.deletedAt as string).getTime();
     expect(expires - deleted).toBe(7 * 24 * 60 * 60 * 1000);
   });
 
   it("bulk status changes only orders that actually change", async () => {
-    const { changed } = await store.applyBulkStatus([1, 2, 5], "DELIVERED");
+    const a = await store.saveOrder(newOrderInput());
+    const b = await store.saveOrder(newOrderInput({ code: "PRD-002" }));
+    const c = await store.saveOrder(newOrderInput({ code: "PRD-003" }));
+    const ids = [a.order.id, b.order.id, c.order.id];
+    const { changed } = await store.applyBulkStatus(ids, "DELIVERED");
     expect(changed).toBe(3);
-    const again = await store.applyBulkStatus([1, 2, 5], "DELIVERED");
+    const again = await store.applyBulkStatus(ids, "DELIVERED");
     expect(again.changed).toBe(0);
     const data = await store.loadFull();
-    expect(data.orders.find((o) => o.id === 1)?.statusLog).toHaveLength(1);
-    expect(data.orders.find((o) => o.id === 1)?.statusLog[0].note).toBe("Bulk update");
+    // Creation entry + the bulk entry.
+    expect(data.orders.find((o) => o.id === a.order.id)?.statusLog).toHaveLength(2);
+    expect(data.orders.find((o) => o.id === a.order.id)?.statusLog[1].note).toBe("Bulk update");
   });
 });
 
@@ -338,13 +368,15 @@ describe("OrdersStore export", () => {
     await db.delete();
   });
 
-  it("exports a valid legacy ZIP with all seeded orders", async () => {
+  it("exports a valid legacy ZIP with the created orders", async () => {
+    await store.saveOrder(newOrderInput());
+    await store.saveOrder(newOrderInput({ code: "PRD-002" }));
     const { blob, filename } = await store.exportZip();
     expect(filename).toMatch(/^Jastip_Backup_\d{8}_\d{6}\.zip$/);
     const parsed = await parseLegacyBackup(blob);
-    expect(parsed.orders).toHaveLength(8);
-    expect(parsed.products).toHaveLength(8);
-    expect(parsed.orders.find((o) => o.id === 7)?.buyerName).toBe("Sinta");
+    expect(parsed.orders).toHaveLength(2);
+    expect(parsed.products).toHaveLength(2);
+    expect(parsed.orders.find((o) => o.id === 1)?.buyerName).toBe("Pembeli A");
   });
 
   it("marks the backup time in meta", async () => {
@@ -369,30 +401,32 @@ describe("OrdersStore.saveBuyer / deleteBuyer", () => {
     await db.delete();
   });
 
-  it("seeds buyers with an empty changeLog", async () => {
-    const data = await store.loadFull();
-    expect(data.buyers).toHaveLength(4);
-    for (const b of data.buyers) expect(b.changeLog).toEqual([]);
-  });
-
-  it("creates a buyer with id 5 and a CUST-YYYYMMDD-005 id", async () => {
-    const res = await store.saveBuyer({ editId: null, name: "Rani", city: "Medan", wa: "+62812", note: "" });
+  it("creates a buyer with an empty changeLog", async () => {
+    const res = await store.saveBuyer({ editId: null, name: "Pembeli A", city: "Jakarta", wa: "", note: "" });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(res.buyer.id).toBe(5);
-    expect(res.buyer.custId).toMatch(/^CUST-\d{8}-005$/);
+    expect(res.buyer.changeLog).toEqual([]);
+  });
+
+  it("creates a buyer with id 1 and a CUST-YYYYMMDD-001 id", async () => {
+    const res = await store.saveBuyer({ editId: null, name: "Pembeli A", city: "Medan", wa: "+62812", note: "" });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.buyer.id).toBe(1);
+    expect(res.buyer.custId).toMatch(/^CUST-\d{8}-001$/);
     expect(res.buyer.changeLog).toEqual([]);
     const data = await store.loadFull();
-    expect(data.buyers).toHaveLength(5);
-    expect(data.meta.nextBuyerId).toBe(6);
+    expect(data.buyers).toHaveLength(1);
+    expect(data.meta.nextBuyerId).toBe(2);
   });
 
   it("rejects a duplicate name case-insensitively, but allows the same name on its own edit", async () => {
-    expect(await store.saveBuyer({ editId: null, name: "sinta", city: "", wa: "", note: "" })).toEqual({
+    await store.saveBuyer({ editId: null, name: "Pembeli A", city: "Jakarta", wa: "", note: "" });
+    expect(await store.saveBuyer({ editId: null, name: "pembeli a", city: "", wa: "", note: "" })).toEqual({
       ok: false,
       reason: "duplicate",
     });
-    const ok = await store.saveBuyer({ editId: 4, name: "Sinta", city: "Malang", wa: "", note: "" });
+    const ok = await store.saveBuyer({ editId: 1, name: "Pembeli A", city: "Malang", wa: "", note: "" });
     expect(ok.ok).toBe(true);
   });
 
@@ -404,45 +438,75 @@ describe("OrdersStore.saveBuyer / deleteBuyer", () => {
   });
 
   it("records a changeLog entry per changed field on edit", async () => {
-    const res = await store.saveBuyer({ editId: 4, name: "Sinta", city: "Malang", wa: "+62812", note: "" });
+    await store.saveBuyer({ editId: null, name: "Pembeli A", city: "Jakarta", wa: "", note: "" });
+    const res = await store.saveBuyer({ editId: 1, name: "Pembeli A", city: "Malang", wa: "+62812", note: "" });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.buyer.changeLog.map((e) => e.field)).toEqual(["Kota", "WhatsApp"]);
-    expect(res.buyer.custId).toBe("CUST-20250101-004");
-    expect(res.buyer.createdDate).toBe("2025-01-01");
+    expect(res.buyer.custId).toMatch(/^CUST-\d{8}-001$/);
+    expect(res.buyer.createdDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
   it("propagates a rename to orders and invoices, and repairs a missing buyerId", async () => {
+    const buyerRes = await store.saveBuyer({ editId: null, name: "Pembeli A", city: "Jakarta", wa: "", note: "" });
+    expect(buyerRes.ok).toBe(true);
+    if (!buyerRes.ok) return;
     // An order with buyerId null but the buyer's name.
-    await store.saveOrder(
-      newOrderInput({ editId: null, buyerId: null, buyerPickerValue: "", buyerName: "Sinta", code: "B-999", invNo: null }),
+    const { order } = await store.saveOrder(
+      newOrderInput({ editId: null, buyerId: null, buyerPickerValue: "", buyerName: "Pembeli A", code: "PRD-002", invNo: null }),
     );
-    const res = await store.saveBuyer({ editId: 4, name: "Sinta Baru", city: "Surabaya", wa: "", note: "" });
+    const inv = await store.createInvoice({
+      buyerId: buyerRes.buyer.id,
+      orderIds: [order.id],
+      manualPrice: null,
+      ongkir: 0,
+      ongkir2: 0,
+      ongkir3: 0,
+      diskon: 0,
+      batch: "Batch Uji",
+      month: "2026-12",
+      note: "",
+    });
+    const res = await store.saveBuyer({ editId: 1, name: "Pembeli A Baru", city: "Jakarta", wa: "", note: "" });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.buyer.changeLog.map((e) => e.field)).toEqual(["Nama"]);
     const data = await store.loadFull();
-    expect(data.orders.filter((o) => o.buyerName === "Sinta Baru").map((o) => o.id).sort()).toEqual([7, 8, 9]);
-    expect(data.orders.find((o) => o.id === 9)?.buyerId).toBe(4);
-    expect(data.invoices.find((i) => i.invNo === 1)?.buyerName).toBe("Sinta Baru");
+    expect(data.orders.filter((o) => o.buyerName === "Pembeli A Baru").map((o) => o.id)).toEqual([order.id]);
+    expect(data.orders.find((o) => o.id === order.id)?.buyerId).toBe(1);
+    expect(data.invoices.find((i) => i.invNo === inv.invNo)?.buyerName).toBe("Pembeli A Baru");
   });
 
-  it("counts active orders: Sinta has 1 (B-401 OTW ID; B-402 DELIVERED)", async () => {
-    expect(await store.countActiveOrdersForBuyer(4)).toBe(1);
-    expect(await store.countActiveOrdersForBuyer(1)).toBe(2);
+  it("counts active orders per buyer", async () => {
+    const a = await store.saveBuyer({ editId: null, name: "Pembeli A", city: "Jakarta", wa: "", note: "" });
+    const b = await store.saveBuyer({ editId: null, name: "Pembeli B", city: "Bandung", wa: "", note: "" });
+    if (!a.ok || !b.ok) throw new Error("buyer setup failed");
+    // Pembeli A: 1 active (OTW ID) + 1 delivered.
+    await store.saveOrder(newOrderInput({ buyerId: a.buyer.id, buyerPickerValue: String(a.buyer.id), buyerName: "Pembeli A", status: "OTW ID" }));
+    await store.saveOrder(newOrderInput({ buyerId: a.buyer.id, buyerPickerValue: String(a.buyer.id), buyerName: "Pembeli A", code: "PRD-002", status: "DELIVERED" }));
+    // Pembeli B: 2 active.
+    await store.saveOrder(newOrderInput({ buyerId: b.buyer.id, buyerPickerValue: String(b.buyer.id), buyerName: "Pembeli B", code: "PRD-003" }));
+    await store.saveOrder(newOrderInput({ buyerId: b.buyer.id, buyerPickerValue: String(b.buyer.id), buyerName: "Pembeli B", code: "PRD-004" }));
+    expect(await store.countActiveOrdersForBuyer(a.buyer.id)).toBe(1);
+    expect(await store.countActiveOrdersForBuyer(b.buyer.id)).toBe(2);
     expect(await store.countActiveOrdersForBuyer(999)).toBe(0);
   });
 
   it("moves a buyer to trash without deleting her orders", async () => {
-    await store.deleteBuyerToTrash(4);
+    const buyerRes = await store.saveBuyer({ editId: null, name: "Pembeli A", city: "Jakarta", wa: "", note: "" });
+    expect(buyerRes.ok).toBe(true);
+    if (!buyerRes.ok) return;
+    await store.saveOrder(newOrderInput({ buyerId: buyerRes.buyer.id, buyerPickerValue: "1", buyerName: "Pembeli A" }));
+    await store.saveOrder(newOrderInput({ buyerId: buyerRes.buyer.id, buyerPickerValue: "1", buyerName: "Pembeli A", code: "PRD-002" }));
+    await store.deleteBuyerToTrash(buyerRes.buyer.id);
     const data = await store.loadFull();
-    expect(data.buyers.find((b) => b.id === 4)).toBeUndefined();
-    expect(data.orders.filter((o) => o.buyerId === 4)).toHaveLength(2);
+    expect(data.buyers.find((b) => b.id === buyerRes.buyer.id)).toBeUndefined();
+    expect(data.orders.filter((o) => o.buyerId === buyerRes.buyer.id)).toHaveLength(2);
     expect(data.trashCount).toBe(1);
     const entries = await db.trash.toArray();
-    expect(entries[0].id).toBe("buyer:4");
+    expect(entries[0].id).toBe("buyer:1");
     expect(entries[0].kind).toBe("buyer");
-    expect((entries[0].data as { name: string }).name).toBe("Sinta");
+    expect((entries[0].data as { name: string }).name).toBe("Pembeli A");
   });
 });
 
@@ -464,7 +528,7 @@ describe("OrdersStore.saveProduct / deleteProduct", () => {
   function newProductInput(partial: Partial<SaveProductInput> = {}): SaveProductInput {
     return {
       editId: null,
-      code: "B-999",
+      code: "PRD-001",
       currency: "jpy",
       jpy: 1000,
       idr: 0,
@@ -477,18 +541,18 @@ describe("OrdersStore.saveProduct / deleteProduct", () => {
     };
   }
 
-  it("creates a product with id 9 and stores the split price as given", async () => {
+  it("creates a product with id 1 and stores the split price as given", async () => {
     const res = await store.saveProduct(newProductInput());
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(res.product.id).toBe(9);
-    expect(res.product.name).toBe("B-999");
+    expect(res.product.id).toBe(1);
+    expect(res.product.name).toBe("PRD-001");
     expect(res.product.jpy).toBe(1000);
     expect(res.product.idr).toBe(0);
     expect(res.product.kursJual).toBe(140);
     const data = await store.loadFull();
-    expect(data.products).toHaveLength(9);
-    expect(data.meta.nextProductId).toBe(10);
+    expect(data.products).toHaveLength(1);
+    expect(data.meta.nextProductId).toBe(2);
   });
 
   it("rejects an empty code", async () => {
@@ -498,51 +562,57 @@ describe("OrdersStore.saveProduct / deleteProduct", () => {
     });
   });
 
-  it("editing a seed product overwrites its name with the code (old saveProduct quirk)", async () => {
+  it("editing a product whose name differs from its code overwrites the name with the code (old saveProduct quirk)", async () => {
+    // The order auto-creates the product with an empty name; the
+    // order-derived buy rate is the stored kursBeli.
+    await store.saveOrder(newOrderInput({ kursBeli: 100 }));
     const res = await store.saveProduct(
-      newProductInput({ editId: 1, code: "B-121", jpy: 500, hargaBeli: 0, weight: 166, kursJual: 0 }),
+      newProductInput({ editId: 1, code: "PRD-001", jpy: 500, hargaBeli: 0, weight: 100, kursJual: 0 }),
     );
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(res.product.name).toBe("B-121");
+    expect(res.product.name).toBe("PRD-001");
     // The order-derived buy rate survives the edit (not a modal field).
-    expect(res.product.kursBeli).toBe(124);
+    expect(res.product.kursBeli).toBe(100);
     const data = await store.loadFull();
-    expect(data.products.find((p) => p.id === 1)?.name).toBe("B-121");
+    expect(data.products.find((p) => p.id === 1)?.name).toBe("PRD-001");
   });
 
   it("saves and deletes a photo in the images store", async () => {
     const res = await store.saveProduct(newProductInput({ imgB64: "data:image/jpeg;base64,AAA" }));
     expect(res.ok).toBe(true);
-    expect(await store.getProductImage(9)).toBe("data:image/jpeg;base64,AAA");
-    await store.saveProduct(newProductInput({ editId: 9, imgDeleted: true }));
-    expect(await store.getProductImage(9)).toBe("");
+    expect(await store.getProductImage(1)).toBe("data:image/jpeg;base64,AAA");
+    await store.saveProduct(newProductInput({ editId: 1, imgDeleted: true }));
+    expect(await store.getProductImage(1)).toBe("");
   });
 
   it("counts orders per product from the full data", async () => {
-    expect(await store.countOrdersForProduct(7)).toBe(1);
+    await store.saveOrder(newOrderInput());
+    await store.saveOrder(newOrderInput({ code: "PRD-002" }));
     expect(await store.countOrdersForProduct(1)).toBe(1);
+    expect(await store.countOrdersForProduct(2)).toBe(1);
     expect(await store.countOrdersForProduct(999)).toBe(0);
   });
 
   it("moves a product to trash with img stripped, without deleting its orders", async () => {
     await store.saveProduct(newProductInput({ imgB64: "data:image/jpeg;base64,AAA" }));
-    await store.deleteProductToTrash(9);
+    await store.deleteProductToTrash(1);
     const data = await store.loadFull();
-    expect(data.products.find((p) => p.id === 9)).toBeUndefined();
+    expect(data.products.find((p) => p.id === 1)).toBeUndefined();
     expect(data.trashCount).toBe(1);
     const entries = await db.trash.toArray();
-    expect(entries[0].id).toBe("product:9");
+    expect(entries[0].id).toBe("product:1");
     expect(entries[0].kind).toBe("product");
     expect((entries[0].data as { img: string }).img).toBe("");
     // The photo stays in the images store until permanent purge.
-    expect(await store.getProductImage(9)).toBe("data:image/jpeg;base64,AAA");
+    expect(await store.getProductImage(1)).toBe("data:image/jpeg;base64,AAA");
   });
 
   it("deleting a used product leaves its orders in place", async () => {
-    await store.deleteProductToTrash(7);
+    const { order } = await store.saveOrder(newOrderInput());
+    await store.deleteProductToTrash(order.productId!);
     const data = await store.loadFull();
-    expect(data.products.find((p) => p.id === 7)).toBeUndefined();
-    expect(data.orders.find((o) => o.id === 7)?.productId).toBe(7);
+    expect(data.products.find((p) => p.id === order.productId)).toBeUndefined();
+    expect(data.orders.find((o) => o.id === order.id)?.productId).toBe(order.productId);
   });
 });

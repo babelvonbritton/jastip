@@ -31,13 +31,13 @@ describe("error log", () => {
 
   it("never stores the error message or any personal text", async () => {
     const repo = await freshRepo();
-    const err = new Error("gagal simpan pesanan Sinta, catatan: titip ke Ayu");
+    const err = new Error("gagal simpan pesanan Pembeli A, catatan: titip ke Pembeli B");
     await reportError(repo, "O01", "order.save", err);
     const entries = await repo.list();
     expect(entries).toHaveLength(1);
     // The whole stored entry must not contain a single word of the message.
-    expect(JSON.stringify(entries[0])).not.toContain("Sinta");
-    expect(JSON.stringify(entries[0])).not.toContain("Ayu");
+    expect(JSON.stringify(entries[0])).not.toContain("Pembeli A");
+    expect(JSON.stringify(entries[0])).not.toContain("Pembeli B");
     expect(JSON.stringify(entries[0])).not.toContain("titip");
   });
 

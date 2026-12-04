@@ -15,10 +15,10 @@ function fixture(): LegacyBackupData {
   return {
     orders: [
       {
-        id: "B-401",
-        code: "B-401",
-        buyerName: "Sinta",
-        city: "Surabaya",
+        id: "PRD-001",
+        code: "PRD-001",
+        buyerName: "Pembeli A",
+        city: "Kota Uji",
         status: "UNPURCHASED",
         img: IMG,
         payments: [
@@ -27,8 +27,8 @@ function fixture(): LegacyBackupData {
         ],
       },
       {
-        id: "B-402",
-        code: "B-402",
+        id: "PRD-002",
+        code: "PRD-002",
         buyerName: "Andi",
         city: "Jakarta",
         status: "PURCHASED",
@@ -42,7 +42,7 @@ function fixture(): LegacyBackupData {
         id: "T-1",
         kind: "order",
         data: {
-          id: "B-399",
+          id: "PRD-099",
           buyerName: "Lama",
           img: IMG,
           payments: [{ id: "P-9", amount: 100000, hasProof: true, proofImg: PROOF }],
@@ -54,8 +54,8 @@ function fixture(): LegacyBackupData {
         data: { id: "PR-9", name: "Dompet lama", img: IMG },
       },
     ],
-    invoices: [{ id: "INV-1", number: "INV161", buyerName: "Sinta" }],
-    buyers: [{ id: "BY-1", name: "Sinta", city: "Surabaya" }],
+    invoices: [{ id: "INV-1", number: "INV201", buyerName: "Pembeli A" }],
+    buyers: [{ id: "BY-1", name: "Pembeli A", city: "Kota Uji" }],
     folders: [{ id: "F-1", name: "Jepang 2026" }],
     settings: { lastBackup: "2026-12-02T15:00:00.000Z" },
   };
@@ -120,7 +120,7 @@ describe("legacy backup format", () => {
     expect(parsed.orders[0].payments?.[0].proofImg).toBe("");
     expect(parsed.products[0].img).toBe("");
     expect(parsed.trash[0].data.img).toBe("");
-    expect(parsed.orders[0].buyerName).toBe("Sinta");
+    expect(parsed.orders[0].buyerName).toBe("Pembeli A");
     expect(parsed.orders[1]).toEqual(data.orders[1]);
   });
 
