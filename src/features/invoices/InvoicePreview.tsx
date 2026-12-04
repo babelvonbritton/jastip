@@ -148,7 +148,7 @@ export default function InvoicePreview({
 
       <div
         id="invoice-paper"
-        className="mx-auto max-w-[680px] rounded-[14px] bg-cream p-4 shadow-md sm:p-6"
+        className="paper-light mx-auto max-w-[680px] rounded-[14px] bg-cream p-4 shadow-md sm:p-6"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-2.5">

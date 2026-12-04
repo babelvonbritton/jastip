@@ -87,7 +87,7 @@ export default function BatchJpgPaper({
       <div
         ref={paperRef}
         data-testid="batch-jpg-paper"
-        className="w-[712px] bg-[#fffcf5] p-4 font-sans text-[#111827]"
+        className="paper-light w-[712px] bg-[#fffcf5] p-4 font-sans text-[#111827]"
       >
         <div className="mb-3">
           <div className="text-[15px] font-extrabold text-[#431407]">{bk}</div>

@@ -4,5 +4,6 @@
   "1.0.6": "Lisensi berubah menjadi proprietary dengan izin pemakaian untuk Shu.",
   "1.0.7": "Nama pelanggan & produk pada data demo diganti; README menampilkan screenshot fitur.",
   "1.0.8": "Data demo dihapus dari aplikasi; instalasi baru mulai kosong.",
-  "1.0.9": "Navigasi pindah ke samping kiri di desktop."
+  "1.0.9": "Navigasi pindah ke samping kiri di desktop.",
+  "1.0.10": "Logo PWA & favicon baru dari foto ByShu; invoice selalu tampil terang; dialog di desktop tampil di tengah."
 }
