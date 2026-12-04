@@ -123,7 +123,7 @@ export default function Modal({
       className={
         variant === "centered"
           ? "m-auto w-[min(92vw,420px)] rounded-[16px] border-0 bg-cream p-0 text-left shadow-2xl"
-          : "mx-auto mb-0 mt-auto w-full max-w-[520px] rounded-t-[20px] border-0 bg-cream p-0 text-left shadow-2xl"
+          : "modal-sheet mx-auto mb-0 mt-auto w-full max-w-[520px] rounded-t-[20px] border-0 bg-cream p-0 text-left shadow-2xl"
       }
     >
       <div className="flex items-start justify-between gap-3 border-b border-line px-4 pb-2 pt-4">

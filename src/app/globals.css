@@ -85,9 +85,10 @@ img {
    - Brand accents (teal, green, violet, blue) lighten one step
      (400-shades) for text on dark; their deep versions survive
      only on filled surfaces with white text.
-   No gradients anywhere, same as light mode. The invoice PRINT
-   paper keeps its own fixed hex colours and stays light — it is a
-   document, not app chrome (its export is measured unchanged). */
+   No gradients anywhere, same as light mode. Paper outputs
+   (invoice preview/print, batch JPG) stay light via the
+   .paper-light scope below — they are documents, not app chrome
+   (their export is measured unchanged). */
 html.dark {
   color-scheme: dark;
   --color-maroon: #9a3412;
@@ -113,6 +114,48 @@ html.dark {
   --color-muted: #a8a29e;
   --color-line: #44403c;
   --color-accent: #fbbf24;
+}
+
+/* Paper outputs (invoice preview/print, batch JPG) always render
+   the LIGHT invoice design, never the site theme (v1.0.10: the
+   papers followed dark mode — they use theme classes, not fixed hex
+   as an older comment claimed). A paper root carries .paper-light,
+   which re-declares the full light palette on the subtree: a
+   declaration on the element itself beats the inherited dark values
+   from html.dark, in the live DOM and in html2canvas (which reads
+   computed styles), and the @media print rules inherit it too.
+   color-scheme: light keeps form controls and scrollbars light. */
+.paper-light {
+  color-scheme: light;
+  /* Direct properties, not just variables: the paper root itself
+     inherits its text color from the app shell, and an inherited
+     computed color is already resolved outside the scope — the
+     re-declared --color-ink below only helps elements that reference
+     the variable themselves. These two lines make the inherited
+     text light too (the preview paper sets no text-color class of
+     its own, which is how its text came out dark-mode stone in the
+     v1.0.10 smoke). */
+  color: #111827;
+  background-color: #fffcf5;
+  --color-maroon: #7c2d12;
+  --color-maroon-deep: #431407;
+  --color-maroon-dark: #431407;
+  --color-amber-brand: #b45309;
+  --color-amber: #f59e0b;
+  --color-amber-pale: #fef3c7;
+  --color-teal-brand: #0d9488;
+  --color-teal-pale: #f0fdfa;
+  --color-green-brand: #059669;
+  --color-green-pale: #d1fae5;
+  --color-violet-brand: #7c3aed;
+  --color-blue-brand: #0284c7;
+  --color-paper: #faf7f0;
+  --color-cream: #fffcf5;
+  --color-ink: #111827;
+  --color-ink2: #374151;
+  --color-muted: #6b7280;
+  --color-line: #e7e0d4;
+  --color-accent: #b45309;
 }
 
 /* Keyframes from v18.16.9, verbatim values. */
@@ -508,6 +551,16 @@ dialog.progress-dialog::backdrop {
 @media screen and (min-width: 1024px) {
   body { padding-left: 84px; }
   #konten-utama { padding-bottom: 2rem; }
+  /* Desktop dialogs are centered floating boxes, never bottom
+     sheets (v1.0.10): the sheet variant's bottom pin is released at
+     desktop widths. The centered variant, Lightbox and progress
+     overlay already center on their own. Below 1024px the sheet
+     stays a bottom sheet — this rule is desktop-only. */
+  dialog.modal-sheet {
+    margin-top: auto;
+    margin-bottom: auto;
+    border-radius: 20px;
+  }
   .rail-logo {
     display: flex;
     position: fixed;

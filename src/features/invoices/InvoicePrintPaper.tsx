@@ -150,7 +150,7 @@ export default function InvoicePrintPaper({
       <div
         id="invoice-print-paper"
         ref={paperRef}
-        className="w-[680px] overflow-hidden rounded-[14px] bg-cream font-sans text-ink"
+        className="paper-light w-[680px] overflow-hidden rounded-[14px] bg-cream font-sans text-ink"
       >
         <div className="flex items-start justify-between border-b-[3px] border-amber-brand bg-cream px-[1.6rem] pb-[1.4rem] pt-[1.6rem]">
           <div className="flex shrink-0 items-start gap-4">

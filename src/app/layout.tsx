@@ -30,6 +30,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             install prompt — Add to Home Screen via Share. */}
         <link rel="manifest" href={withBasePath("/manifest.webmanifest")} />
         <meta name="theme-color" content="#7c2d12" />
+        <link rel="icon" href={withBasePath("/favicon.ico")} sizes="any" />
         <link
           rel="icon"
           type="image/png"

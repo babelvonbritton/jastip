@@ -1,9 +1,20 @@
-// One-off icon renderer (v0.12.0): rasterizes public/icons/icon.svg
-// into the PWA PNGs. Run with `node scripts/gen-icons.mjs` whenever
-// the logo changes; the PNGs are committed, the script is not part
-// of the build. Needs `sharp` — it is a transitive dependency in
-// this repo (if it ever disappears, `npm i -D sharp` restores it).
-import { readFileSync } from "node:fs";
+// One-off icon renderer: rasterizes public/icons/byshu-logo.jpg
+// (the shop's full logo photo, 2026-12-04 — the whole lockup:
+// maple-leaf + shopping-bag mark, "By Shu", "KYOTO | JAPAN .JP")
+// into the PWA PNGs. Run with `node scripts/gen-icons.mjs`
+// whenever the logo changes; the PNGs are committed, the script is
+// not part of the build (prebuild only runs pwa.mjs), so a rebuild
+// never wipes the icons. Needs `sharp` — it is a transitive
+// dependency in this repo (if it ever disappears, `npm i -D sharp`
+// restores it).
+//
+// The source is the FULL logo, never cropped — the photo is
+// 640x641, so it is normalized to a 1:1 square with a 1px cover
+// crop (the only adjustment allowed). The old vector source
+// (public/icons/icon.svg, maroon package glyph) was deleted when
+// the logo changed; do not reintroduce it. The favicon
+// (public/favicon.ico) is rendered from the same full image with
+// PIL, not by this script.
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,21 +33,44 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = join(root, "public", "icons");
 await mkdir(outDir, { recursive: true });
 
-const svg = readFileSync(join(outDir, "icon.svg"), "utf8");
+const src = join(outDir, "byshu-logo.jpg");
+// Cream paper of the photo, for the maskable padding.
+const CREAM = { r: 248, g: 244, b: 238 };
 
-// Maskable variant: full-bleed maroon, glyph inside the 80% safe
-// zone (240px of 512), no rounded corners — the OS masks it.
-const maskable = svg
-  .replace('<rect width="512" height="512" rx="112" fill="#7c2d12"/>', '<rect width="512" height="512" fill="#7c2d12"/>')
-  .replace('translate(100,100) scale(13)', 'translate(136,136) scale(10)');
-
-async function png(input, size, file) {
-  const buf = await sharp(Buffer.from(input)).resize(size, size).png().toBuffer();
+// Every resize uses fit "cover" so the 640x641 photo is normalized
+// to a 1:1 square with a 1px crop — the only crop this pipeline
+// ever makes.
+async function png(size, file) {
+  const buf = await sharp(src)
+    .resize(size, size, { fit: "cover" })
+    .png()
+    .toBuffer();
   await writeFile(join(root, "public", file), buf);
   console.log(`gen-icons: ${file} (${buf.length} bytes)`);
 }
 
-await png(svg, 192, "icons/icon-192.png");
-await png(svg, 512, "icons/icon-512.png");
-await png(maskable, 512, "icons/icon-maskable-512.png");
-await png(svg, 180, "apple-touch-icon.png");
+await png(192, "icons/icon-192.png");
+await png(512, "icons/icon-512.png");
+await png(180, "apple-touch-icon.png");
+
+// Maskable variant: the WHOLE logo fits inside the 80% safe zone
+// (410px of 512) with cream padding around it — the artwork is
+// scaled down, never cropped. (sharp's composite takes an overlay
+// smaller than its canvas, so the padding is a real cream base.)
+const logo410 = await sharp(src)
+  .resize(410, 410, { fit: "cover" })
+  .png()
+  .toBuffer();
+const maskable = await sharp({
+  create: {
+    width: 512,
+    height: 512,
+    channels: 3,
+    background: CREAM,
+  },
+})
+  .composite([{ input: logo410, left: 51, top: 51 }])
+  .png()
+  .toBuffer();
+await writeFile(join(root, "public", "icons/icon-maskable-512.png"), maskable);
+console.log(`gen-icons: icons/icon-maskable-512.png (${maskable.length} bytes)`);
