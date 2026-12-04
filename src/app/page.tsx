@@ -12,7 +12,9 @@ export default function HomePage() {
       </a>
       {/* No footer anywhere in the app (mobile-first): the version
           string lives in Settings > Informasi aplikasi. The main's
-          pb-28 is the floating-nav clearance. */}
+          pb-28 is the floating-nav clearance; on desktop (≥1024px)
+          the rail replaces the pill and the clearance shrinks
+          (globals.css desktop block). */}
       <main id="konten-utama" className="mx-auto max-w-3xl px-4 pb-28">
         <BerandaShell />
       </main>

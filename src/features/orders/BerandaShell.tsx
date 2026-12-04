@@ -258,6 +258,7 @@ export default function BerandaShell() {
       <BottomNav
         activeTab={activeTab}
         onSelectTab={selectTab}
+        logoData={data?.meta.logoData ?? ""}
         onAddOrder={() => setOrderForm({ mode: "add" })}
         onAddInvoice={() => setInvoiceForm({ mode: "create" })}
         onAddBuyer={() => setBuyerForm({ mode: "add" })}

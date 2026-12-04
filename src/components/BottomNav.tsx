@@ -11,6 +11,9 @@ export type TabId = "beranda" | "invoice" | "omzet" | "setting";
 // active-tab rise, the FAB slide and the menu slide+fade all use the
 // .bottom-nav/.fab/.fab-menu classes in globals.css, mirrored from the
 // old file. Kalkulator is a screen in the old app, not a nav tab.
+// On desktop (≥1024px, v1.0.9) the same component restyles into a
+// fixed left rail (globals.css): logo, FAB on top, then the 4 tabs;
+// the menu opens to the right of the FAB and the rail never shrinks.
 // Tabs are buttons switching the shell's active screen — the old app
 // shows one screen at a time, never a long scrolling page.
 // When the FAB menu opens (Part C, v0.7.0), the pill shrinks toward
@@ -48,6 +51,7 @@ export default function BottomNav({
   onAddInvoice,
   onAddBuyer,
   onAddProduct,
+  logoData,
 }: {
   activeTab: TabId;
   onSelectTab: (tab: TabId) => void;
@@ -55,6 +59,9 @@ export default function BottomNav({
   onAddInvoice?: () => void;
   onAddBuyer?: () => void;
   onAddProduct?: () => void;
+  // Shop logo data URL from Settings (meta.logoData, "" when none);
+  // the rail shows it on desktop, else the basket placeholder.
+  logoData?: string;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -102,6 +109,19 @@ export default function BottomNav({
         className={`fab-backdrop${open ? " open" : ""}`}
         tabIndex={-1}
       />
+      {/* Rail logo (desktop only — hidden below 1024px by CSS):
+          the shop logo when set, else the same shopping-basket
+          placeholder as the invoice paper. Display only. */}
+      <span className="rail-logo" data-testid="rail-logo" aria-hidden="true">
+        {logoData ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={logoData} alt="" className="h-full w-full object-cover" />
+        ) : (
+          // Color comes from .rail-logo in CSS (maroon in light mode,
+          // the light terracotta token in dark mode).
+          <AppIcon name="shop" size={26} />
+        )}
+      </span>
       <div className={`fab-menu${open ? " open" : ""}`} role="menu" aria-label="Tambah baru">
         {fabOptions.map((option) => (
           <button

@@ -495,6 +495,132 @@ dialog.progress-dialog::backdrop {
   }
 }
 
+/* Rail logo: desktop only, hidden below 1024px. */
+.rail-logo { display: none; }
+
+/* Desktop rail (v1.0.9, ≥1024px): the floating bottom pill becomes a
+   fixed left rail — same BottomNav, same tabs/FAB/menu state, only
+   the layout changes. Order top→bottom: logo, FAB, Beranda, Invoice,
+   Omzet, Setting. The content column keeps its 768px width, centered
+   in the space right of the rail via body padding (a margin on main
+   would shrink the column instead of offsetting it). Scoped to
+   screen so print keeps its own layout. */
+@media screen and (min-width: 1024px) {
+  body { padding-left: 84px; }
+  #konten-utama { padding-bottom: 2rem; }
+  .rail-logo {
+    display: flex;
+    position: fixed;
+    left: 20px;
+    top: 14px;
+    z-index: 400;
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    border: 1.5px solid var(--color-line);
+    background: var(--color-cream);
+    color: var(--color-maroon);
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .bottom-nav {
+    left: 0;
+    right: auto;
+    top: 138px;
+    bottom: 0;
+    width: 84px;
+    height: auto;
+    flex-direction: column;
+    align-items: center;
+    border-radius: 0;
+    border: none;
+    border-right: 1px solid var(--color-line);
+    background: var(--color-cream);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+    padding: 8px 0;
+    overflow-y: auto;
+  }
+  /* The rail never shrinks when the FAB menu opens (bottom-only
+     behavior): it stays put on desktop. */
+  .bottom-nav.menu-open {
+    transform: none;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    z-index: 400;
+  }
+  .nav-item {
+    flex: none;
+    width: 68px;
+    height: auto;
+    padding: 9px 0 8px;
+    gap: 3px;
+    font-size: 0.66rem;
+  }
+  .nav-item .ni { width: 30px; height: 30px; }
+  /* Desktop active tab: pale-amber button + maroon icon, no rise
+     and no maroon chip (the mockup's rail treatment). */
+  .nav-item.active { transform: none; background: var(--color-amber-pale); border-radius: 14px; }
+  .nav-item.active .ni {
+    width: 30px;
+    height: 30px;
+    background: transparent;
+    color: var(--color-maroon);
+    box-shadow: none;
+  }
+  .nav-fab-slot { display: none; }
+  .fab {
+    left: 14px;
+    top: 70px;
+    bottom: auto;
+    transform: none;
+  }
+  .fab:active { transform: scale(0.92); }
+  /* No rise and no maroon fill on desktop — the FAB stays teal and
+     only the "+" rotates (the mockup's behavior). */
+  .fab.fab-open {
+    transform: none;
+    box-shadow: 0 6px 18px rgb(13 148 136 / 0.35), 0 2px 6px rgb(0 0 0 / 0.16);
+  }
+  .fab.fab-open::before { opacity: 0; }
+  /* Menu opens to the right of the FAB, top-aligned with it, as a
+     solid card (the mockup). */
+  .fab-menu {
+    left: 96px;
+    right: auto;
+    top: 70px;
+    bottom: auto;
+    transform: none;
+    align-items: stretch;
+    background: var(--color-cream);
+    border: 1px solid var(--color-line);
+    border-radius: 16px;
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+    padding: 6px;
+    gap: 2px;
+    width: 230px;
+  }
+  .fab-menu.open { bottom: auto; }
+  .fab-opt {
+    background: transparent;
+    border: none;
+    border-radius: 10px;
+    box-shadow: none;
+    justify-content: flex-start;
+    width: 100%;
+  }
+  .fab-opt:hover { background: var(--color-amber-pale); }
+  /* Dark mode: maroon text on the dark rail needs the light
+     terracotta token (maroon-deep), not the dark maroon — #9a3412
+     on the dark cream is nearly invisible (seen in the dark shot). */
+  html.dark .rail-logo { color: var(--color-maroon-deep); }
+  html.dark .nav-item.active { color: var(--color-maroon-deep); }
+  html.dark .nav-item.active .ni { color: var(--color-maroon-deep); }
+}
+
 /* Item removal: the old .item-removing collapse (height .28s,
    opacity .22s, transform .22s, margin/padding/border .28s). */
 .item-removing {
