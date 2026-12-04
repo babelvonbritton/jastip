@@ -15,7 +15,7 @@ afterEach(cleanup);
 const OPTIONS = [
   { value: "", label: "— Pilih atau isi manual —" },
   { value: "1", label: "Pembeli A (Kota Uji)" },
-  { value: "5", label: "Budi (Jakarta)" },
+  { value: "5", label: "Pembeli B (Kota Uji)" },
 ];
 
 describe("SearchableSelect (customer picker)", () => {
@@ -43,10 +43,10 @@ describe("SearchableSelect (customer picker)", () => {
     );
     fireEvent.click(getByRole("button", { name: "— Pilih atau isi manual —" }));
     fireEvent.change(getByPlaceholderText("Ketik untuk cari customer..."), {
-      target: { value: "pembeli" },
+      target: { value: "pembeli a" },
     });
     expect(getAllByRole("option", { hidden: true })).toHaveLength(1);
-    expect(queryByText("Budi (Jakarta)")).toBeNull();
+    expect(queryByText("Pembeli B (Kota Uji)")).toBeNull();
     fireEvent.click(getByRole("option", { name: "Pembeli A (Kota Uji)", hidden: true }));
     expect(onChange).toHaveBeenCalledWith("1");
     expect(queryByText("Tidak ada hasil")).toBeNull();
@@ -67,7 +67,7 @@ describe("SearchableSelect (customer picker)", () => {
     const { getByRole } = render(
       <SearchableSelect value="5" onChange={() => {}} options={OPTIONS} />,
     );
-    fireEvent.click(getByRole("button", { name: "Budi (Jakarta)" }));
-    expect(getByRole("option", { name: "Budi (Jakarta)", hidden: true }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(getByRole("button", { name: "Pembeli B (Kota Uji)" }));
+    expect(getByRole("option", { name: "Pembeli B (Kota Uji)", hidden: true }).getAttribute("aria-selected")).toBe("true");
   });
 });

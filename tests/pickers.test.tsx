@@ -115,17 +115,17 @@ describe("custom pickers", () => {
         searchable
         options={[
           { value: "1", label: "Pembeli A (Kota Uji)" },
-          { value: "2", label: "Lisa Lunardi" },
+          { value: "2", label: "Pembeli B (Kota Uji)" },
         ]}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "— Pilih —" }));
     await screen.findByRole("dialog", { name: "Pilih Customer" });
     const search = screen.getByPlaceholderText("Ketik untuk cari...");
-    fireEvent.change(search, { target: { value: "lisa" } });
+    fireEvent.change(search, { target: { value: "pembeli b" } });
     await waitFor(() => {
       expect(screen.queryByRole("option", { name: "Pembeli A (Kota Uji)" })).toBeNull();
-      expect(screen.getByRole("option", { name: "Lisa Lunardi" })).toBeTruthy();
+      expect(screen.getByRole("option", { name: "Pembeli B (Kota Uji)" })).toBeTruthy();
     });
   });
 

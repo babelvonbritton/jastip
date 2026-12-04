@@ -278,16 +278,16 @@ describe("buildUnpaidText", () => {
 
   it("groups unpaid invoices by batch, default batch last", () => {
     const orders = [order({ id: 1, code: "P-1", jpy: 1000, payments: [] })];
-    const invA = invoice({ id: 1, invNo: 202, buyerName: "Rani", batch: "Batch 2", orderIds: [1] });
-    const invB = invoice({ id: 2, invNo: 201, buyerName: "Dewi", batch: "", orderIds: [1] });
+    const invA = invoice({ id: 1, invNo: 202, buyerName: "Pembeli A", batch: "Batch 2", orderIds: [1] });
+    const invB = invoice({ id: 2, invNo: 201, buyerName: "Pembeli B", batch: "", orderIds: [1] });
     const txt = buildUnpaidText([invA, invB], orders, 100);
     expect(txt).toContain("Update tagihan belum lunas");
     expect(txt).toContain("• Total Invoice: 2");
     expect(txt).toContain("• Total kurang payment: Rp200.000");
     expect(txt).toContain("• Batch 2");
-    expect(txt).toContain("1. Rani 100.000");
+    expect(txt).toContain("1. Pembeli A 100.000");
     expect(txt).toContain("• Belum dikirim");
-    expect(txt).toContain("2. Dewi 100.000");
+    expect(txt).toContain("2. Pembeli B 100.000");
     expect(txt!.indexOf("Batch 2")).toBeLessThan(txt!.indexOf("Belum dikirim"));
   });
 });
