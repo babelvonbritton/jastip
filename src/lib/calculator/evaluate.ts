@@ -25,7 +25,7 @@ export function safeFormatCalcResult(value: number): string {
   return Number.isFinite(value) ? formatCalcResult(value) : "—";
 }
 
-// The expression line: "Rp156.000 + Rp117.000".
+// The expression line: "Rp150.000 + Rp100.000".
 export function calcExpression(values: number[], operators: CalcOperator[]): string {
   const symbol: Record<CalcOperator, string> = { "+": "+", "-": "−", "*": "×", "/": "÷" };
   return values

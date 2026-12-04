@@ -12,9 +12,9 @@ import type { InvoiceRef, Order } from "@/lib/orders/types";
 
 afterEach(cleanup);
 
-// Seed #INV1 anchors (same as tests/invoice-totals.test.ts): B-401
-// ¥1200 + B-402 ¥900 at kurs 130 = subSell Rp273.000, paid
-// Rp400.000 (DP + LUNAS), due -Rp127.000 -> LUNAS, Bundle 500g.
+// Anchor #INV201 (same as tests/invoice-totals.test.ts): PRD-001
+// ¥1000 + PRD-002 ¥2000 at kurs 100 = subSell Rp300.000, paid
+// Rp350.000 (DP + LUNAS), due -Rp50.000 -> LUNAS, Lainnya 500g.
 function order(partial: Partial<Order> & { id: number }): Order {
   return {
     img: "",
@@ -51,49 +51,49 @@ function order(partial: Partial<Order> & { id: number }): Order {
 const orders = [
   order({
     id: 7,
-    code: "B-401",
-    name: "Toner Hada Labo",
-    buyerName: "Sinta",
-    buyerCity: "Surabaya",
-    jpy: 1200,
-    kursBeli: 126,
+    code: "PRD-001",
+    name: "Produk A",
+    buyerName: "Pembeli A",
+    buyerCity: "Kota Uji",
+    jpy: 1000,
+    kursBeli: 100,
     weight: 300,
     status: "OTW ID",
-    date: "2025-03-20",
-    invNo: 1,
-    payments: [{ id: 1, amount: 200000, type: "DP", date: "2025-03-22", note: "DP via GoPay" }],
+    date: "2026-03-20",
+    invNo: 201,
+    payments: [{ id: 1, amount: 150000, type: "DP", date: "2026-03-22", note: "DP via GoPay" }],
   }),
   order({
     id: 8,
-    code: "B-402",
-    name: "Serum Some By Mi",
-    buyerName: "Sinta",
-    buyerCity: "Surabaya",
-    jpy: 900,
-    kursBeli: 125,
+    code: "PRD-002",
+    name: "Produk B",
+    buyerName: "Pembeli A",
+    buyerCity: "Kota Uji",
+    jpy: 2000,
+    kursBeli: 100,
     weight: 200,
     status: "DELIVERED",
-    date: "2025-03-20",
-    invNo: 1,
-    payments: [{ id: 1, amount: 200000, type: "LUNAS", date: "2025-03-28", note: "Lunas" }],
+    date: "2026-03-20",
+    invNo: 201,
+    payments: [{ id: 1, amount: 200000, type: "LUNAS", date: "2026-03-28", note: "Lunas" }],
   }),
 ];
 
 const inv: InvoiceRef = {
   id: 1,
-  invNo: 1,
-  buyerId: 4,
-  buyerName: "Sinta",
-  buyerCity: "Surabaya",
-  kursJual: 130,
+  invNo: 201,
+  buyerId: 1,
+  buyerName: "Pembeli A",
+  buyerCity: "Kota Uji",
+  kursJual: 100,
   ongkir: 0,
   ongkir2: 0,
   ongkir3: 0,
   manualPrice: null,
   diskon: 0,
-  batch: "Batch 1 - Maret 2025",
-  month: "2025-03",
-  date: "2025-03-25",
+  batch: "Batch Uji",
+  month: "2026-03",
+  date: "2026-03-25",
   note: "Transfer ke BCA 123456789",
   orderIds: [7, 8],
 };
@@ -104,11 +104,11 @@ const settings = {
   wa: "+6180089801917",
   city: "Tokyo",
   tag: "Jastip Terpercaya",
-  kursJual: 130,
+  kursJual: 100,
 };
 
 function renderPaper() {
-  const kj = 130;
+  const kj = 100;
   return render(
     <InvoicePrintPaper
       inv={inv}
@@ -142,27 +142,27 @@ describe("InvoicePrintPaper (old-format export/print paper)", () => {
     expect(container.querySelector(".h-\\[150px\\]")).not.toBeNull();
     // DOM text is "Invoice" (the uppercase is CSS text-transform).
     expect(screen.getByText("Invoice")).toBeTruthy();
-    expect(screen.getByText("Tanggal: 25 Maret 2025")).toBeTruthy();
-    expect(screen.getByText("Batch 1 - Maret 2025")).toBeTruthy();
+    expect(screen.getByText("Tanggal: 25 Maret 2026")).toBeTruthy();
+    expect(screen.getByText("Batch Uji")).toBeTruthy();
   });
 
-  it("shows the #INV amber chip and the seed strip values", () => {
+  it("shows the #INV amber chip and the anchor strip values", () => {
     const { container } = renderPaper();
-    const chip = screen.getByText("#INV1");
+    const chip = screen.getByText("#INV201");
     expect(chip.className).toContain("bg-amber-pale");
     // Yellow items-table header, like the old .ip-tbl thead.
     const th = container.querySelector("#invoice-print-paper thead th") as HTMLElement;
     expect(th.className).toContain("bg-amber-pale");
     expect(th.className).toContain("text-maroon-deep");
-    // Strip + totals carry the seed anchors.
-    expect(screen.getAllByText("Rp273.000").length).toBeGreaterThanOrEqual(3);
-    // "Rp400.000" in the strip, "−Rp400.000" in the totals block.
-    expect(screen.getAllByText(/Rp400\.000/).length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText("Rp-127.000")).toBeTruthy();
+    // Strip + totals carry the anchor values.
+    expect(screen.getAllByText("Rp300.000").length).toBeGreaterThanOrEqual(3);
+    // "Rp350.000" in the strip, "−Rp350.000" in the totals block.
+    expect(screen.getAllByText(/Rp350\.000/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("Rp-50.000")).toBeTruthy();
     expect(screen.getByText("500g")).toBeTruthy();
     // Each code appears twice: the items table and the ledger.
-    expect(screen.getAllByText("B-401").length).toBe(2);
-    expect(screen.getAllByText("B-402").length).toBe(2);
+    expect(screen.getAllByText("PRD-001").length).toBe(2);
+    expect(screen.getAllByText("PRD-002").length).toBe(2);
   });
 
   it("shows the ledger, note bar and solid maroon footer", () => {
@@ -184,8 +184,8 @@ describe("InvoicePrintPaper (old-format export/print paper)", () => {
 
 describe("invoiceFileName (old doCapture convention)", () => {
   it("invoice-INV{no}-{buyer spaces -> _}.{png|jpg}", () => {
-    expect(invoiceFileName(1, "Sinta", "png")).toBe("invoice-INV1-Sinta.png");
-    expect(invoiceFileName(1, "Sinta", "jpg")).toBe("invoice-INV1-Sinta.jpg");
+    expect(invoiceFileName(201, "Pembeli A", "png")).toBe("invoice-INV201-Pembeli_A.png");
+    expect(invoiceFileName(201, "Pembeli A", "jpg")).toBe("invoice-INV201-Pembeli_A.jpg");
     expect(invoiceFileName(96, "Akbar Hidayat", "jpg")).toBe(
       "invoice-INV96-Akbar_Hidayat.jpg",
     );

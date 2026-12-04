@@ -24,8 +24,7 @@ split landed in v0.10.0 (2026-12-03).
   tempat (`invoiceTotals`, `invoiceItemDue`, `isInvoiceSelesai`,
   `weightGroups`, `buildPaymentLedger`, `buildWaText`,
   `buildUnpaidText`); unit test di `tests/invoice-totals.test.ts`
-  (angka jangkar seed #INV1: subSell 273.000, grand 273.000, paid
-  400.000, due −127.000 → LUNAS).
+  (memakai nilai contoh generik).
 - Preview (`viewInvoice` L9231 + `buildInvoicePreview` L9478):
   `InvoicePreview.tsx` — overlay konfirmasi dulu, lalu kertas
   `#invoice-paper` (tampilan layar, ringkas) + bar cetak (Cetak/PDF
@@ -137,8 +136,7 @@ Aturan no-emoji di UI tetap berlaku di mana-mana — KECUALI 🛒
 sebagai **nilai default tersimpan** untuk Nama Batch pada invoice
 baru, persis seperti aplikasi lama:
 
-- Form buat invoice: input `#ni-batch` (placeholder "Batch 1 -
-  April") terisi 🛒 saat dibuka, dan user bebas mengubahnya
+- Form buat invoice: input `#ni-batch` (placeholder "Nama batch") terisi 🛒 saat dibuka, dan user bebas mengubahnya
   setelah itu (old L6409-6411: "Default icon 🛒 untuk Nama Batch
   pada invoice baru — dilewati jika user sudah mengisi manual").
 - Pesanan tanpa invoice membawa batch 🛒 sebagai data tersimpan

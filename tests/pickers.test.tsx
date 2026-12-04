@@ -114,7 +114,7 @@ describe("custom pickers", () => {
         onChange={vi.fn()}
         searchable
         options={[
-          { value: "1", label: "Sinta (Surabaya)" },
+          { value: "1", label: "Pembeli A (Kota Uji)" },
           { value: "2", label: "Lisa Lunardi" },
         ]}
       />,
@@ -124,7 +124,7 @@ describe("custom pickers", () => {
     const search = screen.getByPlaceholderText("Ketik untuk cari...");
     fireEvent.change(search, { target: { value: "lisa" } });
     await waitFor(() => {
-      expect(screen.queryByRole("option", { name: "Sinta (Surabaya)" })).toBeNull();
+      expect(screen.queryByRole("option", { name: "Pembeli A (Kota Uji)" })).toBeNull();
       expect(screen.getByRole("option", { name: "Lisa Lunardi" })).toBeTruthy();
     });
   });

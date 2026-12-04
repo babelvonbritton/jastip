@@ -1,5 +1,5 @@
 // Business logic for the Beranda slice: loading (with the old app's
-// seed + trim-to-recent rules), saveOrder, payments, delete-to-trash,
+// trim-to-recent rules), saveOrder, payments, delete-to-trash,
 // bulk status, and legacy ZIP export. Pure orchestration over the
 // repositories — no DOM, no React — so it is unit-testable with
 // fake-indexeddb.
@@ -68,9 +68,7 @@ import type {
   Payment,
   Product,
 } from "./types";
-import { DEFAULT_META } from "./types";
 import { buildFullCsv } from "./csv";
-import { SEED } from "./seed";
 import { freezeOrderKurs, freezeOrdersKurs, recentCutoff, todayLocal } from "./money";
 import { trimToRecent } from "./filters";
 import {
@@ -323,27 +321,15 @@ export class OrdersStore {
     return this.errorsRepo.clear();
   }
 
-  // Load with the old app's rules: seed when truly empty, then trim the
-  // in-memory orders to the recent window (invoices are never trimmed).
+  // Load with the old app's rules: trim the in-memory orders to the
+  // recent window (invoices are never trimmed). A fresh database
+  // starts empty — there is no starter data.
   // A load failure is logged (db.load) with the DB-open code mapping.
   async load(): Promise<OrdersData> {
     return this.guarded(loadErrorCode, "db.load", () => this.loadInner());
   }
 
   private async loadInner(): Promise<OrdersData> {
-    const count = await this.ordersRepo.count();
-    // Seed only on a true first run: after a danger-zone wipe the meta
-    // row survives (settings are kept), so an empty orders table must
-    // NOT re-seed the demo data back — and neither must deleting every
-    // order one by one.
-    const metaExists = await this.metaRepo.exists();
-    if (count === 0 && !metaExists) {
-      await this.buyersRepo.putMany(SEED.buyers);
-      await this.productsRepo.putMany(SEED.products);
-      await this.ordersRepo.putMany(SEED.orders);
-      await this.invoicesRepo.put(SEED.invoice);
-      await this.metaRepo.putMeta(DEFAULT_META);
-    }
     const [orders, buyers, products, invoices, folders, meta, trashCount] = await Promise.all([
       this.ordersRepo.listAll(),
       this.buyersRepo.listAll(),
@@ -884,9 +870,8 @@ export class OrdersStore {
 
   // Save a product (old ProductManager.saveProduct): code required.
   // There is NO name field in the old modal — name is set to the code
-  // on every save, so editing a seed product (whose name differs from
-  // its code, e.g. "Lip Tint Peripera") overwrites its name with the
-  // code. Ported as-is. A new product gets id = nextProductId++; an
+  // on every save, so editing a product whose name differs from its
+  // code overwrites its name with the code. Ported as-is. A new product gets id = nextProductId++; an
   // edit keeps id and kursBeli (the order-derived buy rate, not a
   // modal field) and the lean record (img stays ''). The photo lives
   // in the images store under 'prod-<id>'.
@@ -2103,7 +2088,7 @@ export class OrdersStore {
   // PERMANENT (not to trash) — every order, invoice, buyer, product,
   // folder, photo and trash entry is cleared and the id counters reset
   // to 1. Settings, kurs, logo and ops survive in meta, so the next
-  // load does not re-seed (see the load() guard).
+  // load starts empty again.
   async clearAllData(): Promise<void> {
     return this.guarded("S01", "data.wipe", () => this.clearAllDataInner());
   }

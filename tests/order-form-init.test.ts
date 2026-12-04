@@ -5,19 +5,19 @@ import type { Order } from "@/lib/orders/types";
 function order(partial: Partial<Order> = {}): Order {
   return {
     id: 7,
-    code: "B-401",
-    name: "Toner Hada Labo",
-    buyerId: 4,
-    buyerName: "Sinta",
-    buyerCity: "Surabaya",
+    code: "PRD-001",
+    name: "Produk A",
+    buyerId: 1,
+    buyerName: "Pembeli A",
+    buyerCity: "Kota Uji",
     reseller: "",
-    productId: 7,
+    productId: 1,
     qty: 1,
-    jpy: 1200,
+    jpy: 1000,
     idr: 0,
     currency: "jpy",
-    kursJualCustom: 140,
-    kursBeli: 126,
+    kursJualCustom: 120,
+    kursBeli: 100,
     hargaBeli: 0,
     diskonModal: 0,
     extraFeeJpy: 0,
@@ -25,7 +25,7 @@ function order(partial: Partial<Order> = {}): Order {
     extraFeeCurrency: "jpy",
     weight: 300,
     status: "OTW ID",
-    date: "2025-03-20",
+    date: "2026-03-20",
     note: "",
     invNo: null,
     batch: null,
@@ -41,8 +41,8 @@ function order(partial: Partial<Order> = {}): Order {
 describe("initFormState kurs prefill", () => {
   it("prefills the edit form with the order's stored kurs, not the current default", () => {
     const init = initFormState({ mode: "edit", order: order() }, [], { kursBeli: 150 });
-    expect(init.kursBeli).toBe("126");
-    expect(init.kursJualCustom).toBe("140");
+    expect(init.kursBeli).toBe("100");
+    expect(init.kursJualCustom).toBe("120");
   });
 
   it("falls back to the current default when the order has no stored kurs", () => {
