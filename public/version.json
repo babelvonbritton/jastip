@@ -1,4 +1,4 @@
 {
-  "version": "1.0.11",
-  "notes": "Tombol Cetak/PDF di bar cetak invoice kini terbaca jelas di mode gelap."
+  "version": "1.1.0",
+  "notes": "Navigasi bawah kini bergelombang: lekukan dan lingkaran marun meluncur ke menu yang dipilih."
 }
