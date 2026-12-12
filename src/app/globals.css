@@ -325,21 +325,28 @@ dialog.progress-dialog::backdrop {
   }
 }
 
-/* ── Floating pill bottom nav (v18.16.9 geometry + motion) ── */
+/* ── Floating pill bottom nav (v18.16.9 geometry, wave notch v1.1.0) ── */
 /* The nav floats with 12px margins on all sides; it is NOT a
    full-width bottom bar. Gradients from the old file are replaced
    with solid colors (anti-slop); the motion and the color states
    (teal FAB, maroon when open) are kept verbatim. The pill itself
-   is glass (Rein's request, iOS-like): translucent paper over a
-   backdrop blur, so content scrolling underneath shows through
-   blurred. Glass is nav-only — the FAB menu and the bulk-action
-   bar stay solid. */
-.bottom-nav {
+   is glass: translucent paper over a backdrop blur, so content
+   scrolling underneath shows through blurred. Glass is nav-only —
+   the FAB menu and the bulk-action bar stay solid. The dock wraps
+   the pill so the wave shadow layer and icon circle can sit
+   outside the pill's clipped shape; on desktop the dock is static
+   and the pill becomes the fixed rail. */
+.bottom-dock {
   position: fixed;
   bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
   left: 12px;
   right: 12px;
   z-index: 400;
+}
+.bottom-dock.menu-open { z-index: 499; }
+.bottom-nav {
+  position: relative;
+  z-index: 1;
   /* color-mix over the theme vars (== the old rgb(255 252 245 /
      0.60) and rgb(231 224 212 / 0.6) in light mode) so the glass
      follows the dark theme instead of staying light cream. */
@@ -362,7 +369,6 @@ dialog.progress-dialog::backdrop {
   transition: transform 0.25s ease, opacity 0.25s ease, visibility 0s linear;
 }
 .bottom-nav.menu-open {
-  z-index: 499;
   transform: scaleX(0);
   transform-origin: center;
   opacity: 0;
@@ -385,12 +391,11 @@ dialog.progress-dialog::backdrop {
   cursor: pointer;
   font-size: 0.58rem;
   /* Tailwind preflight sets line-height 1.5; the old app's normal
-     (~1.2) is what makes the 38px chip + label + padding fit the
-     60px pill without shrinking the chip. */
+     (~1.2) is what makes icon + label + padding fit the 60px pill. */
   line-height: 1.2;
   font-weight: 700;
   color: var(--color-muted);
-  transition: color 0.18s, transform 0.18s;
+  transition: color 0.18s;
   height: 100%;
 }
 .nav-item .ni {
@@ -401,21 +406,13 @@ dialog.progress-dialog::backdrop {
   width: 30px;
   height: 30px;
   border-radius: 11px;
-  /* The 38px active chip must never shrink: the column's content is
-     ~2px taller than the 60px pill under Tailwind preflight, and the
-     chip was the item absorbing it (38x33 instead of 38x38). */
   flex-shrink: 0;
-  transition: background 0.18s, color 0.18s, transform 0.18s;
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s;
 }
-.nav-item.active { color: var(--color-maroon); font-weight: 800; transform: translateY(-12px); }
-.nav-item.active .ni {
-  width: 38px;
-  height: 38px;
-  border-radius: 14px;
-  background: var(--color-maroon);
-  color: #fff;
-  box-shadow: 0 6px 14px rgb(124 45 18 / 0.35), 0 2px 5px rgb(0 0 0 / 0.16);
-}
+.nav-item.active { color: var(--color-maroon); font-weight: 800; }
+/* The active icon rides in the wave circle above the pill, so the
+   in-bar copy hides; the label stays as the text marker. */
+.nav-item.active .ni { opacity: 0; transform: scale(0.5) translateY(4px); }
 .nav-fab-slot {
   flex: 1;
   position: relative;
@@ -423,6 +420,63 @@ dialog.progress-dialog::backdrop {
   transition: flex-grow 0.35s ease;
 }
 .bottom-nav.menu-open .nav-fab-slot { flex-grow: 0; }
+
+/* Wave notch (v1.1.0): the --bs shape is recomputed per frame in
+   BottomNav.tsx. clip-path carries the same shape because Chrome
+   does not clip backdrop-filter or box-shadow to border-shape —
+   without it the glass blur spills out as a rectangle at the
+   corners and across the dip. The shadow therefore lives on its
+   own blurred shape layer under the pill. Without border-shape
+   support the pill stays plain glass and the circle glides above
+   it; the shadow layer stays hidden and the pill keeps its
+   box-shadow. */
+.nav-shadow { display: none; }
+@supports (border-shape: shape(from 0 0, hline to 100%, vline to 100%, hline to 0, close)) {
+  .bottom-nav { border-radius: 0; border-shape: var(--bs); clip-path: var(--bs); box-shadow: none; }
+  .nav-shadow {
+    display: block;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 60px;
+    z-index: 0;
+    pointer-events: none;
+    background: rgb(0 0 0 / 0.28);
+    border-shape: var(--bs);
+    filter: blur(14px);
+    transform: translateY(10px);
+    transition: transform 0.25s ease, opacity 0.25s ease, visibility 0s linear;
+  }
+  .bottom-dock.menu-open .nav-shadow {
+    transform: translateY(10px) scaleX(0);
+    opacity: 0;
+    visibility: hidden;
+    transition: transform 0.25s ease, opacity 0.25s ease, visibility 0s linear 0.25s;
+  }
+}
+.wave-circle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--color-maroon);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  box-shadow: 0 6px 14px rgb(124 45 18 / 0.35), 0 2px 5px rgb(0 0 0 / 0.16);
+  will-change: transform;
+}
+html.dark .wave-circle { color: var(--color-maroon-deep); }
+.wave-pop { display: flex; animation: wave-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes wave-pop { from { transform: scale(0.55); } to { transform: scale(1); } }
 
 .fab {
   position: fixed;
@@ -527,6 +581,7 @@ dialog.progress-dialog::backdrop {
 }
 @media (prefers-reduced-motion: reduce) {
   .bottom-nav,
+  .nav-shadow,
   .nav-item,
   .nav-item .ni,
   .fab,
@@ -536,6 +591,7 @@ dialog.progress-dialog::backdrop {
   .fab-backdrop {
     transition: none !important;
   }
+  .wave-pop { animation: none !important; }
 }
 
 /* Rail logo: desktop only, hidden below 1024px. */
@@ -577,7 +633,11 @@ dialog.progress-dialog::backdrop {
     justify-content: center;
     overflow: hidden;
   }
+  .bottom-dock { position: static; }
+  .nav-shadow, .wave-circle { display: none; }
   .bottom-nav {
+    position: fixed;
+    z-index: 400;
     left: 0;
     right: auto;
     top: 138px;
@@ -587,6 +647,8 @@ dialog.progress-dialog::backdrop {
     flex-direction: column;
     align-items: center;
     border-radius: 0;
+    border-shape: none;
+    clip-path: none;
     border: none;
     border-right: 1px solid var(--color-line);
     background: var(--color-cream);
@@ -623,6 +685,8 @@ dialog.progress-dialog::backdrop {
     background: transparent;
     color: var(--color-maroon);
     box-shadow: none;
+    opacity: 1;
+    transform: none;
   }
   .nav-fab-slot { display: none; }
   .fab {
