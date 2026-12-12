@@ -347,10 +347,12 @@ dialog.progress-dialog::backdrop {
 .bottom-nav {
   position: relative;
   z-index: 1;
-  /* color-mix over the theme vars (== the old rgb(255 252 245 /
-     0.60) and rgb(231 224 212 / 0.6) in light mode) so the glass
-     follows the dark theme instead of staying light cream. */
-  background: color-mix(in srgb, var(--cream) 60%, transparent);
+  /* color-mix over the theme vars (== rgb(255 252 245 / 0.68)
+     and rgb(231 224 212 / 0.6) in light mode) so the glass follows
+     the dark theme instead of staying light cream. The 68% (up
+     from 60% in v1.1.1) compensates for the wave shadow layer
+     showing through the glass and darkening the pill. */
+  background: color-mix(in srgb, var(--cream) 68%, transparent);
   border: 1.5px solid color-mix(in srgb, var(--line) 60%, transparent);
   -webkit-backdrop-filter: blur(18px) saturate(1.8);
   backdrop-filter: blur(18px) saturate(1.8);
@@ -442,14 +444,14 @@ dialog.progress-dialog::backdrop {
     height: 60px;
     z-index: 0;
     pointer-events: none;
-    background: rgb(0 0 0 / 0.28);
+    background: rgb(0 0 0 / 0.12);
     border-shape: var(--bs);
-    filter: blur(14px);
-    transform: translateY(10px);
+    filter: blur(18px);
+    transform: translateY(14px);
     transition: transform 0.25s ease, opacity 0.25s ease, visibility 0s linear;
   }
   .bottom-dock.menu-open .nav-shadow {
-    transform: translateY(10px) scaleX(0);
+    transform: translateY(14px) scaleX(0);
     opacity: 0;
     visibility: hidden;
     transition: transform 0.25s ease, opacity 0.25s ease, visibility 0s linear 0.25s;
