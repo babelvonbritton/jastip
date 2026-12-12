@@ -682,6 +682,26 @@ with circle/shadow hidden, zero console errors. Screenshots viewed
 Indonesian wave-nav note; apex HTTPS 200. Shu receives it through
 the user-controlled update banner (Perbarui/Nanti) as usual.
 
+## v1.1.1 — Lighter wave-nav glass (2026-12-12)
+
+Rein's live feedback on v1.1.0: the navbar looked too dark. Cause:
+the `.nav-shadow` layer (full pill shape, rgb(0 0 0 / 0.28), blur
+14px, offset 10px) sits directly behind the translucent glass, so
+its dark mass showed through the 60% cream and grayed the whole
+pill interior — the old box-shadow mostly fell below the pill and
+never tinted it. Fix, tuned in the mockup with three variants:
+shadow alpha 0.28 → 0.12, offset 10px → 14px, blur 14px → 18px, and
+glass cream 60% → 68%. The pill reads cream again with a soft
+shadow underneath; the fallback pill (no border-shape) shares the
+68% glass so both paths match.
+
+**Verification.** Typecheck 0; vitest 369/369 (app-update fixtures
+bumped: newer "1.1.1" → "1.1.2", matching "1.1.0" → "1.1.1"); build
+0 with `JASTIP_BASE_PATH=""` (SW `jastip-v1.1.1`); browser smoke
+14/14 rerun against `out/`, screenshot viewed (Omzet pill cream
+again). **Live.** Deploy run 48965381317 success; live
+`version.json` serves 1.1.1.
+
 ### Remaining roadmap (confirmed 2026-12-03)
 
 The Beranda "Yang sedang dibangun" section (`BerandaShell.tsx`, `upcoming` array) has exactly two not-done entries left — everything else is done:
