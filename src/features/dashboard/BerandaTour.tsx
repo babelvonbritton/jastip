@@ -85,7 +85,7 @@ export default function BerandaTour({ onDone }: { onDone: () => void }) {
   const last = step === TOUR_STEPS.length - 1;
   return (
     <>
-      <div className="tour-dim" aria-hidden="true" />
+      <div className={`tour-dim${current.target ? "" : " tour-dim-solid"}`} aria-hidden="true" />
       <div className="tour-card" role="dialog" aria-label="Panduan Beranda baru">
         <h3 className="text-[17px] font-bold text-maroon">{current.title}</h3>
         <p className="mt-1.5 text-sm leading-relaxed text-ink2">{current.body}</p>
