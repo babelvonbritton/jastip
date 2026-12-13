@@ -358,10 +358,8 @@ dialog.progress-dialog::backdrop {
      the dark theme instead of staying light cream. The 68% (up
      from 60% in v1.1.1) compensates for the dome shadow layer
      showing through the glass and darkening the pill. */
-  background: color-mix(in srgb, var(--cream) 68%, transparent);
-  border: 1.5px solid color-mix(in srgb, var(--line) 60%, transparent);
-  -webkit-backdrop-filter: blur(18px) saturate(1.8);
-  backdrop-filter: blur(18px) saturate(1.8);
+  background: var(--color-cream);
+  border: 1.5px solid var(--color-line);
   border-radius: 24px;
   display: flex;
   align-items: flex-end;
@@ -948,12 +946,17 @@ html.dark .momiji-field { opacity: 0.55; }
    being explained, explanation card above both. The highlighted
    target (and, for the gear step, its sticky header; for the nav
    step, the dock) is raised above the dim. */
+/* The dim is painted by the highlight's own huge box-shadow, not
+   this layer: the dashboard sits in a z-10 stacking context, so a
+   fixed dim above it would also cover the highlighted section.
+   This layer only blocks taps; step 1 (no target) uses the solid
+   variant. */
 .tour-dim {
   position: fixed;
   inset: 0;
-  background: rgb(43 20 8 / 0.55);
   z-index: 600;
 }
+.tour-dim-solid { background: rgb(43 20 8 / 0.55); }
 .tour-card {
   position: fixed;
   left: 16px;
@@ -970,8 +973,22 @@ html.dark .momiji-field { opacity: 0.55; }
 .tour-highlight {
   position: relative;
   z-index: 610 !important;
-  box-shadow: 0 0 0 3px var(--color-amber), 0 0 0 7px rgb(217 119 6 / 0.25);
+  box-shadow:
+    0 0 0 3px var(--color-amber),
+    0 0 0 9999px rgb(43 20 8 / 0.55);
   border-radius: 16px;
 }
 header.tour-raise { z-index: 610 !important; }
 .bottom-dock.tour-raise { z-index: 610 !important; }
+
+/* Tap confirmation pulse on dashboard shortcuts: an amber ring
+   expands from the tapped card so the user sees exactly which
+   shortcut they pressed before the screen changes. */
+@keyframes tap-pulse {
+  0% { box-shadow: 0 0 0 0 rgb(217 119 6 / 0.55); }
+  100% { box-shadow: 0 0 0 14px rgb(217 119 6 / 0); }
+}
+.tap-pulse:active { animation: tap-pulse 0.45s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .tap-pulse:active { animation: none; }
+}

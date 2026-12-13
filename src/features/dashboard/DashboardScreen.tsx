@@ -109,7 +109,7 @@ export default function DashboardScreen({
   const sectionTitle =
     "mb-2 mt-5 text-xs font-extrabold uppercase tracking-wide text-muted";
   const cardBtn =
-    "rounded-2xl border border-line bg-cream p-3.5 text-left shadow-sm motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]";
+    "tap-pulse rounded-2xl border border-line bg-cream p-3.5 text-left shadow-sm motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]";
 
   return (
     <section id="beranda" aria-labelledby="judul-beranda" className="relative">
@@ -190,15 +190,15 @@ export default function DashboardScreen({
                 type="button"
                 role="listitem"
                 onClick={() => onOpenToko({ status: stage.status as OrderStatus })}
-                className="relative w-16 shrink-0 text-center motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
+                className="tap-pulse relative w-16 shrink-0 rounded-xl text-center motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
               >
-                {i > 0 ? (
+                {i > 0 && i < stats.pipeline.length - 1 ? (
                   <span
                     aria-hidden="true"
                     className="absolute left-0 top-[18px] h-0.5 w-1/2 bg-line"
                   />
                 ) : null}
-                {i < stats.pipeline.length - 1 ? (
+                {i < stats.pipeline.length - 2 ? (
                   <span
                     aria-hidden="true"
                     className="absolute right-0 top-[18px] h-0.5 w-1/2 bg-line"
@@ -233,7 +233,7 @@ export default function DashboardScreen({
           <button
             type="button"
             onClick={onOpenActivity}
-            className="inline-flex items-center gap-0.5 px-1 py-1 text-[13px] font-bold text-maroon motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
+            className="tap-pulse inline-flex items-center gap-0.5 rounded-lg px-1 py-1 text-[13px] font-bold text-maroon motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
           >
             Lihat semua
             <AppIcon name="chevron-right" size={14} />
@@ -253,7 +253,7 @@ export default function DashboardScreen({
                 key={entry.id ?? i}
                 type="button"
                 onClick={() => onOpenActivityEntry(entry)}
-                className="flex w-full items-start gap-2.5 border-b border-line py-2.5 text-left last:border-b-0 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.99]"
+                className="tap-pulse flex w-full items-start gap-2.5 border-b border-line py-2.5 text-left last:border-b-0 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.99]"
               >
                 <span
                   aria-hidden="true"
@@ -347,7 +347,7 @@ export default function DashboardScreen({
                 key={order.id}
                 type="button"
                 onClick={() => onOpenOrder(order)}
-                className="flex w-full items-center gap-3 border-b border-line py-3 text-left last:border-b-0 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.99]"
+                className="tap-pulse flex w-full items-center gap-3 border-b border-line py-3 text-left last:border-b-0 motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.99]"
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-bold text-ink">
