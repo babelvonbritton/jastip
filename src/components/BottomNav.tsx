@@ -317,11 +317,10 @@ export default function BottomNav({
       >
         <AppIcon name="plus" size={22} />
       </button>
-      <div ref={dockRef} className={`bottom-dock${open ? " menu-open" : ""}`}>
+      <div ref={dockRef} data-tour="nav" className={`bottom-dock${open ? " menu-open" : ""}`}>
         <div className="nav-shadow" aria-hidden="true" />
         <nav
           ref={navRef}
-          data-tour="nav"
           aria-label="Navigasi utama"
           className={`bottom-nav${open ? " menu-open" : ""}`}
         >

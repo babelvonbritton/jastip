@@ -37,6 +37,15 @@ describe("BottomNav unibody dome (v1.2.0)", () => {
     ).toContain("nav-item-rail-only");
   });
 
+  it("puts the tour nav target on the unclipped dock, not the shaped nav", () => {
+    const { container } = render(
+      <BottomNav activeTab="beranda" onSelectTab={() => {}} />,
+    );
+    const target = container.querySelector('[data-tour="nav"]');
+    expect(target?.className).toContain("bottom-dock");
+    expect(container.querySelector("nav.bottom-nav")?.getAttribute("data-tour")).toBeNull();
+  });
+
   it("puts menu-open on the dock when the FAB menu opens", () => {
     const { container } = render(
       <BottomNav activeTab="beranda" onSelectTab={() => {}} />,

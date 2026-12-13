@@ -157,11 +157,14 @@ describe("lunasInvoiceIds follows the frozen kurs (kurs rule)", () => {
 
 describe("sortOrders", () => {
   it("sorts by status priority, then date descending", () => {
-    const sorted = sortOrders([
-      order({ id: 1, status: "DELIVERED", date: "2026-04-05" }),
-      order({ id: 2, status: "ORDERED", date: "2026-04-01" }),
-      order({ id: 3, status: "ORDERED", date: "2026-04-05" }),
-    ]);
+    const sorted = sortOrders(
+      [
+        order({ id: 1, status: "DELIVERED", date: "2026-04-05" }),
+        order({ id: 2, status: "ORDERED", date: "2026-04-01" }),
+        order({ id: 3, status: "ORDERED", date: "2026-04-05" }),
+      ],
+      "status",
+    );
     expect(sorted.map((o) => o.id)).toEqual([3, 2, 1]);
   });
 });
@@ -177,12 +180,15 @@ describe("OTW HC", () => {
   });
 
   it("sorts right after OTW CS and before DELIVERED", () => {
-    const sorted = sortOrders([
-      order({ id: 1, status: "DELIVERED", date: "2026-04-05" }),
-      order({ id: 2, status: "OTW HC", date: "2026-04-01" }),
-      order({ id: 3, status: "OTW CS", date: "2026-04-05" }),
-      order({ id: 4, status: "OTW HC", date: "2026-04-05" }),
-    ]);
+    const sorted = sortOrders(
+      [
+        order({ id: 1, status: "DELIVERED", date: "2026-04-05" }),
+        order({ id: 2, status: "OTW HC", date: "2026-04-01" }),
+        order({ id: 3, status: "OTW CS", date: "2026-04-05" }),
+        order({ id: 4, status: "OTW HC", date: "2026-04-05" }),
+      ],
+      "status",
+    );
     expect(sorted.map((o) => o.id)).toEqual([3, 4, 2, 1]);
   });
 
@@ -195,6 +201,54 @@ describe("OTW HC", () => {
     expect(
       applyOrderFilters(input({ orders, status: "OTW HC" })).map((o) => o.id),
     ).toEqual([1]);
+  });
+});
+
+describe("order sort modes (v1.3.2)", () => {
+  const orders = [
+    order({ id: 1, date: "2026-04-01", updatedAt: "2026-04-10T08:00:00.000Z" }),
+    order({ id: 2, date: "2026-04-05", updatedAt: "2026-04-09T08:00:00.000Z" }),
+    order({ id: 3, date: "2026-04-03", updatedAt: "2026-04-11T08:00:00.000Z" }),
+  ];
+
+  it("defaults to latest updated first, oldest at the bottom", () => {
+    expect(sortOrders(orders).map((o) => o.id)).toEqual([3, 1, 2]);
+    expect(sortOrders(orders, "updated-desc").map((o) => o.id)).toEqual([3, 1, 2]);
+  });
+
+  it("supports oldest updated first and order-date newest first", () => {
+    expect(sortOrders(orders, "updated-asc").map((o) => o.id)).toEqual([2, 1, 3]);
+    expect(sortOrders(orders, "date-desc").map((o) => o.id)).toEqual([2, 3, 1]);
+  });
+
+  it("breaks updatedAt ties by id, newest id first by default", () => {
+    const tied = [
+      order({ id: 4, updatedAt: "2026-04-10T08:00:00.000Z" }),
+      order({ id: 9, updatedAt: "2026-04-10T08:00:00.000Z" }),
+      order({ id: 7, updatedAt: "2026-04-10T08:00:00.000Z" }),
+    ];
+    expect(sortOrders(tied).map((o) => o.id)).toEqual([9, 7, 4]);
+    expect(sortOrders(tied, "updated-asc").map((o) => o.id)).toEqual([4, 7, 9]);
+  });
+
+  it("falls back to statusLog/payment timestamps, then date, for legacy records", () => {
+    const legacy = [
+      order({ id: 1, date: "2026-04-01" }),
+      order({
+        id: 2,
+        date: "2026-04-01",
+        statusLog: [{ status: "OTW ID", at: "2026-04-08T10:00:00.000Z", note: "" }],
+      }),
+      order({
+        id: 3,
+        date: "2026-04-01",
+        payments: [
+          { id: 1, amount: 1000, type: "DP", date: "2026-04-09", note: "", at: "2026-04-09T10:00:00.000Z" },
+        ],
+      }),
+      order({ id: 4, date: "2026-04-06", statusLog: [{ status: "ORDERED", at: "", note: "" }] }),
+    ];
+    expect(sortOrders(legacy).map((o) => o.id)).toEqual([3, 2, 4, 1]);
   });
 });
 

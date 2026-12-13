@@ -1,7 +1,14 @@
 // Orders list filtering, search and sort — the old renderOrders pipeline
 // (v18.16.9), as pure functions so the list behavior is unit-testable.
 
-import type { Buyer, InvoiceRef, Order, PayFilter, StatusFilter } from "./types";
+import type {
+  Buyer,
+  InvoiceRef,
+  Order,
+  OrderSortMode,
+  PayFilter,
+  StatusFilter,
+} from "./types";
 import { STATUSES, type OrderStatus } from "./types";
 import { isLunas, itemSell } from "./money";
 
@@ -127,13 +134,45 @@ export function applyOrderFilters(input: FilterInput): Order[] {
   });
 }
 
-// Old sort: status priority by STATUSES index, then date descending.
-export function sortOrders(orders: Order[]): Order[] {
+// Effective last-updated timestamp for sorting (v1.3.2). Records
+// from before updatedAt existed fall back to the newest status-log
+// or payment timestamp, then the order date; empty strings from
+// normalization never count. ISO strings compare lexicographically.
+export function orderUpdatedAt(order: Order): string {
+  if (order.updatedAt) return order.updatedAt;
+  let latest = "";
+  for (const entry of order.statusLog ?? []) {
+    if (entry.at && entry.at > latest) latest = entry.at;
+  }
+  for (const payment of order.payments ?? []) {
+    if (payment.at && payment.at > latest) latest = payment.at;
+  }
+  if (latest) return latest;
+  return order.date ? `${order.date}T00:00:00.000Z` : "";
+}
+
+// Order list sort (v1.3.2). Default latest-updated first so a just
+// edited order surfaces at the top; "status" keeps the old sort
+// (status priority by STATUSES index, then date descending).
+export function sortOrders(
+  orders: Order[],
+  mode: OrderSortMode = "updated-desc",
+): Order[] {
   const pri = (s: OrderStatus) => STATUSES.indexOf(s);
   return [...orders].sort((a, b) => {
-    const p = pri(a.status) - pri(b.status);
-    if (p !== 0) return p;
-    return (b.date ?? "").localeCompare(a.date ?? "");
+    if (mode === "status") {
+      const p = pri(a.status) - pri(b.status);
+      if (p !== 0) return p;
+      const d = (b.date ?? "").localeCompare(a.date ?? "");
+      return d !== 0 ? d : b.id - a.id;
+    }
+    if (mode === "date-desc") {
+      const d = (b.date ?? "").localeCompare(a.date ?? "");
+      return d !== 0 ? d : b.id - a.id;
+    }
+    const cmp = orderUpdatedAt(a).localeCompare(orderUpdatedAt(b));
+    if (cmp !== 0) return mode === "updated-asc" ? cmp : -cmp;
+    return mode === "updated-asc" ? a.id - b.id : b.id - a.id;
   });
 }
 

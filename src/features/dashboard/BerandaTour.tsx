@@ -71,7 +71,12 @@ export default function BerandaTour({ onDone }: { onDone: () => void }) {
       el.closest("header")?.classList.add("tour-raise");
     }
     if (current.target === "nav") {
-      el.closest(".bottom-dock")?.classList.add("tour-raise");
+      // The target is the dock itself (the nav inside it is
+      // clip-path shaped, which would clip the highlight shadow
+      // that paints the dim). The FAB is fixed outside the dock,
+      // so it needs its own raise or the dim shadow covers it.
+      el.classList.add("tour-raise");
+      document.querySelector(".fab")?.classList.add("tour-raise");
     }
     el.scrollIntoView({ block: "center", behavior: "smooth" });
     return () => {
