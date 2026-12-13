@@ -1,4 +1,4 @@
 {
-  "version": "1.3.1",
-  "notes": "Sorotan panduan Beranda kini terang jelas, navbar tampil solid, dan kartu ringkasan memberi denyut amber saat diketuk."
+  "version": "1.3.2",
+  "notes": "Daftar pesanan kini terurut dari yang terakhir diubah dan urutannya bisa dipilih; sorotan panduan pada menu bawah kini tampil jelas."
 }
