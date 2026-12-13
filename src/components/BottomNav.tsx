@@ -5,32 +5,34 @@ import { AppIcon, type IconName } from "./icons";
 
 export type TabId = "beranda" | "invoice" | "omzet" | "setting";
 
-// Bottom navigation: a floating glass pill (12px margins, radius
-// 24px) with 4 tabs (Beranda, Invoice, Omzet, Setting) and a center
-// "+" FAB that opens the quick-add menu. Since v1.1.0 the active tab
-// is marked by a wave notch: a dip in the pill's top edge glides to
-// the active tab with the tab's icon riding in a maroon circle
-// nestled in the dip (replacing the v18.16.9 rising chip). The
-// circle passes behind the FAB when crossing the center. The notch
-// geometry is recomputed per animation frame into the --bs custom
-// property; globals.css applies it as border-shape + clip-path
-// (clip-path because Chrome does not clip backdrop-filter or
-// box-shadow to border-shape — without it the glass blur spills out
-// as a rectangle at the corners and across the dip). Browsers
-// without border-shape keep the plain glass pill with the circle
-// gliding above it. The FAB slide and menu slide+fade use the
+// Bottom navigation: a compact floating glass pill (max 342px,
+// centered, radius 24px) with 4 tabs (Beranda, Invoice, Omzet,
+// Setting) in compact slots around a wider center slot for the "+"
+// FAB that opens the quick-add menu. Since v1.2.0 the active tab
+// is marked unibody-style: the chip springs up in place with an
+// amber pulse ring while the glass pill itself swells a smooth
+// dome around it — one continuous outline. Switching tabs melts
+// the old dome down while the new one swells up; the top edge is
+// drawn as the upper envelope of both domes so overlapping domes
+// fuse instead of kinking. The dome geometry is recomputed per
+// animation frame into the --bs custom property; globals.css
+// applies it as border-shape + clip-path (clip-path because Chrome
+// does not clip backdrop-filter or box-shadow to border-shape —
+// without it the glass blur spills out as a rectangle). Browsers
+// without border-shape keep the plain glass pill with the risen
+// chip and pulse. The FAB slide and menu slide+fade use the
 // .fab/.fab-menu classes in globals.css. Kalkulator is a screen in
 // the old app, not a nav tab.
 // On desktop (≥1024px, v1.0.9) the same component restyles into a
 // fixed left rail (globals.css): logo, FAB on top, then the 4 tabs;
 // the menu opens to the right of the FAB and the rail never shrinks.
-// The wave circle/shadow are mobile-only (hidden on the rail).
+// The dome shadow layer is mobile-only (hidden on the rail).
 // Tabs are buttons switching the shell's active screen — the old app
 // shows one screen at a time, never a long scrolling page.
 // When the FAB menu opens (Part C, v0.7.0), the pill shrinks toward
 // the FAB and hides — same 0.25s ease as the menu appearing, so both
-// run simultaneously; the wave circle and shadow shrink with it and
-// the FAB stays visible as the close control.
+// run simultaneously; the shadow layer shrinks with it and the FAB
+// stays visible as the close control.
 // The FAB also rises (-30px, .fab-open) and its "+" icon alone
 // rotates 45° into a symmetric "×" (v0.8.0, .fab svg rule) — the
 // rise and the rotation compose because they live on different
@@ -56,13 +58,15 @@ const fabOptions: { label: string; action: "add-order" | "add-product" | "add-in
   { label: "Tambah Pembeli", action: "add-buyer", icon: "user" },
 ];
 
-// Wave notch geometry: arc radius = circle 48/2 + 6px gap; the
-// circle center rests 10px above the pill's top edge (dip depth
-// 20px) and crests 3px higher mid-glide before settling.
-const WAVE_R = 30;
-const WAVE_LIFT = 10;
-const WAVE_CREST = 3;
-const WAVE_CORNER = 24;
+// Unibody dome geometry: the nav box is 76px tall, the pill body
+// occupies the lower 60px (top edge at y=16) and the dome swells
+// 16px into the headroom. Corner radius is constant in every state
+// so the pill corners never change shape; the compact slots plus
+// end padding keep the dome finished before the corner curve.
+const DOME_TOP = 16;
+const DOME_H = 16;
+const DOME_HALF = 40;
+const DOME_CORNER = 24;
 
 function mq(query: string): boolean {
   return (
@@ -72,41 +76,58 @@ function mq(query: string): boolean {
   );
 }
 
-function waveShape(W: number, H: number, cx: number, lift: number): string {
-  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+type Bump = { cx: number; h: number };
+
+// Dome height above the pill top edge at x: a raised-cosine profile
+// softened at the crest, taking whichever bump is higher so two
+// overlapping domes merge into one smooth envelope during the melt.
+function profileAt(bumps: Bump[], x: number): number {
+  let h = 0;
+  for (const b of bumps) {
+    const dx = Math.abs(x - b.cx);
+    if (dx < DOME_HALF) {
+      const v =
+        b.h *
+        Math.pow(0.5 * (1 + Math.cos((Math.PI * (x - b.cx)) / DOME_HALF)), 0.75);
+      if (v > h) h = v;
+    }
+  }
+  return h;
+}
+
+function domeShape(W: number, H: number, bumps: Bump[]): string {
   const f = (n: number) => Math.round(n * 10) / 10;
-  const half = Math.sqrt(Math.max(0, WAVE_R * WAVE_R - lift * lift));
-  const jx1 = cx - half;
-  const jx2 = cx + half;
-  const crL = clamp(jx1 - 8, 10, WAVE_CORNER);
-  const crR = clamp(W - jx2 - 8, 10, WAVE_CORNER);
-  const bx1 = Math.max(crL, jx1 - 16);
-  const bx2 = Math.min(W - crR, jx2 + 16);
-  const thA = Math.atan2(lift, -half) - 0.35;
-  const p3x = cx + WAVE_R * Math.cos(thA);
-  const p3y = -lift + WAVE_R * Math.sin(thA);
-  const p4x = cx - WAVE_R * Math.cos(thA);
-  const p4y = p3y;
-  const tx = Math.sin(thA);
-  const ty = -Math.cos(thA);
-  const d1 = clamp((p3x - bx1) * 0.55, 5, 15);
-  const d2 = clamp((bx2 - p4x) * 0.55, 5, 15);
-  return (
-    "shape(" +
-    `from 0 ${f(crL)}px,` +
-    `arc to ${f(crL)}px 0 of ${f(crL)}px cw,` +
-    `hline to ${f(bx1)}px,` +
-    `curve to ${f(p3x)}px ${f(p3y)}px with ${f(bx1 + d1)}px 0 / ${f(p3x - tx * d1)}px ${f(p3y - ty * d1)}px,` +
-    `arc to ${f(p4x)}px ${f(p4y)}px of ${WAVE_R}px ccw,` +
-    `curve to ${f(bx2)}px 0 with ${f(p4x + tx * d2)}px ${f(p4y + Math.cos(thA) * d2)}px / ${f(bx2 - d2)}px 0,` +
-    `hline to ${f(W - crR)}px,` +
-    `arc to ${f(W)}px ${f(crR)}px of ${f(crR)}px cw,` +
-    `vline to ${f(H - WAVE_CORNER)}px,` +
-    `arc to ${f(W - WAVE_CORNER)}px ${f(H)}px of ${WAVE_CORNER}px cw,` +
-    `hline to ${WAVE_CORNER}px,` +
-    `arc to 0 ${f(H - WAVE_CORNER)}px of ${WAVE_CORNER}px cw,` +
-    "close)"
+  const cr = DOME_CORNER;
+  const yL = DOME_TOP - profileAt(bumps, cr);
+  const yR = DOME_TOP - profileAt(bumps, W - cr);
+  const parts: string[] = [
+    `from 0 ${f(DOME_TOP + cr)}px`,
+    `arc to ${f(cr)}px ${f(yL)}px of ${cr}px cw`,
+  ];
+  const pts: [number, number][] = [];
+  for (let x = cr; x <= W - cr; x += 5) {
+    pts.push([x, DOME_TOP - profileAt(bumps, x)]);
+  }
+  pts.push([W - cr, yR]);
+  for (let i = 1; i < pts.length; i++) {
+    const mx = (pts[i - 1][0] + pts[i][0]) / 2;
+    const my = (pts[i - 1][1] + pts[i][1]) / 2;
+    if (i === 1) parts.push(`line to ${f(mx)}px ${f(my)}px`);
+    else
+      parts.push(
+        `curve to ${f(mx)}px ${f(my)}px with ${f(pts[i - 1][0])}px ${f(pts[i - 1][1])}px`,
+      );
+  }
+  parts.push(
+    `line to ${f(W - cr)}px ${f(yR)}px`,
+    `arc to ${f(W)}px ${f(DOME_TOP + cr)}px of ${cr}px cw`,
+    `vline to ${f(H - cr)}px`,
+    `arc to ${f(W - cr)}px ${f(H)}px of ${cr}px cw`,
+    `hline to ${cr}px`,
+    `arc to 0 ${f(H - cr)}px of ${cr}px cw`,
+    "close",
   );
+  return "shape(" + parts.join(",") + ")";
 }
 
 export default function BottomNav({
@@ -131,8 +152,7 @@ export default function BottomNav({
   const [open, setOpen] = useState(false);
   const dockRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
-  const circleRef = useRef<HTMLDivElement>(null);
-  const waveRef = useRef({ cx: null as number | null, lift: WAVE_LIFT, shrink: 0, raf: 0 });
+  const domeRef = useRef({ cx: null as number | null, raf: 0 });
 
   useEffect(() => {
     if (!open) return;
@@ -143,96 +163,69 @@ export default function BottomNav({
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
 
-  const renderWave = useCallback(() => {
+  const renderDome = useCallback((bumps: Bump[]) => {
     const dock = dockRef.current;
     const nav = navRef.current;
-    const circle = circleRef.current;
-    const st = waveRef.current;
-    if (!dock || !nav || !circle || st.cx === null) return;
-    const W = nav.offsetWidth;
-    dock.style.setProperty("--bs", waveShape(W, nav.offsetHeight, st.cx, st.lift));
-    const cx = st.cx + (W / 2 - st.cx) * st.shrink;
-    circle.style.opacity = String(1 - st.shrink);
-    circle.style.visibility = st.shrink >= 1 ? "hidden" : "visible";
-    circle.style.transform =
-      `translate(${cx}px, ${-st.lift}px) translate(-50%, -50%) scale(${1 - st.shrink * 0.8})`;
+    if (!dock || !nav) return;
+    dock.style.setProperty(
+      "--bs",
+      domeShape(nav.offsetWidth, nav.offsetHeight, bumps),
+    );
   }, []);
 
-  const measureWave = useCallback(
+  const measureDome = useCallback(
     (animate: boolean) => {
       const nav = navRef.current;
       if (!nav || mq("(min-width: 1024px)")) return;
-      const st = waveRef.current;
+      const st = domeRef.current;
       const btn = nav.querySelector<HTMLElement>(".nav-item.active");
       if (!btn) return;
       const to = btn.offsetLeft + btn.offsetWidth / 2;
       cancelAnimationFrame(st.raf);
-      if (!animate || st.cx === null || mq("(prefers-reduced-motion: reduce)")) {
+      if (!animate || st.cx === null || st.cx === to || mq("(prefers-reduced-motion: reduce)")) {
         st.cx = to;
-        st.lift = WAVE_LIFT;
-        renderWave();
+        renderDome([{ cx: to, h: DOME_H }]);
         return;
       }
-      const items = nav.querySelectorAll<HTMLElement>(".nav-item");
-      const first = items[0].offsetLeft + items[0].offsetWidth / 2;
-      const lastBtn = items[items.length - 1];
-      const last = lastBtn.offsetLeft + lastBtn.offsetWidth / 2;
       const from = st.cx;
-      const dur = Math.min(680, Math.max(420, 380 + Math.abs(to - from) * 0.9));
+      const dur = 440;
       const t0 = performance.now();
       const frame = (now: number) => {
         const t = Math.min(1, (now - t0) / dur);
-        const s = 1.25;
-        const e = 1 + (s + 1) * Math.pow(t - 1, 3) + s * Math.pow(t - 1, 2);
-        st.cx = Math.min(last + 8, Math.max(first - 8, from + (to - from) * e));
-        st.lift = WAVE_LIFT + WAVE_CREST * Math.sin(Math.PI * t);
-        renderWave();
+        const s = 1.4;
+        const grow = 1 + (s + 1) * Math.pow(t - 1, 3) + s * Math.pow(t - 1, 2);
+        const shrink = Math.pow(1 - t, 3);
+        const bumps = [
+          { cx: from, h: DOME_H * shrink },
+          { cx: to, h: DOME_H * grow },
+        ]
+          .sort((a, b) => a.cx - b.cx)
+          .filter((b) => b.h > 0.2);
+        renderDome(bumps);
         if (t < 1) st.raf = requestAnimationFrame(frame);
         else {
           st.cx = to;
-          st.lift = WAVE_LIFT;
-          renderWave();
+          renderDome([{ cx: to, h: DOME_H }]);
         }
       };
       st.raf = requestAnimationFrame(frame);
     },
-    [renderWave],
+    [renderDome],
   );
 
   useEffect(() => {
-    measureWave(true);
-  }, [activeTab, measureWave]);
+    measureDome(true);
+  }, [activeTab, measureDome]);
 
   useEffect(() => {
-    const st = waveRef.current;
-    const to = open ? 1 : 0;
-    if (mq("(min-width: 1024px)") || mq("(prefers-reduced-motion: reduce)")) {
-      st.shrink = to;
-      renderWave();
-      return;
-    }
-    cancelAnimationFrame(st.raf);
-    const from = st.shrink;
-    if (from === to) return;
-    const t0 = performance.now();
-    const frame = (now: number) => {
-      const t = Math.min(1, (now - t0) / 250);
-      st.shrink = from + (to - from) * t;
-      renderWave();
-      if (t < 1) st.raf = requestAnimationFrame(frame);
-    };
-    st.raf = requestAnimationFrame(frame);
-  }, [open, renderWave]);
-
-  useEffect(() => {
-    const onResize = () => measureWave(false);
+    const onResize = () => measureDome(false);
     window.addEventListener("resize", onResize);
     window.addEventListener("orientationchange", onResize);
     return () => {
       window.removeEventListener("resize", onResize);
       window.removeEventListener("orientationchange", onResize);
     };
-  }, [measureWave]);
+  }, [measureDome]);
 
   function handleOption(option: (typeof fabOptions)[number]) {
     setOpen(false);
@@ -259,8 +252,6 @@ export default function BottomNav({
       </button>
     );
   }
-
-  const activeItem = tabs.find((item) => item.id === activeTab) ?? tabs[0];
 
   return (
     <>
@@ -320,11 +311,6 @@ export default function BottomNav({
           <span className="nav-fab-slot" aria-hidden="true" />
           {tabs.slice(2).map(tabButton)}
         </nav>
-        <div ref={circleRef} className="wave-circle" aria-hidden="true">
-          <span key={activeTab} className="wave-pop">
-            <AppIcon name={activeItem.icon} size={20} />
-          </span>
-        </div>
       </div>
     </>
   );
