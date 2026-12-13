@@ -682,6 +682,33 @@ with circle/shadow hidden, zero console errors. Screenshots viewed
 Indonesian wave-nav note; apex HTTPS 200. Shu receives it through
 the user-controlled update banner (Perbarui/Nanti) as usual.
 
+## v1.3.0 — Beranda dashboard, menu Toko, aktivitas terakhir (2026-12-14)
+
+Beranda becomes a true dashboard (Perlu perhatian, Alur pesanan aktif
+pipeline strip, Aktivitas terakhir, Batch aktif, Bulan ini, Pesanan
+terbaru; every stat shortcuts to its filtered data). The order-list
+screen is renamed Toko (Pesanan/Customer/Produk submenus unchanged);
+Setting moves to the gear in the dashboard header (desktop rail keeps
+it). App still opens on Toko by default; Pengaturan gains Halaman Awal
+(Toko/Beranda) and Lihat panduan Beranda. Update banner now on all
+four main screens. Momiji leaf field (real leaf asset, randomized)
+with falling leaves, dashboard-only, reduced-motion safe. Activity
+log: Dexie v13 table, full shop-data coverage, 7 days / 50 entries
+max with purge, excluded from backup ZIP (format unchanged). One-time
+six-step Indonesian tour on first open, replayable, never auto-twice.
+
+**Verification.** Typecheck 0; vitest 391/391 (48 files); build 0 with
+`JASTIP_BASE_PATH=""`; browser smoke at 390/360/1280px (tour walk,
+dashboard sections, gear to Pengaturan, reload lands on Toko without
+tour repeat, rail keeps Setting, zero console errors), screenshots
+viewed.
+
+**Live.** App commit `a6fc681` + generated `e0b5cc8`. First deploy run
+`49155671578` timed out in Pages syncing_files and was canceled (live
+stayed 1.2.0); fresh workflow_dispatch run `49156893163` success;
+live `version.json` serves 1.3.0. Shu receives it via the Perbarui
+banner; first open runs the tour on Beranda.
+
 ## v1.2.0 — Unibody dome navbar, compact pill (2026-12-13)
 
 Rein judged the v1.1.x wave notch too identical to TokoKita's nav
