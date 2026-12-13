@@ -56,6 +56,7 @@ export default function InvoicesScreen({
   previewRequest,
   onPreviewRequestConsumed,
   onOpenTrash,
+  payFilterRequest,
 }: {
   data: OrdersData;
   store: OrdersStore;
@@ -64,6 +65,9 @@ export default function InvoicesScreen({
   previewRequest: { id: number; nonce: number } | null;
   onPreviewRequestConsumed: () => void;
   onOpenTrash: () => void;
+  // Dashboard shortcut (v1.3.0): land on the list with the pay
+  // filter applied, folders unscoped so nothing hides.
+  payFilterRequest?: { pay: PayFilter; nonce: number } | null;
 }) {
   const { orders, invoices, folders, meta, trashCount } = data;
   const settings = meta.settings;
@@ -108,6 +112,17 @@ export default function InvoicesScreen({
   const [bmBatch, setBmBatch] = useState("");
   const [bmMonth, setBmMonth] = useState("");
   const [batchMoveConfirm, setBatchMoveConfirm] = useState(false);
+
+  const payRequestNonceRef = useRef(0);
+  useEffect(() => {
+    if (!payFilterRequest || payFilterRequest.nonce === payRequestNonceRef.current)
+      return;
+    payRequestNonceRef.current = payFilterRequest.nonce;
+    setInvView("list");
+    setCurrentFolderId(null);
+    setPayFilter(payFilterRequest.pay);
+    setPages(1);
+  }, [payFilterRequest]);
 
   // A fresh invoice (from the form) opens its preview-confirm overlay.
   useEffect(() => {

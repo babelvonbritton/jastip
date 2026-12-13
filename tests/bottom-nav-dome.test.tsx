@@ -23,8 +23,18 @@ describe("BottomNav unibody dome (v1.2.0)", () => {
     expect(screen.getByRole("button", { name: "Omzet" }).className).toContain(
       "active",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Setting" }));
-    expect(onSelectTab).toHaveBeenCalledWith("setting");
+    fireEvent.click(screen.getByRole("button", { name: "Toko" }));
+    expect(onSelectTab).toHaveBeenCalledWith("toko");
+  });
+
+  it("keeps Setting rail-only and shows Beranda/Toko/Invoice/Omzet", () => {
+    render(<BottomNav activeTab="beranda" onSelectTab={() => {}} />);
+    for (const label of ["Beranda", "Toko", "Invoice", "Omzet"]) {
+      expect(screen.getByRole("button", { name: label })).toBeTruthy();
+    }
+    expect(
+      screen.getByRole("button", { name: "Setting" }).className,
+    ).toContain("nav-item-rail-only");
   });
 
   it("puts menu-open on the dock when the FAB menu opens", () => {

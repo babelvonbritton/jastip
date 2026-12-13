@@ -28,6 +28,7 @@ import {
   type StatusFilter,
 } from "@/lib/orders/types";
 import OrderCard from "./OrderCard";
+import { batchDisplayName, batchKeyOf } from "@/lib/dashboard";
 import CustomersView from "@/features/buyers/CustomersView";
 import ProductsView from "@/features/products/ProductsView";
 import { AppIcon, type IconName } from "@/components/icons";
@@ -60,6 +61,7 @@ export default function OrdersScreen({
   customersResetNonce,
   productsResetNonce,
   lunasInvoiceIds,
+  filterRequest,
 }: {
   data: OrdersData;
   store: OrdersStore;
@@ -77,6 +79,15 @@ export default function OrdersScreen({
   customersResetNonce: number;
   productsResetNonce: number;
   lunasInvoiceIds: Set<number>;
+  // Dashboard shortcut (v1.3.0): land on the orders view with the
+  // requested status/pay/batch filter applied. Nonce-keyed so the
+  // same shortcut can fire twice.
+  filterRequest?: {
+    status?: StatusFilter;
+    pay?: PayFilter;
+    batch?: string;
+    nonce: number;
+  } | null;
 }) {
   const { orders, buyers, products, invoices, meta, trashCount } = data;
   const kursJual = meta.settings.kursJual || 130;
@@ -106,6 +117,19 @@ export default function OrdersScreen({
   const bulkScroll = useScrollEdges();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [payFilter, setPayFilter] = useState<PayFilter>("all");
+  const [batchFilter, setBatchFilter] = useState<string | null>(null);
+  const filterRequestNonceRef = useRef(0);
+  useEffect(() => {
+    if (!filterRequest || filterRequest.nonce === filterRequestNonceRef.current)
+      return;
+    filterRequestNonceRef.current = filterRequest.nonce;
+    setMainView("orders");
+    setStatusFilter(filterRequest.status ?? "all");
+    setPayFilter(filterRequest.pay ?? "all");
+    setBatchFilter(filterRequest.batch ?? null);
+    setChecked(new Set());
+    setPages(1);
+  }, [filterRequest]);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [advanced, setAdvanced] = useState<AdvancedFilters>(EMPTY_ADVANCED);
@@ -175,9 +199,11 @@ export default function OrdersScreen({
           status: statusFilter,
           pay: payFilter,
           kursJual,
-        }),
+        }).filter(
+          (o) => batchFilter == null || batchKeyOf(o, invoices) === batchFilter,
+        ),
       ),
-    [orders, buyers, products, invoices, debouncedSearch, advanced, statusFilter, payFilter, kursJual],
+    [orders, buyers, products, invoices, debouncedSearch, advanced, statusFilter, payFilter, batchFilter, kursJual],
   );
 
   const visible = filtered.slice(0, pages * PAGE_SIZE);
@@ -451,6 +477,22 @@ export default function OrdersScreen({
               </svg>
             </button>
           </div>
+
+          {batchFilter != null ? (
+            <div className="mt-3 flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-pale px-3 py-1.5 text-xs font-bold text-maroon">
+                Batch: {batchDisplayName(batchFilter)}
+                <button
+                  type="button"
+                  aria-label="Hapus filter batch"
+                  onClick={() => setBatchFilter(null)}
+                  className="flex h-5 w-5 items-center justify-center rounded-full bg-maroon text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-90"
+                >
+                  <AppIcon name="close" size={11} />
+                </button>
+              </span>
+            </div>
+          ) : null}
 
           <div className="mt-3 flex gap-1.5" role="tablist" aria-label="Filter pembayaran">
             {(

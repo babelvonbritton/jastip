@@ -899,3 +899,79 @@ html.dark .nav-item.active { color: var(--color-maroon-deep); }
     display: none !important;
   }
 }
+
+/* ── Beranda dashboard (v1.3.0) ── */
+/* Setting lives on the desktop rail only; mobile opens it from the
+   Beranda header gear. */
+.nav-item-rail-only { display: none; }
+@media screen and (min-width: 1024px) {
+  .nav-item-rail-only { display: flex; }
+}
+
+/* Momiji leaf field: still leaves scattered faintly behind the
+   dashboard cards plus falling leaves drifting diagonally. Only
+   transform/opacity animate, so the compositor carries it and taps
+   are never blocked (pointer-events none). Mounted only while
+   Beranda is the active screen. */
+.momiji-field {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.momiji-field img {
+  position: absolute;
+  user-select: none;
+}
+html.dark .momiji-field { opacity: 0.55; }
+.momiji-fall {
+  top: -14vh;
+  opacity: 0;
+  animation: momiji-drift linear infinite;
+  will-change: transform, opacity;
+}
+@keyframes momiji-drift {
+  0% { transform: translate3d(0, -6vh, 0) rotate(0deg); opacity: 0; }
+  8% { opacity: var(--o); }
+  25% { transform: translate3d(calc(var(--dx) * 0.45), 26vh, 0) rotate(70deg); }
+  50% { transform: translate3d(calc(var(--dx) * 0.15), 55vh, 0) rotate(150deg); }
+  75% { transform: translate3d(calc(var(--dx) * 0.7), 82vh, 0) rotate(230deg); }
+  92% { opacity: var(--o); }
+  100% { transform: translate3d(var(--dx), 112vh, 0) rotate(310deg); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .momiji-fall { display: none; }
+}
+
+/* One-time Beranda tour: dim overlay, amber ring on the section
+   being explained, explanation card above both. The highlighted
+   target (and, for the gear step, its sticky header; for the nav
+   step, the dock) is raised above the dim. */
+.tour-dim {
+  position: fixed;
+  inset: 0;
+  background: rgb(43 20 8 / 0.55);
+  z-index: 600;
+}
+.tour-card {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 104px);
+  z-index: 620;
+  max-width: 480px;
+  margin-inline: auto;
+  background: var(--color-cream);
+  border-radius: 18px;
+  padding: 18px;
+  box-shadow: 0 18px 44px rgb(43 20 8 / 0.35);
+}
+.tour-highlight {
+  position: relative;
+  z-index: 610 !important;
+  box-shadow: 0 0 0 3px var(--color-amber), 0 0 0 7px rgb(217 119 6 / 0.25);
+  border-radius: 16px;
+}
+header.tour-raise { z-index: 610 !important; }
+.bottom-dock.tour-raise { z-index: 610 !important; }

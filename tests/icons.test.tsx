@@ -22,6 +22,7 @@ class IoStub {
 (globalThis as unknown as { IntersectionObserver: typeof IoStub }).IntersectionObserver = IoStub;
 
 const data: OrdersData = {
+  activity: [],
   orders: [],
   buyers: [],
   products: [],
