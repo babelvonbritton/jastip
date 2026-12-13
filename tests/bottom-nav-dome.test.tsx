@@ -5,17 +5,16 @@ import BottomNav from "@/components/BottomNav";
 
 afterEach(cleanup);
 
-describe("BottomNav wave notch (v1.1.0)", () => {
-  it("renders the dock with shadow layer, pill, and icon circle", () => {
+describe("BottomNav unibody dome (v1.2.0)", () => {
+  it("renders the dock with shadow layer and pill, no floating circle", () => {
     const { container } = render(
       <BottomNav activeTab="invoice" onSelectTab={() => {}} />,
     );
     expect(container.querySelector(".bottom-dock")).not.toBeNull();
     expect(container.querySelector(".nav-shadow")).not.toBeNull();
     expect(container.querySelector("nav.bottom-nav")).not.toBeNull();
-    const circle = container.querySelector(".wave-circle");
-    expect(circle).not.toBeNull();
-    expect(circle?.querySelector("svg")).not.toBeNull();
+    expect(container.querySelector(".wave-circle")).toBeNull();
+    expect(container.querySelector(".nav-item.active .ni svg")).not.toBeNull();
   });
 
   it("marks the active tab and reports tab selection", () => {
