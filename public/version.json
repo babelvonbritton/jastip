@@ -1,4 +1,4 @@
 {
-  "version": "1.2.0",
-  "notes": "Navigasi bawah kini kompak dan menyatu: menu aktif naik dengan denyut amber dan kaca navbar menggembung mengikutinya."
+  "version": "1.3.0",
+  "notes": "Beranda kini jadi dashboard ringkasan toko dengan aktivitas terakhir dan panduan singkat; daftar pesanan pindah ke menu Toko, Pengaturan ada di pojok atas Beranda."
 }
