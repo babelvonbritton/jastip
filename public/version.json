@@ -1,4 +1,4 @@
 {
-  "version": "1.1.1",
-  "notes": "Navbar kaca kini lebih terang dan ringan, tidak lagi terlihat gelap."
+  "version": "1.2.0",
+  "notes": "Navigasi bawah kini kompak dan menyatu: menu aktif naik dengan denyut amber dan kaca navbar menggembung mengikutinya."
 }
