@@ -682,6 +682,27 @@ with circle/shadow hidden, zero console errors. Screenshots viewed
 Indonesian wave-nav note; apex HTTPS 200. Shu receives it through
 the user-controlled update banner (Perbarui/Nanti) as usual.
 
+## v1.3.2 — Tour nav spotlight + order sorting (2026-12-14)
+
+Tour step 5 fix: highlight target moved from the clip-path dome nav
+(which clipped the dim/ring shadow and painted over the FAB) to the
+dock wrapper, FAB raised during the step, dock keeps position:fixed
+under the highlight. Order list sorting: Order.updatedAt stamped on
+every store mutation (create/edit/status/payment/bulk/archive/
+restore/invoice link changes; not on import or load backfills),
+legacy fallback from statusLog/payment timestamps then order date.
+Default sort Terbaru diubah (latest updated first); Urutkan picker in
+Toko with Terlama diubah, Status pesanan (old order), Tanggal
+pesanan; choice persists in settings, old backups tolerate missing
+fields.
+
+**Verification.** Typecheck 0; vitest 400/400 (50 files); build 0;
+browser smoke (tour nav step dim + amber ring + FAB visible, Urutkan
+picker default Terbaru diubah, zero errors), screenshots viewed.
+
+**Live.** Deploy run `49166753575` success; live `version.json`
+serves 1.3.2.
+
 ## v1.3.1 — Tour spotlight, solid navbar, tap pulse (2026-12-14)
 
 Live feedback fixes: tour highlight now paints its own dim via a
