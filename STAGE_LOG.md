@@ -682,6 +682,37 @@ with circle/shadow hidden, zero console errors. Screenshots viewed
 Indonesian wave-nav note; apex HTTPS 200. Shu receives it through
 the user-controlled update banner (Perbarui/Nanti) as usual.
 
+## v1.2.0 — Unibody dome navbar, compact pill (2026-12-13)
+
+Rein judged the v1.1.x wave notch too identical to TokoKita's nav
+(same motion, different theme). After mockup rounds he chose
+option A refined as unibody: the active chip springs up in place
+with an amber pulse ring while the glass pill itself swells a
+smooth dome around it, one continuous outline; switching tabs
+melts the old dome down while the new one swells up. The pill is
+now compact (max 342px centered, compact slots, wider FAB slot so
+Invoice/Omzet keep clear of the FAB in both states, calm end
+padding so edge tabs are not corner menus). Corner radius is
+constant in every state. The top edge is drawn as the upper
+envelope of both dome profiles (raised-cosine, crest-softened),
+so overlapping domes on adjacent tabs fuse instead of kinking —
+the transient cropped edge Rein caught mid-melt. Dock centers via
+margin-inline auto, never a transform (a transformed ancestor
+traps the fixed FAB backdrop inside the dock box — the dark-bar
+bug Rein caught in the mockup). Fallback without border-shape:
+plain glass pill with risen chip + pulse. Desktop rail unchanged;
+dark active label uses maroon-deep.
+
+**Verification.** Typecheck 0; vitest 369/369 (45 files,
+bottom-nav-wave test renamed bottom-nav-dome, app-update fixtures
+bumped newer 1.2.1 / matching 1.2.0); build 0 with
+`JASTIP_BASE_PATH=""`; browser smoke 16/16 against `out/` (390px
+boot/taps/menu/backdrop-full-screen/Escape, 360px, dark, 1280px
+rail, zero console errors), screenshots viewed. **Live.** App
+commit `03604fb` + generated `326bd82`, deploy run 49124112457
+success; live `version.json` serves 1.2.0. Shu receives it via the
+Perbarui banner.
+
 ## v1.1.1 — Lighter wave-nav glass (2026-12-12)
 
 Rein's live feedback on v1.1.0: the navbar looked too dark. Cause:
