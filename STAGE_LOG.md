@@ -682,6 +682,24 @@ with circle/shadow hidden, zero console errors. Screenshots viewed
 Indonesian wave-nav note; apex HTTPS 200. Shu receives it through
 the user-controlled update banner (Perbarui/Nanti) as usual.
 
+## v1.3.1 — Tour spotlight, solid navbar, tap pulse (2026-12-14)
+
+Live feedback fixes: tour highlight now paints its own dim via a
+9999px box-shadow (the dashboard z-10 stacking context trapped the
+highlight under the fixed dim, so the explained section stayed
+dimmed); navbar glass removed, solid cream with line border (dome
+shape and melt unchanged); pipeline connector removed between
+OTW CS and OTW HC; amber tap-pulse ring on every dashboard shortcut
+(attention cards, pipeline stages, Lihat semua, activity rows, batch
+cards, Bulan ini, pesanan terbaru), reduced-motion safe.
+
+**Verification.** Typecheck 0; vitest 391/391; build 0; browser smoke
+(tour step 2 bright, nav computed bg opaque + backdrop none, pipeline
+segments end at OTW CS, tap-pulse animation active, zero errors).
+
+**Live.** Deploy run `49161141046` success; live `version.json`
+serves 1.3.1.
+
 ## v1.3.0 — Beranda dashboard, menu Toko, aktivitas terakhir (2026-12-14)
 
 Beranda becomes a true dashboard (Perlu perhatian, Alur pesanan aktif
