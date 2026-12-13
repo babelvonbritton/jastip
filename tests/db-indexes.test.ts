@@ -4,18 +4,23 @@ import { JastipDatabase } from "@/lib/db/index";
 
 let dbName = 0;
 
-// Every index the v12 schema declares must exist and must answer the
+// Every index the v13 schema declares must exist and must answer the
 // query it was declared for. Granular, not coarse: the old schema had
 // primary keys only.
-describe("JastipDB v12 granular indexes", () => {
+describe("JastipDB v13 granular indexes", () => {
   it("declares the indexes each query needs", async () => {
     const db = new JastipDatabase(`jastip-index-test-${++dbName}`);
     await db.open();
-    expect(db.verno).toBe(12);
+    expect(db.verno).toBe(13);
     // The durable error log (v0.9.0): newest-first listing and the
     // 7-day purge both run through these indexes.
     expect(db.errorLog.schema.indexes.map((i) => i.name)).toEqual(
       expect.arrayContaining(["at", "code", "operation"]),
+    );
+    // The activity log (v1.3.0): newest-first listing and the
+    // 7-day purge run through the at index.
+    expect(db.activity.schema.indexes.map((i) => i.name)).toEqual(
+      expect.arrayContaining(["at", "kind"]),
     );
     expect(db.orders.schema.indexes.map((i) => i.name)).toEqual(
       expect.arrayContaining(["status", "date", "[status+date]", "buyerId", "productId", "invNo"]),

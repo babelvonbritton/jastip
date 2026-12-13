@@ -355,7 +355,7 @@ describe("SettingsView", () => {
     await waitFor(() => expect(screen.getByText(/2 pesanan · 1 invoice/)).toBeTruthy());
     expect(screen.getByText(/Selisih Kurs:/)).toBeTruthy();
     expect(screen.getByText("+Rp5 / ¥")).toBeTruthy();
-    expect(screen.getByText("v12")).toBeTruthy();
+    expect(screen.getByText("v13")).toBeTruthy();
     expect(screen.getByText(/Alzam A\. Hak cipta dilindungi/)).toBeTruthy();
     expect(screen.queryByText(/Dibuat oleh/)).toBeNull();
     expect(screen.getByText("Kebijakan Privasi")).toBeTruthy();

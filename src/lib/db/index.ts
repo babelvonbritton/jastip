@@ -1,9 +1,11 @@
 import Dexie, { type Table } from "dexie";
 import type { LegacyBuyer, LegacyOrder, LegacyProduct, LegacyTrashEntry } from "./types";
 import type { ErrorLogEntry } from "../errors/log";
+import type { ActivityEntry } from "../activity";
 
-// IndexedDB schema for JastipDB v12, mirroring the single-file app's stores
-// (v10) plus fine-grained indexes (v11) and the durable error log (v12).
+// IndexedDB schema for JastipDB v13, mirroring the single-file app's stores
+// (v10) plus fine-grained indexes (v11), the durable error log (v12)
+// and the dashboard activity log (v13).
 // Same database name; the version bumps are additive, Dexie keeps the
 // data. No global instance: callers create one with
 // createJastipDatabase and pass it to a repository.
@@ -27,10 +29,11 @@ export class JastipDatabase extends Dexie {
   folders!: Table<Record<string, unknown>, string | number>;
   trash!: Table<LegacyTrashEntry, string>;
   errorLog!: Table<ErrorLogEntry, number>;
+  activity!: Table<ActivityEntry, number>;
 
   constructor(name = "JastipDB") {
     super(name);
-    this.version(12).stores({
+    const v12 = {
       orders: "id, status, date, [status+date], buyerId, productId, invNo",
       invoices: "id, *orderIds, date",
       buyers: "id, name, city",
@@ -40,7 +43,11 @@ export class JastipDatabase extends Dexie {
       folders: "id",
       trash: "id, kind, deletedAt, expiresAt, [kind+deletedAt]",
       errorLog: "++id, at, code, operation",
-    });
+    };
+    this.version(12).stores(v12);
+    // v13 adds only the activity log table; every existing store
+    // keeps its shape, so the upgrade is additive.
+    this.version(13).stores({ ...v12, activity: "++id, at, kind" });
   }
 }
 
@@ -48,7 +55,7 @@ export function createJastipDatabase(name = "JastipDB"): JastipDatabase {
   return new JastipDatabase(name);
 }
 
-// The Dexie schema version; IndexedDB stores it ×10 (v12 → IDB
-// 120). The Setting screen's "IDB Schema" line shows the Dexie
-// version (v12), not the raw ×10 value.
-export const DEXIE_SCHEMA_VERSION = 12;
+// The Dexie schema version; IndexedDB stores it ×10 (v13 → IDB
+// 130). The Setting screen's "IDB Schema" line shows the Dexie
+// version (v13), not the raw ×10 value.
+export const DEXIE_SCHEMA_VERSION = 13;

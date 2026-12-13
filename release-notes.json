@@ -9,5 +9,6 @@
   "1.0.11": "Tombol Cetak/PDF di bar cetak invoice kini terbaca jelas di mode gelap.",
   "1.1.0": "Navigasi bawah kini bergelombang: lekukan dan lingkaran marun meluncur ke menu yang dipilih.",
   "1.1.1": "Navbar kaca kini lebih terang dan ringan, tidak lagi terlihat gelap.",
-  "1.2.0": "Navigasi bawah kini kompak dan menyatu: menu aktif naik dengan denyut amber dan kaca navbar menggembung mengikutinya."
+  "1.2.0": "Navigasi bawah kini kompak dan menyatu: menu aktif naik dengan denyut amber dan kaca navbar menggembung mengikutinya.",
+  "1.3.0": "Beranda kini jadi dashboard ringkasan toko dengan aktivitas terakhir dan panduan singkat; daftar pesanan pindah ke menu Toko, Pengaturan ada di pojok atas Beranda."
 }

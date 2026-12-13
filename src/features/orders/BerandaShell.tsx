@@ -1,10 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createJastipDatabase } from "@/lib/db/index";
 import { lunasInvoiceIds } from "@/lib/orders/filters";
 import { OrdersStore, errorAlreadyReported, type OrdersData } from "@/lib/orders/store";
-import type { Buyer, Order, Product } from "@/lib/orders/types";
+import type {
+  Buyer,
+  Order,
+  PayFilter,
+  Product,
+  StatusFilter,
+} from "@/lib/orders/types";
+import type { ActivityEntry } from "@/lib/activity";
 import { applyDarkMode } from "@/lib/settings";
 import BottomNav, { type TabId } from "@/components/BottomNav";
 import AppUpdateProvider from "@/components/AppUpdateProvider";
@@ -20,15 +27,34 @@ import SettingsView from "@/features/settings/SettingsView";
 import TrashView from "@/features/trash/TrashView";
 import ArchiveView from "@/features/archive/ArchiveView";
 import OrdersScreen from "./OrdersScreen";
+import DashboardScreen from "@/features/dashboard/DashboardScreen";
+import ActivityListView from "@/features/dashboard/ActivityListView";
+import BerandaTour from "@/features/dashboard/BerandaTour";
 import OrderFormModal, { type OrderFormState } from "./OrderFormModal";
 import PaymentModal from "./PaymentModal";
 
-// Beranda owns the lifted modal state: the add/edit/reorder form and
-// the payment modal, plus the orders data the screen renders.
+// The shell owns the lifted modal state: the add/edit/reorder form
+// and the payment modal, plus the orders data the screens render.
+// Tabs (v1.3.0): Beranda is the dashboard, Toko is the order list
+// (Pesanan/Customer/Produk inside), Setting opens from the Beranda
+// header gear on mobile and stays on the desktop rail.
 export default function BerandaShell() {
   const store = useMemo(() => OrdersStore.create(createJastipDatabase()), []);
   const [data, setData] = useState<OrdersData | null>(null);
-  const [activeTab, setActiveTab] = useState<TabId>("beranda");
+  const [activeTab, setActiveTab] = useState<TabId>("toko");
+  const [activityOpen, setActivityOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [tokoRequest, setTokoRequest] = useState<{
+    status?: StatusFilter;
+    pay?: PayFilter;
+    batch?: string;
+    nonce: number;
+  } | null>(null);
+  const [invoicePayRequest, setInvoicePayRequest] = useState<{
+    pay: "unpaid";
+    nonce: number;
+  } | null>(null);
+  const landingAppliedRef = useRef(false);
   // Kalkulator is a screen, never a nav tab (old app): it opens over
   // Beranda and the back button returns. It stays mounted like the
   // other screens, so its canvas survives tab switches.
@@ -110,13 +136,68 @@ export default function BerandaShell() {
   // Opening or closing an overlay screen scrolls to the top too.
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [activeTab, calcOpen, trashOpen, archiveOpen]);
+  }, [activeTab, calcOpen, trashOpen, archiveOpen, activityOpen]);
+
+  // Landing tab + one-time tour, decided once on first data load:
+  // the tour runs on Beranda the first time this version opens;
+  // otherwise the Halaman awal setting picks the landing tab
+  // (Toko unless deliberately switched). Later loads in the same
+  // session never yank the user to another tab.
+  useEffect(() => {
+    if (!data || landingAppliedRef.current) return;
+    landingAppliedRef.current = true;
+    if (!data.meta.settings.tourBerandaSeen) {
+      setActiveTab("beranda");
+      setTourOpen(true);
+    } else if (data.meta.settings.halamanAwal === "beranda") {
+      setActiveTab("beranda");
+    }
+  }, [data]);
 
   function selectTab(tab: TabId) {
     setCalcOpen(false);
     setTrashOpen(false);
     setArchiveOpen(false);
+    setActivityOpen(false);
     setActiveTab(tab);
+  }
+
+  async function finishTour() {
+    setTourOpen(false);
+    await store.saveSettings({ tourBerandaSeen: true });
+    await refresh();
+  }
+
+  function openToko(request: {
+    status?: StatusFilter;
+    pay?: PayFilter;
+    batch?: string;
+  }) {
+    setTokoRequest({ ...request, nonce: Date.now() });
+    selectTab("toko");
+  }
+
+  function openActivityEntry(entry: ActivityEntry) {
+    setActivityOpen(false);
+    if (entry.refType === "order" && entry.refId != null) {
+      const order = data?.orders.find((o) => o.id === Number(entry.refId));
+      if (order) {
+        setOrderForm({ mode: "edit", order });
+        return;
+      }
+      selectTab("toko");
+    } else if (entry.refType === "invoice" && entry.refId != null) {
+      setInvoicePreviewRequest({ id: Number(entry.refId), nonce: Date.now() });
+      selectTab("invoice");
+    } else if (entry.refType === "buyer") {
+      setCustomersNonce((n) => n + 1);
+      selectTab("toko");
+    } else if (entry.refType === "product") {
+      setProductsNonce((n) => n + 1);
+      selectTab("toko");
+    } else if (entry.refType === "batch" && typeof entry.refId === "string") {
+      openToko({ batch: entry.refId });
+    }
   }
 
   const lunasIds = useMemo(
@@ -149,13 +230,47 @@ export default function BerandaShell() {
           cheap class change; the enter animation replays because the
           class is re-added when the screen is shown. Filter/search
           state also survives a switch now. */}
-      <div className={activeTab === "beranda" && !calcOpen && !trashOpen && !archiveOpen ? "animate-screen-enter" : "hidden"}>
-        <section id="beranda" aria-labelledby="judul-beranda">
+      <div className={activeTab === "beranda" && !calcOpen && !trashOpen && !archiveOpen && !activityOpen ? "animate-screen-enter" : "hidden"}>
+        {data ? (
+          <DashboardScreen
+            data={data}
+            store={store}
+            active={activeTab === "beranda" && !calcOpen && !trashOpen && !archiveOpen && !activityOpen}
+            onRefresh={async () => { await refresh(); }}
+            onOpenTrash={() => setTrashOpen(true)}
+            onOpenSetting={() => selectTab("setting")}
+            onOpenToko={openToko}
+            onOpenInvoiceUnpaid={() => {
+              setInvoicePayRequest({ pay: "unpaid", nonce: Date.now() });
+              selectTab("invoice");
+            }}
+            onOpenOmzet={() => selectTab("omzet")}
+            onOpenOrder={(order) => setOrderForm({ mode: "edit", order })}
+            onOpenActivity={() => setActivityOpen(true)}
+            onOpenActivityEntry={openActivityEntry}
+          />
+        ) : (
+          <p className="py-10 text-center text-sm text-muted">Memuat...</p>
+        )}
+      </div>
+      <div className={activityOpen ? "animate-screen-enter" : "hidden"}>
+        {data ? (
+          <ActivityListView
+            activity={data.activity}
+            onBack={() => setActivityOpen(false)}
+            onOpenEntry={openActivityEntry}
+          />
+        ) : (
+          <p className="py-10 text-center text-sm text-muted">Memuat...</p>
+        )}
+      </div>
+      <div className={activeTab === "toko" && !calcOpen && !trashOpen && !archiveOpen && !activityOpen ? "animate-screen-enter" : "hidden"}>
+        <section id="toko" aria-labelledby="judul-toko">
             <header className="sticky top-0 z-40 -mx-4 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur-sm">
-              <h1 id="judul-beranda" className="font-serif text-lg font-bold leading-6 text-maroon-deep">
-                Beranda
+              <h1 id="judul-toko" className="font-serif text-lg font-bold leading-6 text-maroon-deep">
+                Toko
               </h1>
-              <p className="text-xs leading-4 text-muted">Daftar Pesanan</p>
+              <p className="text-xs leading-4 text-muted">Pesanan · Customer · Produk</p>
             </header>
             {data ? (
               <OrdersScreen
@@ -178,6 +293,7 @@ export default function BerandaShell() {
                 customersResetNonce={customersNonce}
                 productsResetNonce={productsNonce}
                 lunasInvoiceIds={lunasIds}
+                filterRequest={tokoRequest}
               />
             ) : (
               <p className="py-10 text-center text-sm text-muted">Memuat...</p>
@@ -221,7 +337,7 @@ export default function BerandaShell() {
           <p className="py-10 text-center text-sm text-muted">Memuat...</p>
         )}
       </div>
-      <div className={activeTab === "invoice" && !trashOpen && !archiveOpen ? "animate-screen-enter" : "hidden"}>
+      <div className={activeTab === "invoice" && !trashOpen && !archiveOpen && !activityOpen ? "animate-screen-enter" : "hidden"}>
         {data ? (
           <InvoicesScreen
               data={data}
@@ -231,25 +347,30 @@ export default function BerandaShell() {
               previewRequest={invoicePreviewRequest}
               onPreviewRequestConsumed={() => setInvoicePreviewRequest(null)}
               onOpenTrash={() => setTrashOpen(true)}
+              payFilterRequest={invoicePayRequest}
             />
         ) : (
           <p className="py-10 text-center text-sm text-muted">Memuat...</p>
         )}
       </div>
-      <div className={activeTab === "omzet" && !trashOpen && !archiveOpen ? "animate-screen-enter" : "hidden"}>
+      <div className={activeTab === "omzet" && !trashOpen && !archiveOpen && !activityOpen ? "animate-screen-enter" : "hidden"}>
         {data ? (
           <OmzetScreen data={data} store={store} onRefresh={refresh} onOpenTrash={() => setTrashOpen(true)} />
         ) : (
           <p className="py-10 text-center text-sm text-muted">Memuat...</p>
         )}
       </div>
-      <div className={activeTab === "setting" && !trashOpen && !archiveOpen ? "animate-screen-enter" : "hidden"}>
+      <div className={activeTab === "setting" && !trashOpen && !archiveOpen && !activityOpen ? "animate-screen-enter" : "hidden"}>
         {data ? (
           <SettingsView
             data={data}
             store={store}
             onRefresh={refresh}
             onOpenArchive={() => setArchiveOpen(true)}
+            onReplayTour={() => {
+              selectTab("beranda");
+              setTourOpen(true);
+            }}
           />
         ) : (
           <p className="py-10 text-center text-sm text-muted">Memuat...</p>
@@ -265,6 +386,9 @@ export default function BerandaShell() {
         onAddProduct={() => setProductForm({ mode: "add" })}
       />
       <ToastHost />
+      {tourOpen && activeTab === "beranda" && !activityOpen ? (
+        <BerandaTour onDone={() => void finishTour()} />
+      ) : null}
       {data ? (
         <OrderFormModal
           form={orderForm}

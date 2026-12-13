@@ -180,6 +180,8 @@ export function normalizeMeta(raw: Record<string, unknown> | undefined): MetaRec
       ...(settings as object),
       lastBackup:
         typeof settings.lastBackup === "string" ? settings.lastBackup : null,
+      halamanAwal: settings.halamanAwal === "beranda" ? "beranda" : "toko",
+      tourBerandaSeen: settings.tourBerandaSeen === true,
     },
   } as MetaRecord;
 }

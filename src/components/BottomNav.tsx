@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppIcon, type IconName } from "./icons";
 
-export type TabId = "beranda" | "invoice" | "omzet" | "setting";
+export type TabId = "beranda" | "toko" | "invoice" | "omzet" | "setting";
 
 // Bottom navigation: a compact floating glass pill (max 342px,
-// centered, radius 24px) with 4 tabs (Beranda, Invoice, Omzet,
-// Setting) in compact slots around a wider center slot for the "+"
+// centered, radius 24px) with 4 tabs (Beranda, Toko, Invoice,
+// Omzet — Setting moved to the dashboard header gear in v1.3.0,
+// kept only on the desktop rail) in compact slots around a wider
+// center slot for the "+"
 // FAB that opens the quick-add menu. Since v1.2.0 the active tab
 // is marked unibody-style: the chip springs up in place with an
 // amber pulse ring while the glass pill itself swells a smooth
@@ -43,10 +45,17 @@ export type TabId = "beranda" | "invoice" | "omzet" | "setting";
 // (src/components/icons.tsx).
 const tabs: { id: TabId; label: string; icon: IconName }[] = [
   { id: "beranda", label: "Beranda", icon: "home" },
+  { id: "toko", label: "Toko", icon: "store" },
   { id: "invoice", label: "Invoice", icon: "invoice" },
   { id: "omzet", label: "Omzet", icon: "chart" },
-  { id: "setting", label: "Setting", icon: "cog" },
 ];
+// Desktop rail only: on mobile Setting opens from the Beranda
+// header gear, so this item is hidden below 1024px (globals.css).
+const settingTab: { id: TabId; label: string; icon: IconName } = {
+  id: "setting",
+  label: "Setting",
+  icon: "cog",
+};
 
 // Same four quick-add actions as the old app's FAB menu. All four
 // open their real modals now (via onAddOrder / onAddInvoice /
@@ -180,6 +189,14 @@ export default function BottomNav({
       const st = domeRef.current;
       const btn = nav.querySelector<HTMLElement>(".nav-item.active");
       if (!btn) return;
+      // Setting is rail-only; on mobile its button is hidden and
+      // has no slot, so the dome subsides flat instead of swelling
+      // around a zero-width point.
+      if (btn.offsetWidth === 0) {
+        st.cx = nav.offsetWidth / 2;
+        renderDome([{ cx: st.cx, h: 0 }]);
+        return;
+      }
       const to = btn.offsetLeft + btn.offsetWidth / 2;
       cancelAnimationFrame(st.raf);
       if (!animate || st.cx === null || st.cx === to || mq("(prefers-reduced-motion: reduce)")) {
@@ -243,7 +260,7 @@ export default function BottomNav({
         type="button"
         aria-current={isActive ? "page" : undefined}
         onClick={() => onSelectTab(item.id)}
-        className={`nav-item${isActive ? " active" : ""}`}
+        className={`nav-item${isActive ? " active" : ""}${item.id === "setting" ? " nav-item-rail-only" : ""}`}
       >
         <span aria-hidden="true" className="ni">
           <AppIcon name={item.icon} size={20} />
@@ -304,12 +321,14 @@ export default function BottomNav({
         <div className="nav-shadow" aria-hidden="true" />
         <nav
           ref={navRef}
+          data-tour="nav"
           aria-label="Navigasi utama"
           className={`bottom-nav${open ? " menu-open" : ""}`}
         >
           {tabs.slice(0, 2).map(tabButton)}
           <span className="nav-fab-slot" aria-hidden="true" />
           {tabs.slice(2).map(tabButton)}
+          {tabButton(settingTab)}
         </nav>
       </div>
     </>

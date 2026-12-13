@@ -69,7 +69,17 @@ import type {
   Product,
 } from "./types";
 import { buildFullCsv } from "./csv";
-import { freezeOrderKurs, freezeOrdersKurs, recentCutoff, todayLocal } from "./money";
+import {
+  DexieActivityRepository,
+  shortName,
+  type ActivityEntry,
+  type ActivityKind,
+  type ActivityRefType,
+  type ActivityRepository,
+} from "../activity";
+import { invoiceTotals } from "../invoices/totals";
+import { STATUS_LABELS } from "./types";
+import { freezeOrderKurs, freezeOrdersKurs, isLunas, itemSell, recentCutoff, rp, todayLocal } from "./money";
 import { trimToRecent } from "./filters";
 import {
   archiveCutoff,
@@ -79,6 +89,7 @@ import {
 } from "../archive";
 
 export interface OrdersData {
+  activity: ActivityEntry[];
   orders: Order[];
   buyers: Buyer[];
   products: Product[];
@@ -240,6 +251,7 @@ export class OrdersStore {
     private readonly imagesRepo: ImageRepository,
     private readonly errorsRepo: ErrorLogRepository,
     private readonly foldersRepo: FoldersRepository,
+    private readonly activityRepo: ActivityRepository,
   ) {}
 
   static create(db: JastipDatabase): OrdersStore {
@@ -253,6 +265,7 @@ export class OrdersStore {
       new DexieImageRepository(db),
       new DexieErrorLogRepository(db),
       new DexieFoldersRepository(db),
+      new DexieActivityRepository(db),
     );
   }
 
@@ -321,6 +334,31 @@ export class OrdersStore {
     return this.errorsRepo.clear();
   }
 
+  // Activity diary write (v1.3.0): never throws — a failing diary
+  // must not break the shop operation it describes.
+  private async logActivity(
+    kind: ActivityKind,
+    text: string,
+    refType?: ActivityRefType,
+    refId?: number | string,
+  ): Promise<void> {
+    try {
+      await this.activityRepo.add({
+        at: new Date().toISOString(),
+        kind,
+        text,
+        refType,
+        refId,
+      });
+    } catch {
+      // The diary itself failed; the operation already succeeded.
+    }
+  }
+
+  listActivity(): Promise<ActivityEntry[]> {
+    return this.activityRepo.list();
+  }
+
   // Load with the old app's rules: trim the in-memory orders to the
   // recent window (invoices are never trimmed). A fresh database
   // starts empty — there is no starter data.
@@ -330,7 +368,9 @@ export class OrdersStore {
   }
 
   private async loadInner(): Promise<OrdersData> {
-    const [orders, buyers, products, invoices, folders, meta, trashCount] = await Promise.all([
+    // App-open retention purge for the activity diary (7 days / 50).
+    await this.activityRepo.purge().catch(() => undefined);
+    const [orders, buyers, products, invoices, folders, meta, trashCount, activity] = await Promise.all([
       this.ordersRepo.listAll(),
       this.buyersRepo.listAll(),
       this.productsRepo.listAll(),
@@ -338,6 +378,7 @@ export class OrdersStore {
       this.foldersRepo.listAll(),
       this.metaRepo.getMeta(),
       this.trashRepo.count(),
+      this.activityRepo.list(),
     ]);
     // Kurs freeze (v1.0.1): stamp the current Settings kurs onto any
     // order that lacks a stored one, once, and persist it — after this
@@ -350,6 +391,7 @@ export class OrdersStore {
     );
     if (frozen.changed.length > 0) await this.ordersRepo.putMany(frozen.changed);
     return {
+      activity,
       orders: trimToRecent(frozen.orders, invoices, recentCutoff(6)),
       buyers,
       products,
@@ -362,7 +404,7 @@ export class OrdersStore {
 
   // Full, untrimmed data for backup export (the old loadAllOrders()).
   async loadFull(): Promise<OrdersData> {
-    const [orders, buyers, products, invoices, folders, meta, trashCount] = await Promise.all([
+    const [orders, buyers, products, invoices, folders, meta, trashCount, activity] = await Promise.all([
       this.ordersRepo.listAll(),
       this.buyersRepo.listAll(),
       this.productsRepo.listAll(),
@@ -370,6 +412,7 @@ export class OrdersStore {
       this.foldersRepo.listAll(),
       this.metaRepo.getMeta(),
       this.trashRepo.count(),
+      this.activityRepo.list(),
     ]);
     // Same one-time kurs freeze as load(): an export must carry the
     // frozen kurs, even when loadFull runs without a prior load().
@@ -379,7 +422,7 @@ export class OrdersStore {
       meta.settings.kursBeli || 125,
     );
     if (frozen.changed.length > 0) await this.ordersRepo.putMany(frozen.changed);
-    return { orders: frozen.orders, buyers, products, invoices, folders, meta, trashCount };
+    return { activity, orders: frozen.orders, buyers, products, invoices, folders, meta, trashCount };
   }
 
   async getOrderImage(orderId: number): Promise<string> {
@@ -650,6 +693,56 @@ export class OrdersStore {
     await this.ordersRepo.put(order);
     for (const iv of invSyncTargets) await this.invoicesRepo.put(iv);
     await this.metaRepo.putMeta(meta);
+    const orderLabel = shortName(order.code || order.name || `Pesanan #${order.id}`);
+    const orderTotal = (() => {
+      const { sell, extra } = itemSell(order, kj);
+      return sell + extra;
+    })();
+    if (input.editId == null) {
+      await this.logActivity(
+        "new",
+        `Pesanan baru dari ${shortName(buyerName)}: ${orderLabel}, ${rp(orderTotal)}`,
+        "order",
+        order.id,
+      );
+      if (input.dibayar > 0) {
+        await this.logActivity(
+          "money",
+          `Pembayaran ${rp(input.dibayar)} dari ${shortName(buyerName)}`,
+          "order",
+          order.id,
+        );
+      }
+    } else if (prev) {
+      const prevSell = itemSell(prev, kj);
+      const prevTotal = prevSell.sell + prevSell.extra;
+      const parts: string[] = [];
+      if (prev.status !== order.status)
+        parts.push(`Status ${orderLabel} berubah jadi ${STATUS_LABELS[order.status]}`);
+      if (prevTotal !== orderTotal)
+        parts.push(`Harga ${orderLabel} diubah ${rp(prevTotal)} jadi ${rp(orderTotal)}`);
+      if (prev.qty !== order.qty)
+        parts.push(`Jumlah ${orderLabel} diubah ${prev.qty} jadi ${order.qty}`);
+      if (prev.buyerName !== order.buyerName)
+        parts.push(
+          `Customer ${orderLabel} diubah ${shortName(prev.buyerName)} jadi ${shortName(order.buyerName)}`,
+        );
+      await this.logActivity(
+        prev.status !== order.status ? "status" : "edit",
+        parts.length ? parts.join("; ") : `Pesanan ${orderLabel} diubah`,
+        "order",
+        order.id,
+      );
+      const selisih = input.dibayar - input.prevPaid;
+      if (selisih > 0) {
+        await this.logActivity(
+          "money",
+          `Pembayaran ${rp(selisih)} dari ${shortName(buyerName)}`,
+          "order",
+          order.id,
+        );
+      }
+    }
     return { order, warnings };
   }
 
@@ -689,6 +782,17 @@ export class OrdersStore {
     order.payments = [...existing, payment];
     await this.ordersRepo.put(order);
     if (proofB64) await this.imagesRepo.put(proofKey(orderId, newId), proofB64);
+    const meta = await this.metaRepo.getMeta();
+    const lunas = isLunas(order, meta.settings.kursJual || 130);
+    const payLabel = shortName(order.code || order.name || `Pesanan #${order.id}`);
+    await this.logActivity(
+      "money",
+      input.type === "REFUND"
+        ? `Refund ${rp(Math.abs(signedAmount))} untuk ${shortName(order.buyerName)} (${payLabel})`
+        : `Pembayaran ${rp(signedAmount)} dari ${shortName(order.buyerName)}${lunas ? `, pesanan ${payLabel} lunas` : ""}`,
+      "order",
+      order.id,
+    );
     return order;
   }
 
@@ -720,6 +824,12 @@ export class OrdersStore {
     });
     order.payments = existing;
     await this.ordersRepo.put(order);
+    await this.logActivity(
+      "money",
+      `Pembayaran ${rp(Math.abs(target.amount))} dibatalkan (${shortName(order.code || order.name || `Pesanan #${order.id}`)})`,
+      "order",
+      order.id,
+    );
     return order;
   }
 
@@ -733,9 +843,11 @@ export class OrdersStore {
   private async deleteToTrashInner(ids: number[]): Promise<void> {
     const now = new Date();
     const expires = new Date(now.getTime() + TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+    const deleted: Order[] = [];
     for (const id of ids) {
       const order = await this.ordersRepo.get(id);
       if (!order) continue;
+      deleted.push(order);
       const entry: LegacyTrashEntry = {
         id: `order:${id}`,
         kind: "order",
@@ -747,6 +859,17 @@ export class OrdersStore {
       };
       await this.trashRepo.put(entry);
       await this.ordersRepo.deleteRecordOnly(id);
+    }
+    if (deleted.length === 1) {
+      const o = deleted[0];
+      await this.logActivity(
+        "delete",
+        `Pesanan ${shortName(o.code || o.name || `#${o.id}`)} dihapus`,
+        "order",
+        o.id,
+      );
+    } else if (deleted.length > 1) {
+      await this.logActivity("delete", `${deleted.length} pesanan dihapus`);
     }
   }
 
@@ -790,6 +913,7 @@ export class OrdersStore {
       };
       await this.buyersRepo.put(buyer);
       await this.metaRepo.putMeta(meta);
+      await this.logActivity("new", `Customer baru: ${shortName(name)}`, "buyer", buyer.id);
       return { ok: true, buyer };
     }
     const old = buyers.find((b) => b.id === input.editId);
@@ -821,6 +945,20 @@ export class OrdersStore {
       }
     }
     await this.buyersRepo.put(next);
+    if (changed.length > 0) {
+      const fieldNames: Record<string, string> = {
+        Nama: "nama",
+        Kota: "kota",
+        WhatsApp: "nomor WhatsApp",
+        Catatan: "catatan",
+      };
+      await this.logActivity(
+        "edit",
+        `Info ${shortName(name)} diperbarui (${changed.map((f) => fieldNames[f.label] ?? f.label).join(", ")})`,
+        "buyer",
+        next.id,
+      );
+    }
     return { ok: true, buyer: next };
   }
 
@@ -866,6 +1004,7 @@ export class OrdersStore {
     };
     await this.trashRepo.put(entry);
     await this.buyersRepo.delete(id);
+    await this.logActivity("delete", `Customer ${shortName(buyer.name)} dihapus`, "buyer", id);
   }
 
   // Save a product (old ProductManager.saveProduct): code required.
@@ -901,6 +1040,7 @@ export class OrdersStore {
       kursJual: input.kursJual || 0,
     };
     let id: number;
+    let oldProduct: Product | undefined;
     if (input.editId == null) {
       id = meta.nextProductId++;
       base.id = id;
@@ -909,6 +1049,7 @@ export class OrdersStore {
     } else {
       const old = products.find((p) => p.id === input.editId);
       if (!old) return { ok: false, reason: "not-found" };
+      oldProduct = old;
       id = old.id;
       base.id = id;
       base.kursBeli = old.kursBeli || 0;
@@ -916,6 +1057,29 @@ export class OrdersStore {
     }
     if (input.imgDeleted) await this.imagesRepo.delete(`prod-${id}`);
     else if (input.imgB64) await this.imagesRepo.put(`prod-${id}`, input.imgB64);
+    if (!oldProduct) {
+      await this.logActivity("new", `Produk baru: ${shortName(code)}`, "product", id);
+    } else {
+      const priceOf = (prod: Product) =>
+        prod.currency === "idr" && prod.idr ? rp(prod.idr) : `¥${prod.jpy.toLocaleString("id-ID")}`;
+      const changed =
+        oldProduct.code !== base.code ||
+        oldProduct.jpy !== base.jpy ||
+        oldProduct.idr !== base.idr ||
+        oldProduct.hargaBeli !== base.hargaBeli ||
+        oldProduct.weight !== base.weight ||
+        oldProduct.note !== base.note;
+      if (changed) {
+        await this.logActivity(
+          "edit",
+          priceOf(oldProduct) !== priceOf(base)
+            ? `Harga produk ${shortName(code)} diubah ${priceOf(oldProduct)} jadi ${priceOf(base)}`
+            : `Produk ${shortName(code)} diubah`,
+          "product",
+          id,
+        );
+      }
+    }
     return { ok: true, product: base };
   }
 
@@ -952,6 +1116,7 @@ export class OrdersStore {
     };
     await this.trashRepo.put(entry);
     await this.productsRepo.delete(id);
+    await this.logActivity("delete", `Produk ${shortName(product.code)} dihapus`, "product", id);
   }
 
   // Bulk status (old _applyStatus): only orders whose status actually
@@ -989,6 +1154,12 @@ export class OrdersStore {
       changed++;
     }
     for (const inv of modifiedInvoices.values()) await this.invoicesRepo.put(inv);
+    if (changed > 0) {
+      await this.logActivity(
+        "status",
+        `Status ${changed} pesanan diubah jadi ${STATUS_LABELS[newStatus]}`,
+      );
+    }
     return { changed };
   }
 
@@ -1044,6 +1215,8 @@ export class OrdersStore {
       step: `Selesai — ${archived} pesanan diarsipkan.`,
       count: `${archived} dari ${ids.length} dipilih`,
     });
+    if (archived > 0)
+      await this.logActivity("status", `${archived} pesanan diarsipkan`);
     return { archived };
   }
 
@@ -1061,6 +1234,8 @@ export class OrdersStore {
       await this.ordersRepo.put(order);
       restored++;
     }
+    if (restored > 0)
+      await this.logActivity("status", `${restored} pesanan dikembalikan dari arsip`);
     return { restored };
   }
 
@@ -1108,6 +1283,8 @@ export class OrdersStore {
       step: `Selesai — ${targets.length} pesanan lama diarsipkan.`,
       count: `Batas ${cutoff}`,
     });
+    if (targets.length > 0)
+      await this.logActivity("status", `${targets.length} pesanan lama diarsipkan`);
     return { archived: targets.length, cutoff };
   }
 
@@ -1267,6 +1444,12 @@ export class OrdersStore {
     for (const o of updatedOrders) await this.ordersRepo.put(o);
     for (const iv of touchedInvoices.values()) await this.invoicesRepo.put(iv);
     await this.metaRepo.putMeta(meta);
+    await this.logActivity(
+      "new",
+      `Invoice #INV${invNo} dibuat untuk ${shortName(buyer.name)}`,
+      "invoice",
+      inv.id,
+    );
     return inv;
   }
 
@@ -1289,6 +1472,7 @@ export class OrdersStore {
     if (!inv) throw new Error("Invoice tidak ditemukan.");
     const buyer = buyers.find((b) => b.id === input.buyerId);
     if (!buyer) throw new Error("Pilih customer!");
+    const beforeInv = { ...inv, orderIds: [...inv.orderIds] };
     const untagged: Order[] = [];
     for (const oid of inv.orderIds) {
       if (input.orderIds.includes(oid)) continue;
@@ -1331,6 +1515,29 @@ export class OrdersStore {
     await this.invoicesRepo.put(inv);
     for (const o of [...retagged, ...untagged]) await this.ordersRepo.put(o);
     for (const iv of touchedInvoices.values()) await this.invoicesRepo.put(iv);
+    const invParts: string[] = [];
+    if (beforeInv.batch !== inv.batch)
+      invParts.push(
+        `Batch invoice #INV${inv.invNo} diubah ${shortName(beforeInv.batch || "-")} jadi ${shortName(inv.batch || "-")}`,
+      );
+    if (
+      beforeInv.ongkir !== inv.ongkir ||
+      beforeInv.ongkir2 !== inv.ongkir2 ||
+      beforeInv.ongkir3 !== inv.ongkir3 ||
+      beforeInv.diskon !== inv.diskon ||
+      beforeInv.manualPrice !== inv.manualPrice
+    )
+      invParts.push(`Ongkir/diskon invoice #INV${inv.invNo} diubah`);
+    if (beforeInv.orderIds.length !== inv.orderIds.length)
+      invParts.push(
+        `Isi invoice #INV${inv.invNo} diubah ${beforeInv.orderIds.length} jadi ${inv.orderIds.length} pesanan`,
+      );
+    await this.logActivity(
+      "edit",
+      invParts.length ? invParts.join("; ") : `Invoice #INV${inv.invNo} diubah`,
+      "invoice",
+      inv.id,
+    );
     return inv;
   }
 
@@ -1371,6 +1578,7 @@ export class OrdersStore {
     await this.trashRepo.put(entry);
     await this.invoicesRepo.deleteRecord(id);
     for (const o of unlinked) await this.ordersRepo.put(o);
+    await this.logActivity("delete", `Invoice #INV${inv.invNo} dihapus`, "invoice", id);
   }
 
   // ── Sampah (old TrashManager) ───────────────────────────────
@@ -1406,7 +1614,7 @@ export class OrdersStore {
     return this.guarded("S01", "trash.restore", () => this.restoreTrashInner(id));
   }
 
-  private async restoreTrashInner(id: string): Promise<boolean> {
+  private async restoreTrashInner(id: string, log = true): Promise<boolean> {
     const item = await this.trashRepo.get(id);
     if (!item) return false;
     const kind = item.kind;
@@ -1478,6 +1686,26 @@ export class OrdersStore {
       return false;
     }
     await this.trashRepo.delete(id);
+    if (log) {
+      const label =
+        kind === "order"
+          ? `Pesanan ${shortName(String(data.code || data.name || `#${liveId}`))} dipulihkan dari Sampah`
+          : kind === "invoice"
+            ? `Invoice #INV${String(data.invNo ?? liveId)} dipulihkan dari Sampah`
+            : kind === "buyer"
+              ? `Customer ${shortName(String(data.name || ""))} dipulihkan dari Sampah`
+              : kind === "product"
+                ? `Produk ${shortName(String(data.code || ""))} dipulihkan dari Sampah`
+                : `Folder ${shortName(String(data.name || ""))} dipulihkan dari Sampah`;
+      await this.logActivity(
+        "status",
+        label,
+        kind === "order" || kind === "invoice" || kind === "buyer" || kind === "product"
+          ? kind
+          : undefined,
+        liveId,
+      );
+    }
     return true;
   }
 
@@ -1486,8 +1714,10 @@ export class OrdersStore {
       const ids = (await this.trashRepo.listAll()).map((e) => e.id);
       let restored = 0;
       for (const id of ids) {
-        if (await this.restoreTrashInner(id)) restored++;
+        if (await this.restoreTrashInner(id, false)) restored++;
       }
+      if (restored > 0)
+        await this.logActivity("status", `${restored} item dipulihkan dari Sampah`);
       return restored;
     });
   }
@@ -1543,6 +1773,7 @@ export class OrdersStore {
       };
       await this.foldersRepo.put(folder);
       await this.metaRepo.putMeta(meta);
+      await this.logActivity("new", `Folder ${shortName(trimmed)} dibuat`, "batch", folder.id);
       return folder;
     });
   }
@@ -1554,8 +1785,16 @@ export class OrdersStore {
       const folders = await this.foldersRepo.listAll();
       const folder = folders.find((f) => f.id === id);
       if (!folder) throw new UserError("Folder tidak ditemukan.");
+      const oldName = folder.name;
       folder.name = trimmed;
       await this.foldersRepo.put(folder);
+      if (oldName !== trimmed)
+        await this.logActivity(
+          "edit",
+          `Folder ${shortName(oldName)} diubah jadi ${shortName(trimmed)}`,
+          "batch",
+          id,
+        );
     });
   }
 
@@ -1586,6 +1825,7 @@ export class OrdersStore {
         await this.invoicesRepo.put(iv);
       }
       await this.foldersRepo.delete(id);
+      await this.logActivity("delete", `Folder ${shortName(folder.name)} dihapus`, "batch", id);
     });
   }
 
@@ -1675,6 +1915,12 @@ export class OrdersStore {
     await this.invoicesRepo.put(newTarget);
     await this.invoicesRepo.put(newSource);
     for (const o of updatedOrders) await this.ordersRepo.put(o);
+    await this.logActivity(
+      "edit",
+      `Invoice #INV${source.invNo} digabung ke #INV${target.invNo}`,
+      "invoice",
+      target.id,
+    );
     return newTarget;
   }
 
@@ -1697,6 +1943,14 @@ export class OrdersStore {
       }
       if (!updated.length) throw new UserError("Tidak ada invoice yang bisa diperbarui.");
       for (const inv of updated) await this.invoicesRepo.put(inv);
+      await this.logActivity(
+        "edit",
+        newBatch
+          ? `Batch ${updated.length} invoice diubah jadi ${shortName(newBatch)}`
+          : `Bulan ${updated.length} invoice diubah jadi ${newMonth}`,
+        "batch",
+        newBatch || newMonth,
+      );
       return updated.length;
     });
   }
@@ -1830,6 +2084,12 @@ export class OrdersStore {
       await this.invoicesRepo.put(inv);
     }
     await this.metaRepo.putMeta(meta);
+    await this.logActivity(
+      "new",
+      `Invoice #INV${invNo} dibuat untuk ${shortName(buyer.name)} (batch ${shortName(newBatch)})`,
+      "invoice",
+      newInv.id,
+    );
     return newInv;
   }
 
@@ -1856,6 +2116,20 @@ export class OrdersStore {
       },
     ];
     await this.invoicesRepo.put(inv);
+    const [orders, meta] = await Promise.all([
+      this.ordersRepo.listAll(),
+      this.metaRepo.getMeta(),
+    ]);
+    const items = inv.orderIds
+      .map((oid) => orders.find((o) => o.id === oid))
+      .filter(Boolean) as Order[];
+    const totals = invoiceTotals(inv, items, meta.settings.kursJual || 130);
+    await this.logActivity(
+      "money",
+      `Pembayaran ongkir ${rp(amount)} untuk invoice #INV${inv.invNo}${totals.isLunas ? ", invoice lunas" : ""}`,
+      "invoice",
+      inv.id,
+    );
     return inv;
   }
 
@@ -1867,8 +2141,16 @@ export class OrdersStore {
   private async deleteOngkirPaymentInner(invId: number, payId: number): Promise<InvoiceRef> {
     const inv = (await this.invoicesRepo.listAll()).find((x) => x.id === invId);
     if (!inv) throw new Error("Invoice tidak ditemukan.");
+    const removed = (inv.ongkirPayments ?? []).find((p) => p.id === payId);
     inv.ongkirPayments = (inv.ongkirPayments ?? []).filter((p) => p.id !== payId);
     await this.invoicesRepo.put(inv);
+    if (removed)
+      await this.logActivity(
+        "money",
+        `Pembayaran ongkir ${rp(removed.amount)} dihapus dari invoice #INV${inv.invNo}`,
+        "invoice",
+        inv.id,
+      );
     return inv;
   }
 
@@ -1945,6 +2227,7 @@ export class OrdersStore {
     const now = new Date().toISOString();
     meta.settings.lastBackup = now;
     await this.metaRepo.putMeta(meta);
+    await this.logActivity("data", "Backup data dibuat");
     return now;
   }
 
@@ -1979,8 +2262,16 @@ export class OrdersStore {
 
   private async saveSettingsInner(patch: Partial<AppSettings>): Promise<AppSettings> {
     const meta = await this.metaRepo.getMeta();
+    const before = meta.settings;
     meta.settings = { ...meta.settings, ...patch };
     await this.metaRepo.putMeta(meta);
+    const kursParts: string[] = [];
+    if (patch.kursJual != null && patch.kursJual !== before.kursJual)
+      kursParts.push(`kurs jual ${before.kursJual} jadi ${patch.kursJual}`);
+    if (patch.kursBeli != null && patch.kursBeli !== before.kursBeli)
+      kursParts.push(`kurs beli ${before.kursBeli} jadi ${patch.kursBeli}`);
+    if (kursParts.length > 0)
+      await this.logActivity("edit", `Kurs diubah: ${kursParts.join(", ")}`);
     return meta.settings;
   }
 
@@ -2102,6 +2393,7 @@ export class OrdersStore {
       this.imagesRepo.clear(),
       this.trashRepo.clear(),
       this.foldersRepo.clear(),
+      this.activityRepo.clear(),
     ]);
     const meta = await this.metaRepo.getMeta();
     meta.nextOrderId = 1;
@@ -2423,6 +2715,7 @@ export class OrdersStore {
       step: "Restore selesai.",
       count: `${addedTotal} ditambahkan · ${skippedTotal} dilewati`,
     });
+    await this.logActivity("data", "Backup dipulihkan (digabung)");
     return { mode: "merge", added, skipped };
   }
 
@@ -2582,6 +2875,7 @@ export class OrdersStore {
       step: "Restore selesai.",
       count: `${addedTotal} data dipulihkan`,
     });
+    await this.logActivity("data", "Backup dipulihkan (diganti)");
     return {
       mode: "replace",
       added,

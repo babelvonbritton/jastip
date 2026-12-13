@@ -110,6 +110,7 @@ export default function SettingsView({
   store,
   onRefresh,
   onOpenArchive,
+  onReplayTour,
 }: {
   data: OrdersData;
   store: OrdersStore;
@@ -118,6 +119,8 @@ export default function SettingsView({
   // old app kept its archive cards in Settings, so this is Arsip's
   // primary home now that the Beranda module list is gone (v0.12.0).
   onOpenArchive: () => void;
+  // Replays the one-time Beranda tour (v1.3.0) from Pengaturan.
+  onReplayTour?: () => void;
 }) {
   const [view, setView] = useState<"main" | "privacy" | "terms">("main");
   // Update state (v1.0.4): the Settings entry is the persistent
@@ -172,6 +175,21 @@ export default function SettingsView({
 
   // ── Mode Gelap ──
   const [dark, setDark] = useState(settings.darkMode);
+
+  // ── Halaman Awal (v1.3.0) ──
+  const [halamanAwal, setHalamanAwal] = useState<"toko" | "beranda">(
+    settings.halamanAwal === "beranda" ? "beranda" : "toko",
+  );
+  async function pickHalamanAwal(next: "toko" | "beranda") {
+    setHalamanAwal(next);
+    await store.saveSettings({ halamanAwal: next });
+    toast(
+      next === "beranda"
+        ? "Aplikasi akan membuka Beranda"
+        : "Aplikasi akan membuka Toko",
+    );
+    await onRefresh();
+  }
 
   // ── Export ──
   const [csvExporting, setCsvExporting] = useState(false);
@@ -370,6 +388,45 @@ export default function SettingsView({
             </button>
           }
         />
+
+        <Section title="Halaman Awal" icon="home">
+          <p className="mb-3 text-sm leading-relaxed text-ink2">
+            Halaman yang pertama dibuka saat aplikasi dibuka.
+          </p>
+          <div className="flex gap-1.5" role="tablist" aria-label="Halaman awal">
+            {(
+              [
+                { value: "toko", label: "Toko" },
+                { value: "beranda", label: "Beranda" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.value}
+                type="button"
+                role="tab"
+                aria-selected={halamanAwal === tab.value}
+                onClick={() => void pickHalamanAwal(tab.value)}
+                className={`inline-flex min-h-11 flex-1 items-center justify-center rounded-[10px] px-3 py-2 text-sm font-bold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] ${
+                  halamanAwal === tab.value
+                    ? "bg-maroon text-white shadow-sm"
+                    : "bg-paper text-ink2 ring-1 ring-line"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          {onReplayTour ? (
+            <button
+              type="button"
+              onClick={onReplayTour}
+              className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line bg-cream px-3 py-2 text-sm font-semibold text-ink motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+            >
+              <AppIcon name="info" size={16} />
+              Lihat panduan Beranda
+            </button>
+          ) : null}
+        </Section>
 
         <Section title="Info Toko" icon="user" dirty={profileDirty}>
           <div className="mb-3 flex items-center gap-3">

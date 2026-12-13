@@ -240,6 +240,12 @@ export interface AppSettings {
   kursBeli: number;
   lastBackup: string | null; // ISO timestamp
   darkMode: boolean;
+  // Landing tab on fresh load (v1.3.0): the order list stays the
+  // default so an update never changes the first screen unasked.
+  halamanAwal: "toko" | "beranda";
+  // One-time Beranda tour (v1.3.0): shown once, replayable from
+  // Pengaturan, never auto-shows twice.
+  tourBerandaSeen: boolean;
 }
 
 export interface MetaRecord {
@@ -265,6 +271,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   kursBeli: 125,
   lastBackup: null,
   darkMode: false,
+  halamanAwal: "toko",
+  tourBerandaSeen: false,
 };
 
 export const DEFAULT_META: MetaRecord = {
