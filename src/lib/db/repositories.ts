@@ -1,6 +1,7 @@
 import type { JastipDatabase } from "./index";
 import type { LegacyBuyer, LegacyOrder, LegacyProduct, LegacyTrashEntry } from "./types";
 import type {
+  AppSettings,
   Buyer,
   InvoiceFolder,
   InvoiceRef,
@@ -80,6 +81,7 @@ export function normalizeOrder(raw: LegacyOrder): Order {
     _archived: Boolean(r._archived),
     archived: Boolean(r.archived),
     archivedAt: str(r.archivedAt) || undefined,
+    updatedAt: str(r.updatedAt) || undefined,
   };
 }
 
@@ -182,6 +184,11 @@ export function normalizeMeta(raw: Record<string, unknown> | undefined): MetaRec
         typeof settings.lastBackup === "string" ? settings.lastBackup : null,
       halamanAwal: settings.halamanAwal === "beranda" ? "beranda" : "toko",
       tourBerandaSeen: settings.tourBerandaSeen === true,
+      orderSort: (
+        ["updated-desc", "updated-asc", "status", "date-desc"] as const
+      ).includes(settings.orderSort as never)
+        ? (settings.orderSort as AppSettings["orderSort"])
+        : "updated-desc",
     },
   } as MetaRecord;
 }

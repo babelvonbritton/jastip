@@ -980,6 +980,10 @@ html.dark .momiji-field { opacity: 0.55; }
 }
 header.tour-raise { z-index: 610 !important; }
 .bottom-dock.tour-raise { z-index: 610 !important; }
+/* The dock is fixed; the highlight's position:relative would drop
+   it into document flow and off screen. */
+.bottom-dock.tour-highlight { position: fixed; }
+.fab.tour-raise { z-index: 615; }
 
 /* Tap confirmation pulse on dashboard shortcuts: an amber ring
    expands from the tapped card so the user sees exactly which

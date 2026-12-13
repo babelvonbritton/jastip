@@ -129,6 +129,11 @@ export interface Order {
   // filters the full table in memory like the other list screens.
   archived?: boolean;
   archivedAt?: string; // YYYY-MM-DD
+  // Last mutation stamp (v1.3.2), set by the store on every order
+  // change so the list can sort latest-updated first. Optional:
+  // records from before v1.3.2 (and old backups) lack it and fall
+  // back to statusLog/payment timestamps when sorting.
+  updatedAt?: string; // ISO timestamp
 }
 
 // One recorded profile change (old BuyerManager.saveBuyer):
@@ -246,7 +251,15 @@ export interface AppSettings {
   // One-time Beranda tour (v1.3.0): shown once, replayable from
   // Pengaturan, never auto-shows twice.
   tourBerandaSeen: boolean;
+  // Order list sort (v1.3.2): latest updated first by default.
+  orderSort: OrderSortMode;
 }
+
+export type OrderSortMode =
+  | "updated-desc"
+  | "updated-asc"
+  | "status"
+  | "date-desc";
 
 export interface MetaRecord {
   settings: AppSettings;
@@ -273,6 +286,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   darkMode: false,
   halamanAwal: "toko",
   tourBerandaSeen: false,
+  orderSort: "updated-desc",
 };
 
 export const DEFAULT_META: MetaRecord = {

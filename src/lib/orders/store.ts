@@ -269,6 +269,21 @@ export class OrdersStore {
     );
   }
 
+  // Single write path for order mutations (v1.3.2): stamps
+  // updatedAt so the list can sort latest-updated first. Migration
+  // backfills and backup import deliberately bypass this and call
+  // the repository directly, preserving the recorded timestamps.
+  private async putOrder(order: Order): Promise<void> {
+    order.updatedAt = new Date().toISOString();
+    await this.ordersRepo.put(order);
+  }
+
+  private async putOrders(orders: Order[]): Promise<void> {
+    const now = new Date().toISOString();
+    for (const order of orders) order.updatedAt = now;
+    await this.ordersRepo.putMany(orders);
+  }
+
   // Runs fn, logging any non-validation failure with its code and
   // operation before rethrowing. The caller still sees the original
   // error; the log write itself never throws.
@@ -690,7 +705,7 @@ export class OrdersStore {
       await this.imagesRepo.delete(order.id);
     }
 
-    await this.ordersRepo.put(order);
+    await this.putOrder(order);
     for (const iv of invSyncTargets) await this.invoicesRepo.put(iv);
     await this.metaRepo.putMeta(meta);
     const orderLabel = shortName(order.code || order.name || `Pesanan #${order.id}`);
@@ -780,7 +795,7 @@ export class OrdersStore {
       hasProof: Boolean(proofB64),
     };
     order.payments = [...existing, payment];
-    await this.ordersRepo.put(order);
+    await this.putOrder(order);
     if (proofB64) await this.imagesRepo.put(proofKey(orderId, newId), proofB64);
     const meta = await this.metaRepo.getMeta();
     const lunas = isLunas(order, meta.settings.kursJual || 130);
@@ -823,7 +838,7 @@ export class OrdersStore {
       at: new Date().toISOString(),
     });
     order.payments = existing;
-    await this.ordersRepo.put(order);
+    await this.putOrder(order);
     await this.logActivity(
       "money",
       `Pembayaran ${rp(Math.abs(target.amount))} dibatalkan (${shortName(order.code || order.name || `Pesanan #${order.id}`)})`,
@@ -933,7 +948,7 @@ export class OrdersStore {
         if (o.buyerId === next.id || (!o.buyerId && o.buyerName === oldName)) {
           o.buyerName = name;
           if (!o.buyerId) o.buyerId = next.id;
-          await this.ordersRepo.put(o);
+          await this.putOrder(o);
         }
       }
       for (const inv of invoices) {
@@ -1150,7 +1165,7 @@ export class OrdersStore {
           }
         }
       }
-      await this.ordersRepo.put(order);
+      await this.putOrder(order);
       changed++;
     }
     for (const inv of modifiedInvoices.values()) await this.invoicesRepo.put(inv);
@@ -1203,7 +1218,7 @@ export class OrdersStore {
       if (!order || order.archived) continue;
       order.archived = true;
       order.archivedAt = today;
-      await this.ordersRepo.put(order);
+      await this.putOrder(order);
       archived++;
       updateProgress({
         step: "Mengarsipkan pesanan...",
@@ -1231,7 +1246,7 @@ export class OrdersStore {
       if (!order || !order.archived) continue;
       order.archived = false;
       order.archivedAt = undefined;
-      await this.ordersRepo.put(order);
+      await this.putOrder(order);
       restored++;
     }
     if (restored > 0)
@@ -1278,7 +1293,7 @@ export class OrdersStore {
       o.archived = true;
       o.archivedAt = today;
     }
-    if (targets.length) await this.ordersRepo.putMany(targets);
+    if (targets.length) await this.putOrders(targets);
     finishProgress({
       step: `Selesai — ${targets.length} pesanan lama diarsipkan.`,
       count: `Batas ${cutoff}`,
@@ -1441,7 +1456,7 @@ export class OrdersStore {
       updatedOrders.push(order);
     }
     await this.invoicesRepo.put(inv);
-    for (const o of updatedOrders) await this.ordersRepo.put(o);
+    for (const o of updatedOrders) await this.putOrder(o);
     for (const iv of touchedInvoices.values()) await this.invoicesRepo.put(iv);
     await this.metaRepo.putMeta(meta);
     await this.logActivity(
@@ -1513,7 +1528,7 @@ export class OrdersStore {
     inv.month = input.month;
     inv.note = input.note.trim();
     await this.invoicesRepo.put(inv);
-    for (const o of [...retagged, ...untagged]) await this.ordersRepo.put(o);
+    for (const o of [...retagged, ...untagged]) await this.putOrder(o);
     for (const iv of touchedInvoices.values()) await this.invoicesRepo.put(iv);
     const invParts: string[] = [];
     if (beforeInv.batch !== inv.batch)
@@ -1577,7 +1592,7 @@ export class OrdersStore {
     };
     await this.trashRepo.put(entry);
     await this.invoicesRepo.deleteRecord(id);
-    for (const o of unlinked) await this.ordersRepo.put(o);
+    for (const o of unlinked) await this.putOrder(o);
     await this.logActivity("delete", `Invoice #INV${inv.invNo} dihapus`, "invoice", id);
   }
 
@@ -1652,7 +1667,7 @@ export class OrdersStore {
           restored.batch = "🛒";
         }
       }
-      await this.ordersRepo.put(restored);
+      await this.putOrder(restored);
     } else if (kind === "invoice") {
       const inv = normalizeInvoice(data);
       await this.invoicesRepo.put(inv);
@@ -1663,7 +1678,7 @@ export class OrdersStore {
         if (o && !o.invNo) {
           o.invNo = inv.invNo;
           o.batch = null;
-          await this.ordersRepo.put(o);
+          await this.putOrder(o);
         }
       }
     } else if (kind === "product") {
@@ -1914,7 +1929,7 @@ export class OrdersStore {
     }
     await this.invoicesRepo.put(newTarget);
     await this.invoicesRepo.put(newSource);
-    for (const o of updatedOrders) await this.ordersRepo.put(o);
+    for (const o of updatedOrders) await this.putOrder(o);
     await this.logActivity(
       "edit",
       `Invoice #INV${source.invNo} digabung ke #INV${target.invNo}`,
@@ -2076,7 +2091,7 @@ export class OrdersStore {
     // batch TIDAK diubah — tetap 🛒 (default awal).
     const deletedOld = unchecked.length === 0;
     await this.invoicesRepo.put(newInv);
-    for (const o of newInvOrders) await this.ordersRepo.put(o);
+    for (const o of newInvOrders) await this.putOrder(o);
     for (const iv of touched.values()) await this.invoicesRepo.put(iv);
     if (deletedOld) {
       await this.invoicesRepo.deleteRecord(inv.id);

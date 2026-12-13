@@ -22,6 +22,7 @@ import {
   SUBTABS,
   type Buyer,
   type Order,
+  type OrderSortMode,
   type OrderStatus,
   type PayFilter,
   type Product,
@@ -130,6 +131,11 @@ export default function OrdersScreen({
     setChecked(new Set());
     setPages(1);
   }, [filterRequest]);
+  // Order list sort (v1.3.2): persisted in settings, latest
+  // updated first unless the user picks another order.
+  const [orderSort, setOrderSort] = useState<OrderSortMode>(
+    meta.settings.orderSort ?? "updated-desc",
+  );
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [advanced, setAdvanced] = useState<AdvancedFilters>(EMPTY_ADVANCED);
@@ -202,8 +208,9 @@ export default function OrdersScreen({
         }).filter(
           (o) => batchFilter == null || batchKeyOf(o, invoices) === batchFilter,
         ),
+        orderSort,
       ),
-    [orders, buyers, products, invoices, debouncedSearch, advanced, statusFilter, payFilter, batchFilter, kursJual],
+    [orders, buyers, products, invoices, debouncedSearch, advanced, statusFilter, payFilter, batchFilter, kursJual, orderSort],
   );
 
   const visible = filtered.slice(0, pages * PAGE_SIZE);
@@ -520,6 +527,32 @@ export default function OrdersScreen({
                 {tab.label}
               </button>
             ))}
+          </div>
+
+          <div className="mt-3 flex items-center gap-2">
+            <span className="shrink-0 text-xs font-bold uppercase tracking-wide text-muted">
+              Urutkan
+            </span>
+            <ModalPicker
+              id="order-sort"
+              label="Urutkan pesanan"
+              value={orderSort}
+              onChange={(value) => {
+                const next = value as OrderSortMode;
+                setOrderSort(next);
+                setPages(1);
+                void store
+                  .saveSettings({ orderSort: next })
+                  .catch(() => toast("Gagal menyimpan urutan pesanan"));
+              }}
+              options={[
+                { value: "updated-desc", label: "Terbaru diubah" },
+                { value: "updated-asc", label: "Terlama diubah" },
+                { value: "status", label: "Status pesanan" },
+                { value: "date-desc", label: "Tanggal pesanan" },
+              ]}
+              className="min-w-0 flex-1"
+            />
           </div>
 
           {payFilter === "unpaid" && filtered.length > 0 ? (
