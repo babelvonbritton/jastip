@@ -682,6 +682,50 @@ with circle/shadow hidden, zero console errors. Screenshots viewed
 Indonesian wave-nav note; apex HTTPS 200. Shu receives it through
 the user-controlled update banner (Perbarui/Nanti) as usual.
 
+## v1.4.0 — Batch print: 3 kolom / Semua kolom, JPG/PDF/CSV (2026-12-14)
+
+The old app's 18.21 batch export lands in Omzet Per Batch, per
+Rein's approved mockup. Each expanded batch card gains a Hasil
+cetak choice — 3 kolom (Gambar | Nama Produk | Harga Beli (¥),
+photo or dashed placeholder, Yen modal after Diskon Modal, Total
+Harga Beli footer) or Semua kolom (the full 5-column table without
+images) — then JPG / PDF / CSV buttons. JPG and PDF follow the
+choice and share one paper design; CSV stays the full-data export.
+Default Semua kolom (today's output, no habit change on update
+day); the last choice persists in settings, shared by all cards.
+Rein's correction: fixed table layout with set column widths
+([156,123,123,123,123] semua kolom, [74,456,118] 3 kolom),
+identical in every invoice table, long names wrap down inside
+Kode and never shift neighbours. PDF is row-aware A4 (never splits
+a row; invoice + column heads repeat on continuation pages; total
+on the last page) via a pure paginator over measured block heights
+(src/lib/omzet/print-pages.ts); jsPDF is a bundled dependency,
+dynamic-imported on tap, PNG pages with FAST compression. JPG/PDF
+run the stage-checklist progress overlay (per-page step for PDF,
+auto-close on success, error detail + manual Tutup on failure);
+backup/restore progress unchanged. The service worker now
+precaches every hashed build asset (postbuild injector), so the
+lazy chunks (html2canvas, jszip, jspdf) work on first use offline.
+
+**Verification.** Typecheck 0; vitest 424/424 (51 files); build 0
+(prebuild + postbuild precache, 20 assets injected); Playwright
+smoke 33/33 at 390px + 360px against the root build with a seeded
+45-order batch: toggle + hint flip, choice persists across reload,
+JPG both modes (1424px wide), PDF both modes (3 kolom 4 pages
+516,520 bytes; semua kolom 3 pages 719,164 bytes), CSV header
+unchanged, progress stages + per-page step seen, overlay
+auto-closes, toasts, SW cache jastip-v1.4.0 with 17 precached
+chunk URLs, zero console/page errors. Screenshots viewed (card,
+both papers, PDF pages 1/2/4, overlay, 360px).
+
+**Live.** App commit `96e4ebb` + generated `18a74b1`, deploy run
+49189781112 success (push, root basePath). Live version.json
+verified at 1.4.0 with the batch-print note; Shu receives it
+through the Perbarui banner. Independent re-check before push:
+typecheck + vitest 424/424 rerun, own browser walk (default mode,
+PDF 3 kolom download, persistence across reload, JPG in dark mode,
+forced chunk-failure overlay with error detail + Tutup).
+
 ## v1.3.2 — Tour nav spotlight + order sorting (2026-12-14)
 
 Tour step 5 fix: highlight target moved from the clip-path dome nav
