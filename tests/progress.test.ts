@@ -86,6 +86,64 @@ describe("reduceProgress", () => {
     expect(state?.percent).toBe(5);
     expect(state?.step).toBe("Lanjut...");
   });
+
+  it("stage checklist: show seeds it, update advances, finish checks all", () => {
+    const stages = ["Menyiapkan data batch", "Merender halaman", "Selesai"];
+    let state = reduceProgress(null, {
+      kind: "show",
+      title: "Membuat PDF…",
+      step: "Menyiapkan data batch…",
+      percent: 15,
+      stages,
+    });
+    expect(state?.stages).toEqual(stages);
+    expect(state?.stageIndex).toBe(0);
+    state = reduceProgress(state, {
+      kind: "update",
+      step: "Merender halaman 2 / 4…",
+      percent: 58,
+      count: "2 / 4 halaman",
+      stageIndex: 1,
+    });
+    expect(state?.stageIndex).toBe(1);
+    expect(state?.count).toBe("2 / 4 halaman");
+    state = reduceProgress(state, { kind: "finish", step: "Selesai!" });
+    expect(state?.phase).toBe("done");
+    expect(state?.stageIndex).toBe(stages.length);
+  });
+
+  it("fail keeps the running stage and carries the error detail", () => {
+    let state = reduceProgress(null, {
+      kind: "show",
+      title: "Membuat PDF…",
+      step: "Merender halaman 1 / 4…",
+      percent: 44,
+      stages: ["Menyiapkan data batch", "Merender halaman", "Selesai"],
+      stageIndex: 1,
+    });
+    state = reduceProgress(state, {
+      kind: "fail",
+      message: "Gagal — lihat detail di bawah.",
+      detail: "canvas kosong",
+    });
+    expect(state?.phase).toBe("error");
+    expect(state?.stageIndex).toBe(1);
+    expect(state?.errorDetail).toBe("canvas kosong");
+    expect(state?.percent).toBe(44);
+  });
+
+  it("callers without stages get no checklist keys (backup/restore unchanged)", () => {
+    const state = reduceProgress(null, {
+      kind: "show",
+      title: "Mengimpor Data...",
+      step: "Membaca file backup...",
+      percent: 5,
+    });
+    expect(state?.stages).toBeUndefined();
+    expect(state?.stageIndex).toBeUndefined();
+    const done = reduceProgress(state, { kind: "finish", step: "Restore selesai." });
+    expect(done?.stageIndex).toBeUndefined();
+  });
 });
 
 describe("progress bus", () => {

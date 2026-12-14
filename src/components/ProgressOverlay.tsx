@@ -23,6 +23,10 @@ import { AppIcon } from "@/components/icons";
 // (globals.css), and the card is a flex-centred child, so the dialog
 // never needs the UA's margin:auto centering that Tailwind
 // preflight kills — the same workaround as the Lightbox.
+// v1.4.0: when the caller passes stages (batch print), a checklist
+// renders under the bar — checked rows done, the running row
+// spinning (or marked failed), the rest pending — and a failure's
+// errorDetail shows in a red box above Tutup.
 export default function ProgressOverlay() {
   const [state, setState] = useState<ProgressState | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -115,6 +119,57 @@ export default function ProgressOverlay() {
               {state.percent}%
               {state.count ? ` · ${state.count}` : ""}
             </p>
+            {state.stages?.length ? (
+              <ul className="mt-3 space-y-1" data-testid="progress-stages">
+                {state.stages.map((label, i) => {
+                  const idx = state.stageIndex ?? 0;
+                  const rowDone = i < idx;
+                  const rowFailed = failed && i === idx;
+                  const rowActive = !done && !failed && i === idx;
+                  return (
+                    <li
+                      key={label}
+                      className={`flex items-center gap-2 text-[12.5px] ${
+                        rowActive
+                          ? "font-extrabold text-maroon-deep dark:text-[#fdba74]"
+                          : rowDone
+                            ? "font-semibold text-ink2"
+                            : "text-muted"
+                      }`}
+                    >
+                      {rowDone ? (
+                        <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-[#059669] text-white">
+                          <AppIcon name="check" size={11} />
+                        </span>
+                      ) : rowFailed ? (
+                        <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-[#dc2626] text-white">
+                          <AppIcon name="close" size={11} />
+                        </span>
+                      ) : rowActive ? (
+                        <span
+                          aria-hidden
+                          className="h-[18px] w-[18px] shrink-0 animate-spin rounded-full border-2 border-line border-t-maroon"
+                        />
+                      ) : (
+                        <span
+                          aria-hidden
+                          className="h-[18px] w-[18px] shrink-0 rounded-full border-2 border-line"
+                        />
+                      )}
+                      {label}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+            {failed && state.errorDetail ? (
+              <p
+                data-testid="progress-error-detail"
+                className="mt-3 break-words rounded-lg bg-[#fee2e2] px-3 py-2 text-xs font-semibold leading-relaxed text-[#991b1b] dark:bg-[#450a0a] dark:text-[#fca5a5]"
+              >
+                {state.errorDetail}
+              </p>
+            ) : null}
             {done || failed ? (
               <button
                 type="button"

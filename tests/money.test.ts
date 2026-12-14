@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   isLunas,
   itemModal,
+  itemModalYen,
   itemSell,
   orderTotals,
   payValuesNeedSmall,
@@ -9,6 +10,7 @@ import {
   rp,
   staleBadge,
   todayLocal,
+  yen,
 } from "@/lib/orders/money";
 import type { Order } from "@/lib/orders/types";
 
@@ -98,6 +100,36 @@ describe("itemModal", () => {
     expect(itemModal(order({ jpy: 1000, diskonModal: 10, kursBeli: 0 }), 100)).toBe(90000);
     expect(itemModal(order({ jpy: 1000, diskonModal: 150, kursBeli: 0 }), 100)).toBe(0);
     expect(itemModal(order({ jpy: 1000, diskonModal: -5, kursBeli: 0 }), 100)).toBe(100000);
+  });
+});
+
+describe("itemModalYen (v1.4.0)", () => {
+  it("uses the JPY price as the base, times qty", () => {
+    expect(itemModalYen(order({ jpy: 1000, qty: 1 }), 125)).toBe(1000);
+    expect(itemModalYen(order({ jpy: 500, qty: 2 }), 125)).toBe(1000);
+  });
+
+  it("applies the modal discount per unit, mirroring itemModal", () => {
+    // ¥500 x2 with 10% diskon modal = ¥900 (the 18.21 print case).
+    expect(itemModalYen(order({ jpy: 500, qty: 2, diskonModal: 10 }), 125)).toBe(900);
+    expect(itemModalYen(order({ jpy: 1000, diskonModal: 150 }), 125)).toBe(0);
+    expect(itemModalYen(order({ jpy: 1000, diskonModal: -5 }), 125)).toBe(1000);
+  });
+
+  it("converts an Rp-only order back at kurs beli", () => {
+    // hargaBeli Rp250.000 at kurs beli 125 = ¥2.000.
+    expect(itemModalYen(order({ jpy: 0, hargaBeli: 250000, kursBeli: 125 }), 100)).toBe(2000);
+    // Stored kurs beli wins over the passed default, like itemModal.
+    expect(itemModalYen(order({ jpy: 0, hargaBeli: 250000, kursBeli: 0 }), 125)).toBe(2000);
+  });
+
+  it("defaults qty to 1 when not positive", () => {
+    expect(itemModalYen(order({ jpy: 900, qty: 0 }), 125)).toBe(900);
+  });
+
+  it("formats Yen with id-ID grouping", () => {
+    expect(yen(4800)).toBe("¥4.800");
+    expect(yen(900)).toBe("¥900");
   });
 });
 

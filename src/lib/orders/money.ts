@@ -7,6 +7,10 @@ export function rp(n: number): string {
   return "Rp" + Math.round(n).toLocaleString("id-ID");
 }
 
+export function yen(n: number): string {
+  return "¥" + Math.round(n).toLocaleString("id-ID");
+}
+
 export function todayLocal(d = new Date()): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
@@ -63,6 +67,20 @@ export function itemModal(o: Order, kb: number): number {
   const qty = o.qty > 0 ? o.qty : 1;
   const kbEff = o.kursBeli > 0 ? o.kursBeli : kb;
   const base = o.hargaBeli > 0 ? o.hargaBeli : Math.round(o.jpy * kbEff);
+  const d = Math.min(100, Math.max(0, parseFloat(String(o.diskonModal)) || 0));
+  return Math.round(base * ((100 - d) / 100)) * qty;
+}
+
+// Harga Beli in Yen for the 3-column batch print (v1.4.0, from the
+// old app's Utils.itemModalYen): the mirror of itemModal — the JPY
+// price is the base, and an Rp-only order (hargaBeli set, no JPY)
+// converts back at kurs beli. Diskon modal clamps and applies per
+// unit exactly like itemModal, so the two always describe the same
+// purchase price in the two currencies.
+export function itemModalYen(o: Order, kb: number): number {
+  const qty = o.qty > 0 ? o.qty : 1;
+  const kbEff = o.kursBeli > 0 ? o.kursBeli : kb;
+  const base = o.jpy > 0 ? o.jpy : Math.round(o.hargaBeli / kbEff);
   const d = Math.min(100, Math.max(0, parseFloat(String(o.diskonModal)) || 0));
   return Math.round(base * ((100 - d) / 100)) * qty;
 }

@@ -8,12 +8,38 @@ import { ScrollHint, useScrollEdges } from "@/components/ScrollHint";
 import { AppIcon, type IconName } from "@/components/icons";
 import SearchableSelect from "@/components/SearchableSelect";
 import { toast } from "@/lib/toast";
-import { failProgress, finishProgress, showProgress, updateProgress } from "@/lib/progress";
-import BatchJpgPaper, { batchFileName } from "./BatchJpgPaper";
+import {
+  failProgress,
+  finishProgress,
+  hideProgress,
+  showProgress,
+  updateProgress,
+} from "@/lib/progress";
+import {
+  BatchPrintPage,
+  BatchPrintPaper,
+  batchFileName,
+  batchPrintSections,
+  measureBatchPrint,
+  waitForPaperImages,
+} from "./BatchPrintPaper";
+import {
+  PRINT_SECTION_GAP,
+  ROW_BUDGET_PX,
+  paginateBatchPrint,
+  pdfImagePlacement,
+  type PrintPagePlan,
+} from "@/lib/omzet/print-pages";
 import { itemModal, itemSell, rp } from "@/lib/orders/money";
 import { PAGE_SIZE } from "@/lib/orders/filters";
 import type { OrdersData, OrdersStore } from "@/lib/orders/store";
-import type { Buyer, InvoiceRef, MetaRecord, Order } from "@/lib/orders/types";
+import type {
+  BatchPrintMode,
+  Buyer,
+  InvoiceRef,
+  MetaRecord,
+  Order,
+} from "@/lib/orders/types";
 import {
   buildBatchCsv,
   buildBatchMap,
@@ -238,6 +264,16 @@ export default function OmzetScreen({
   const settings = meta.settings;
   const kursJual = settings.kursJual || 130;
   const kursBeli = settings.kursBeli || 125;
+  // Batch print columns (v1.4.0): the choice lives here, above the
+  // tab switch that unmounts BatchProfit, and persists in settings
+  // so every batch card shares the last choice across sessions.
+  const [printMode, setPrintMode] = useState<BatchPrintMode>(
+    settings.batchPrintMode === "3col" ? "3col" : "all",
+  );
+  function changePrintMode(next: BatchPrintMode) {
+    setPrintMode(next);
+    void store.saveSettings({ batchPrintMode: next });
+  }
   const [view, setView] = useState<OmzetView>("profit");
   const [trashBounce, setTrashBounce] = useState(0);
 
@@ -324,6 +360,9 @@ export default function OmzetScreen({
             batchMap={batchMap}
             kursJual={kursJual}
             kursBeli={kursBeli}
+            store={store}
+            printMode={printMode}
+            onPrintModeChange={changePrintMode}
           />
         ) : null}
         {view === "ops" ? (
@@ -358,6 +397,9 @@ function ProfitView({
   batchMap,
   kursJual,
   kursBeli,
+  store,
+  printMode,
+  onPrintModeChange,
 }: {
   invoices: InvoiceRef[];
   ordersById: Map<number, Order>;
@@ -365,6 +407,9 @@ function ProfitView({
   batchMap: { byBatch: Record<string, BatchAggregate>; batchKeys: string[] };
   kursJual: number;
   kursBeli: number;
+  store: OrdersStore;
+  printMode: BatchPrintMode;
+  onPrintModeChange: (next: BatchPrintMode) => void;
 }) {
   const [tab, setTab] = useState<ProfitTab>("current");
   // The old view defaults to the newest invoice in db order.
@@ -439,6 +484,9 @@ function ProfitView({
             }
             kursJual={kursJual}
             kursBeli={kursBeli}
+            store={store}
+            printMode={printMode}
+            onPrintModeChange={onPrintModeChange}
           />
         ) : null}
         {tab === "monthly" ? (
@@ -569,7 +617,40 @@ function CurrentProfit({
 
 // "Per Batch": one collapsible card per batch. The body's Profit
 // column is sell+extra−modal (shipping included), unlike "Invoice
-// Ini" where Profit Kurs is sell−modal.
+// Ini" where Profit Kurs is sell−modal. The expanded card carries
+// the print choice (v1.4.0): Hasil cetak 3 kolom / Semua kolom,
+// then JPG / PDF / CSV — JPG and PDF follow the choice, CSV stays
+// the full-data export.
+const JPG_STAGES = [
+  "Menyiapkan data batch",
+  "Merender gambar",
+  "Menyimpan file JPG",
+  "Selesai",
+];
+const PDF_STAGES = [
+  "Menyiapkan data batch",
+  "Merender halaman",
+  "Menyimpan file PDF",
+  "Selesai",
+];
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+// Two frames: one for React to mount the off-screen paper, one for
+// layout, before measuring or capturing it.
+const nextFrames = () =>
+  new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+  );
+
+interface PrintJob {
+  bk: string;
+  mode: BatchPrintMode;
+  images: Map<number, string>;
+  // null while the full paper is mounted (JPG capture / PDF
+  // measuring); the page plans once PDF pagination is decided.
+  pages: PrintPagePlan[] | null;
+}
+
 function BatchProfit({
   batchMap,
   ordersById,
@@ -579,6 +660,9 @@ function BatchProfit({
   onToggleBatch,
   kursJual,
   kursBeli,
+  store,
+  printMode,
+  onPrintModeChange,
 }: {
   batchMap: { byBatch: Record<string, BatchAggregate>; batchKeys: string[] };
   ordersById: Map<number, Order>;
@@ -588,18 +672,56 @@ function BatchProfit({
   onToggleBatch: (bk: string) => void;
   kursJual: number;
   kursBeli: number;
+  store: OrdersStore;
+  printMode: BatchPrintMode;
+  onPrintModeChange: (next: BatchPrintMode) => void;
 }) {
   const { byBatch, batchKeys } = batchMap;
   const gNet = batchKeys.reduce((s, k) => s + byBatch[k].tNet, 0);
   const shown = Math.min(pages * PAGE_SIZE, batchKeys.length);
   const hasMore = shown < batchKeys.length;
-  // The batch being exported as JPG: the off-screen paper mounts for
-  // it (BatchJpgPaper), never the live card body — the live body's
+  // The batch being printed: the off-screen paper mounts for it
+  // (BatchPrintPaper), never the live card body — the live body's
   // tables sit inside overflow-x-auto scrollers with ScrollHint
   // overlays, so capturing it clips the tables and bakes the fade +
   // chevron in (v1.0.2).
-  const [jpgBatch, setJpgBatch] = useState<string | null>(null);
-  const jpgPaperRef = useRef<HTMLDivElement>(null);
+  const [printJob, setPrintJob] = useState<PrintJob | null>(null);
+  const paperRef = useRef<HTMLDivElement>(null);
+  const pagesRef = useRef<HTMLDivElement>(null);
+  const printingRef = useRef(false);
+
+  // Product photos for the 3-column print, resolved in stage 1:
+  // the order's own photo, then the linked product's, else the
+  // paper renders its placeholder box.
+  async function resolveImages(bd: BatchAggregate): Promise<Map<number, string>> {
+    const orders = batchPrintSections(bd, ordersById).flatMap((s) => s.orders);
+    const entries = await Promise.all(
+      orders.map(async (o) => {
+        let img = o.img || "";
+        if (!img) img = await store.getOrderImage(o.id);
+        if (!img && o.productId) img = await store.getProductImage(o.productId);
+        return [o.id, img] as const;
+      }),
+    );
+    return new Map(entries.filter(([, img]) => img));
+  }
+
+  // Success closes the overlay itself after a beat (all stages
+  // checked, "Selesai!" at 100), then the toast lands.
+  async function finishPrint(toastMessage: string) {
+    finishProgress({ step: "Selesai!" });
+    await sleep(550);
+    hideProgress();
+    toast(toastMessage);
+  }
+
+  function failPrint(format: "JPG" | "PDF", err: unknown) {
+    failProgress(
+      "Gagal — lihat detail di bawah.",
+      err instanceof Error ? err.message : String(err),
+    );
+    toast(`Gagal membuat ${format} batch`);
+  }
 
   async function downloadJpg(bk: string) {
     const bd = byBatch[bk];
@@ -607,28 +729,125 @@ function BatchProfit({
       toast("Data batch tidak ditemukan.");
       return;
     }
-    showProgress({ title: "Membuat JPG Batch", step: "Menyiapkan gambar...", percent: 10 });
-    setJpgBatch(bk);
+    if (printingRef.current) return;
+    printingRef.current = true;
+    const mode = printMode;
+    showProgress({
+      title: "Membuat JPG…",
+      step: "Menyiapkan data batch…",
+      percent: 15,
+      stages: JPG_STAGES,
+      stageIndex: 0,
+    });
     try {
-      // Let React mount the off-screen paper before capturing.
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const paper = jpgPaperRef.current;
+      const images =
+        mode === "3col" ? await resolveImages(bd) : new Map<number, string>();
+      setPrintJob({ bk, mode, images, pages: null });
+      await nextFrames();
+      const paper = paperRef.current;
       if (!paper) throw new Error("paper kosong");
-      updateProgress({ step: "Menggambar...", percent: 50 });
+      await waitForPaperImages(paper);
+      updateProgress({ step: "Merender gambar…", percent: 55, stageIndex: 1 });
       const html2canvas = (await import("html2canvas")).default;
-      const canvas = await html2canvas(paper, { scale: 2, backgroundColor: "#fffcf5", width: 712 });
+      const canvas = await html2canvas(paper, {
+        scale: 2,
+        backgroundColor: "#fffcf5",
+        width: 712,
+      });
+      updateProgress({ step: "Menyimpan file JPG…", percent: 90, stageIndex: 2 });
       const blob = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob((b) => resolve(b), "image/jpeg", 0.92),
       );
       if (!blob) throw new Error("canvas kosong");
       downloadBlob(blob, batchFileName(bk, "jpg"));
-      finishProgress({ step: "JPG batch diexport!" });
-      toast("JPG batch diexport!");
-    } catch {
-      failProgress("Gagal membuat JPG batch.");
-      toast("Gagal membuat JPG batch");
+      await finishPrint("JPG batch diexport!");
+    } catch (err) {
+      failPrint("JPG", err);
     } finally {
-      setJpgBatch(null);
+      setPrintJob(null);
+      printingRef.current = false;
+    }
+  }
+
+  async function downloadPdf(bk: string) {
+    const bd = byBatch[bk];
+    if (!bd) {
+      toast("Data batch tidak ditemukan.");
+      return;
+    }
+    if (printingRef.current) return;
+    printingRef.current = true;
+    const mode = printMode;
+    showProgress({
+      title: "Membuat PDF…",
+      step: "Menyiapkan data batch…",
+      percent: 15,
+      stages: PDF_STAGES,
+      stageIndex: 0,
+    });
+    try {
+      const images =
+        mode === "3col" ? await resolveImages(bd) : new Map<number, string>();
+      setPrintJob({ bk, mode, images, pages: null });
+      await nextFrames();
+      const paper = paperRef.current;
+      if (!paper) throw new Error("paper kosong");
+      await waitForPaperImages(paper);
+      const plans = paginateBatchPrint({
+        ...measureBatchPrint(paper),
+        sectionGap: PRINT_SECTION_GAP,
+        budget: ROW_BUDGET_PX,
+      });
+      setPrintJob({ bk, mode, images, pages: plans });
+      await nextFrames();
+      const container = pagesRef.current;
+      if (!container) throw new Error("paper kosong");
+      await waitForPaperImages(container);
+      const pageEls = [...container.querySelectorAll<HTMLElement>("[data-print-page]")];
+      if (!pageEls.length) throw new Error("paper kosong");
+      const html2canvas = (await import("html2canvas")).default;
+      const { jsPDF } = await import("jspdf");
+      const pdf = new jsPDF({ unit: "pt", format: "a4", orientation: "portrait" });
+      for (let i = 0; i < pageEls.length; i++) {
+        updateProgress({
+          step: `Merender halaman ${i + 1} / ${pageEls.length}…`,
+          percent: Math.round(30 + (55 * (i + 1)) / pageEls.length),
+          count: `${i + 1} / ${pageEls.length} halaman`,
+          stageIndex: 1,
+        });
+        const canvas = await html2canvas(pageEls[i], {
+          scale: 2,
+          backgroundColor: "#fffcf5",
+          width: 712,
+        });
+        if (i > 0) pdf.addPage("a4", "portrait");
+        const place = pdfImagePlacement(canvas.width, canvas.height);
+        // PNG with FAST compression: uncompressed PNG embeds raw
+        // pixels and bloats a long batch to tens of MB.
+        pdf.addImage(
+          canvas.toDataURL("image/png"),
+          "PNG",
+          place.x,
+          place.y,
+          place.width,
+          place.height,
+          undefined,
+          "FAST",
+        );
+      }
+      updateProgress({
+        step: "Menyimpan file PDF…",
+        percent: 93,
+        count: "",
+        stageIndex: 2,
+      });
+      downloadBlob(pdf.output("blob"), batchFileName(bk, "pdf"));
+      await finishPrint("PDF batch diexport!");
+    } catch (err) {
+      failPrint("PDF", err);
+    } finally {
+      setPrintJob(null);
+      printingRef.current = false;
     }
   }
 
@@ -689,21 +908,64 @@ function BatchProfit({
             </button>
             {open ? (
               <div className="mt-3 border-t border-line pt-3">
-                <div className="mb-3 flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void downloadJpg(bk)}
-                    className={`${pillBtn} flex-1 justify-center bg-maroon text-white`}
+                <div className="mb-3">
+                  <div className="text-[10px] font-bold uppercase tracking-[0.06em] text-muted">
+                    Hasil cetak
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Hasil cetak"
+                    className="mt-1.5 flex rounded-full border border-line bg-paper p-[3px]"
                   >
-                    JPG
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => downloadCsv(bk)}
-                    className={`${pillBtn} flex-1 justify-center bg-cream text-ink2 ring-1 ring-line`}
-                  >
-                    CSV
-                  </button>
+                    {(
+                      [
+                        ["3col", "3 kolom"],
+                        ["all", "Semua kolom"],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={printMode === value}
+                        onClick={() => onPrintModeChange(value)}
+                        className={`min-h-9 flex-1 rounded-full px-2 py-2 text-[13px] font-bold motion-safe:transition-colors motion-safe:duration-150 motion-safe:active:scale-[0.98] ${
+                          printMode === value
+                            ? "bg-maroon text-white"
+                            : "bg-transparent text-ink2"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-1.5 text-xs text-muted">
+                    {printMode === "3col"
+                      ? "Gambar · Nama Produk · Harga Beli (¥)"
+                      : "Kode · ¥/KB · Jual · Modal · Profit — tanpa gambar"}
+                  </p>
+                  <div className="mt-2.5 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void downloadJpg(bk)}
+                      className={`${pillBtn} flex-1 justify-center bg-maroon text-white`}
+                    >
+                      JPG
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void downloadPdf(bk)}
+                      className={`${pillBtn} flex-1 justify-center bg-maroon text-white`}
+                    >
+                      PDF
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => downloadCsv(bk)}
+                      className={`${pillBtn} flex-1 justify-center bg-cream text-ink2 ring-1 ring-line`}
+                    >
+                      CSV
+                    </button>
+                  </div>
                 </div>
                 <div className={`mb-3 ${chipsGridCls}`}>
                   <Chip
@@ -794,15 +1056,39 @@ function BatchProfit({
           </button>
         </div>
       ) : null}
-      {jpgBatch !== null && byBatch[jpgBatch] ? (
-        <BatchJpgPaper
-          bk={jpgBatch}
-          bd={byBatch[jpgBatch]}
-          ordersById={ordersById}
-          kursJual={kursJual}
-          kursBeli={kursBeli}
-          paperRef={jpgPaperRef}
-        />
+      {printJob !== null && byBatch[printJob.bk] ? (
+        printJob.pages ? (
+          <div
+            aria-hidden="true"
+            ref={pagesRef}
+            style={{ position: "absolute", left: -9999, top: 0, width: 712 }}
+          >
+            {printJob.pages.map((plan, i) => (
+              <BatchPrintPage
+                key={i}
+                plan={plan}
+                mode={printJob.mode}
+                bk={printJob.bk}
+                bd={byBatch[printJob.bk]}
+                sections={batchPrintSections(byBatch[printJob.bk], ordersById)}
+                kursJual={kursJual}
+                kursBeli={kursBeli}
+                images={printJob.images}
+              />
+            ))}
+          </div>
+        ) : (
+          <BatchPrintPaper
+            paperRef={paperRef}
+            mode={printJob.mode}
+            bk={printJob.bk}
+            bd={byBatch[printJob.bk]}
+            sections={batchPrintSections(byBatch[printJob.bk], ordersById)}
+            kursJual={kursJual}
+            kursBeli={kursBeli}
+            images={printJob.images}
+          />
+        )
       ) : null}
     </div>
   );

@@ -253,7 +253,14 @@ export interface AppSettings {
   tourBerandaSeen: boolean;
   // Order list sort (v1.3.2): latest updated first by default.
   orderSort: OrderSortMode;
+  // Batch print columns (v1.4.0): "all" is the full 5-column table
+  // (the pre-1.4.0 JPG, so an update changes nothing unasked);
+  // "3col" is Gambar | Nama Produk | Harga Beli (¥). The last choice
+  // is remembered across sessions and shared by every batch card.
+  batchPrintMode: BatchPrintMode;
 }
+
+export type BatchPrintMode = "all" | "3col";
 
 export type OrderSortMode =
   | "updated-desc"
@@ -287,6 +294,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   halamanAwal: "toko",
   tourBerandaSeen: false,
   orderSort: "updated-desc",
+  batchPrintMode: "all",
 };
 
 export const DEFAULT_META: MetaRecord = {

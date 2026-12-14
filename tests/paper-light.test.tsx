@@ -4,7 +4,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import InvoicePrintPaper from "@/features/invoices/InvoicePrintPaper";
-import BatchJpgPaper from "@/features/omzet/BatchJpgPaper";
+import {
+  BatchPrintPaper,
+  batchPrintSections,
+} from "@/features/omzet/BatchPrintPaper";
 import { buildBatchMap } from "@/lib/omzet/profit";
 import {
   buildPaymentLedger,
@@ -155,23 +158,28 @@ describe("paper-light scope (v1.0.10)", () => {
     expect(paper.className).toContain("paper-light");
   });
 
-  it("batch JPG paper root carries paper-light", () => {
+  it("batch print paper root carries paper-light in both column modes", () => {
     const ordersById = new Map(orders.map((o) => [o.id, o]));
     const { byBatch } = buildBatchMap([inv], ordersById, 100, 100);
-    const { container } = render(
-      <BatchJpgPaper
-        bk="Batch Uji"
-        bd={byBatch["Batch Uji"]}
-        ordersById={ordersById}
-        kursJual={100}
-        kursBeli={100}
-        paperRef={{ current: null }}
-      />,
-    );
-    const paper = container.querySelector(
-      '[data-testid="batch-jpg-paper"]',
-    ) as HTMLElement;
-    expect(paper.className).toContain("paper-light");
+    const bd = byBatch["Batch Uji"];
+    for (const mode of ["all", "3col"] as const) {
+      const { container, unmount } = render(
+        <BatchPrintPaper
+          mode={mode}
+          bk="Batch Uji"
+          bd={bd}
+          sections={batchPrintSections(bd, ordersById)}
+          kursJual={100}
+          kursBeli={100}
+          paperRef={{ current: null }}
+        />,
+      );
+      const paper = container.querySelector(
+        '[data-testid="batch-print-paper"]',
+      ) as HTMLElement;
+      expect(paper.className).toContain("paper-light");
+      unmount();
+    }
   });
 
   it("on-screen preview root carries paper-light (source guard — the preview needs a store to render)", () => {
