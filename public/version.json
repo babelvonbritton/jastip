@@ -1,4 +1,4 @@
 {
-  "version": "1.3.2",
-  "notes": "Daftar pesanan kini terurut dari yang terakhir diubah dan urutannya bisa dipilih; sorotan panduan pada menu bawah kini tampil jelas."
+  "version": "1.4.0",
+  "notes": "Cetak Profit per Batch kini bisa dipilih 3 kolom dengan gambar atau semua kolom, dalam format JPG, PDF, dan CSV, lengkap dengan progress-nya."
 }
