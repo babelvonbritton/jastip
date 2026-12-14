@@ -682,6 +682,30 @@ with circle/shadow hidden, zero console errors. Screenshots viewed
 Indonesian wave-nav note; apex HTTPS 200. Shu receives it through
 the user-controlled update banner (Perbarui/Nanti) as usual.
 
+## v1.4.1 — Beranda leaf pattern stays still at scroll ends (2026-12-14)
+
+Rein reported the static momiji pattern shifting all at once when
+scrolling to the very top/bottom. Cause: the still leaves are
+%-positioned inside a fixed inset-0 layer, so when the mobile
+browser toolbar shows/hides at the scroll ends the layer height
+changes and every leaf's pixel top recomputes (reproduced locally:
+26/26 leaves shifted, max 68px, on a toolbar-sized viewport-height
+change). Fix: the field is top-anchored with a stable height
+(100vh fallback, 100lvh — large viewport height ignores toolbar
+state), so leaf positions cannot move; plus
+overscroll-behavior-y: none on html so rubber-band/stretch at the
+ends cannot shift content against fixed layers (updates arrive via
+the Perbarui banner, not pull-to-refresh). Falling leaves already
+used vh (== lvh), which is why they never shifted. Desktop
+Chromium cannot simulate the phone toolbar (lvh tracks window
+size there), so verification is structural: field height ==
+100lvh, leaves render, typecheck 0, vitest 424/424 (app-update
+fixtures bumped to 1.4.2/1.4.1), root build clean. Note: local
+builds must set JASTIP_BASE_PATH="" or public/sw.js + version.json
+regenerate with the /jastip base path.
+
+**Live.** Deploy success (push, root basePath), live version.json verified at 1.4.1; Shu receives it through the Perbarui banner.
+
 ## v1.4.0 — Batch print: 3 kolom / Semua kolom, JPG/PDF/CSV (2026-12-14)
 
 The old app's 18.21 batch export lands in Omzet Per Batch, per
