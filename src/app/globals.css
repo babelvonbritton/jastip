@@ -12,6 +12,13 @@ img {
   display: inline;
 }
 
+/* No rubber-band/stretch at the scroll ends: the page content would
+   shift against fixed layers (Beranda leaf field, bottom nav).
+   Updates arrive via the Perbarui banner, not pull-to-refresh. */
+html {
+  overscroll-behavior-y: none;
+}
+
 @theme {
   --color-maroon: #7c2d12;
   --color-maroon-deep: #431407;
@@ -913,7 +920,13 @@ html.dark .nav-item.active { color: var(--color-maroon-deep); }
    Beranda is the active screen. */
 .momiji-field {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  /* Stable height: lvh ignores the mobile toolbar showing/hiding,
+     so the %-positioned still leaves never shift at scroll ends. */
+  height: 100vh;
+  height: 100lvh;
   overflow: hidden;
   pointer-events: none;
   z-index: 0;
