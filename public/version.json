@@ -1,4 +1,4 @@
 {
-  "version": "1.4.0",
-  "notes": "Cetak Profit per Batch kini bisa dipilih 3 kolom dengan gambar atau semua kolom, dalam format JPG, PDF, dan CSV, lengkap dengan progress-nya."
+  "version": "1.4.1",
+  "notes": "Pola daun di Beranda kini tetap diam saat scroll sampai mentok, tidak lagi bergeser mengikuti bilah alamat browser."
 }
