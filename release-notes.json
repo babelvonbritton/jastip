@@ -13,5 +13,6 @@
   "1.3.0": "Beranda kini jadi dashboard ringkasan toko dengan aktivitas terakhir dan panduan singkat; daftar pesanan pindah ke menu Toko, Pengaturan ada di pojok atas Beranda.",
   "1.3.1": "Sorotan panduan Beranda kini terang jelas, navbar tampil solid, dan kartu ringkasan memberi denyut amber saat diketuk.",
   "1.3.2": "Daftar pesanan kini terurut dari yang terakhir diubah dan urutannya bisa dipilih; sorotan panduan pada menu bawah kini tampil jelas.",
-  "1.4.0": "Cetak Profit per Batch kini bisa dipilih 3 kolom dengan gambar atau semua kolom, dalam format JPG, PDF, dan CSV, lengkap dengan progress-nya."
+  "1.4.0": "Cetak Profit per Batch kini bisa dipilih 3 kolom dengan gambar atau semua kolom, dalam format JPG, PDF, dan CSV, lengkap dengan progress-nya.",
+  "1.4.1": "Pola daun di Beranda kini tetap diam saat scroll sampai mentok, tidak lagi bergeser mengikuti bilah alamat browser."
 }
