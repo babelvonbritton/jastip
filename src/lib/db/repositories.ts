@@ -189,6 +189,9 @@ export function normalizeMeta(raw: Record<string, unknown> | undefined): MetaRec
       ).includes(settings.orderSort as never)
         ? (settings.orderSort as AppSettings["orderSort"])
         : "updated-desc",
+      // Old backups predate the field: anything but "3col" is the
+      // full-table default.
+      batchPrintMode: settings.batchPrintMode === "3col" ? "3col" : "all",
     },
   } as MetaRecord;
 }

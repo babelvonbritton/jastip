@@ -3,6 +3,7 @@
 // must work at /jastip now and at a domain root later.
 import { describe, expect, it } from "vitest";
 import { buildManifest, buildServiceWorker, buildVersionManifest } from "@/../scripts/pwa.mjs";
+import { injectBuildAssets } from "@/../scripts/precache.mjs";
 
 describe("buildManifest", () => {
   it("derives start_url/scope from the /jastip base path", () => {
@@ -77,6 +78,32 @@ describe("buildServiceWorker", () => {
     const sw = buildServiceWorker("0.12.0");
     expect(sw).toContain('addEventListener("message"');
     expect(sw).toContain('type === "SKIP_WAITING"');
+  });
+
+  it("carries the BUILD_ASSETS placeholder the postbuild fills with lazy chunks", () => {
+    const sw = buildServiceWorker("1.4.0");
+    expect(sw).toContain("const BUILD_ASSETS = /*__BUILD_ASSETS__*/[];");
+    expect(sw).toContain("BUILD_ASSETS.map");
+  });
+});
+
+describe("injectBuildAssets (v1.4.0 precache)", () => {
+  it("replaces the placeholder with the asset list", () => {
+    const sw = buildServiceWorker("1.4.0");
+    const out = injectBuildAssets(sw, [
+      "_next/static/chunks/jspdf-abc.js",
+      "_next/static/chunks/html2canvas-def.js",
+    ]);
+    expect(out).toContain(
+      'const BUILD_ASSETS = ["_next/static/chunks/jspdf-abc.js","_next/static/chunks/html2canvas-def.js"];',
+    );
+    expect(out).not.toContain("__BUILD_ASSETS__");
+  });
+
+  it("throws when the placeholder is missing so drift cannot ship silently", () => {
+    expect(() => injectBuildAssets("const BUILD_ASSETS = [];", [])).toThrow(
+      /placeholder missing/,
+    );
   });
 });
 
