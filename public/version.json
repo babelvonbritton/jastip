@@ -1,4 +1,4 @@
 {
-  "version": "1.4.2",
-  "notes": "Form kini selalu dibuka dari field paling atas, dan setiap pindah menu atau sub menu selalu mulai dari atas."
+  "version": "1.4.3",
+  "notes": "Status pesanan baru: Arrived HC, setelah OTW HC. Alur pesanan aktif di Beranda kini menyambung OTW CS ke OTW HC dengan garis putus-putus, lalu OTW HC ke Arrived HC dengan garis penuh."
 }
