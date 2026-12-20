@@ -43,6 +43,10 @@ export default function CustomersView({
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [letter, setLetter] = useState("#");
   const [pages, setPages] = useState(1);
+  // The alphabet filter swaps the list: start at the top (v1.4.2).
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [letter]);
   // Counts and the profile need the FULL Dexie data, not the trimmed
   // 6-month list — same reason as the old app's async IDB count that
   // corrects the badges to all-time values.

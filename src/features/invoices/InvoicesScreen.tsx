@@ -90,6 +90,11 @@ export default function InvoicesScreen({
   const [invView, setInvView] = useState<InvView>("list");
   // Folder scoping (old FolderManager): null = root.
   const [currentFolderId, setCurrentFolderId] = useState<number | null>(null);
+  // Switching sub-menu, folder, or pay filter always starts at the
+  // top (v1.4.2, like the main tabs in BerandaShell).
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [invView, payFilter, currentFolderId]);
   // Checkbox bulk select (old checkedInvIds).
   const [checked, setChecked] = useState<Set<number>>(new Set());
   const bulkScroll = useScrollEdges();

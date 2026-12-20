@@ -26,6 +26,7 @@ export default function Modal({
   exitMs = 220,
   variant = "sheet",
   bodyClassName,
+  scrollResetKey,
 }: {
   open: boolean;
   onClose: () => void;
@@ -41,8 +42,12 @@ export default function Modal({
   // The picker passes a compact cap so the option list, not the
   // whole sheet, is the scroller.
   bodyClassName?: string;
+  // Changing this while open resets the body scroll to the top
+  // (the customer profile's tabs switch content in place).
+  scrollResetKey?: string;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const closingIntent = useRef(false);
   const onCloseRef = useRef(onClose);
@@ -76,6 +81,9 @@ export default function Modal({
     if (open && !dialog.open) {
       closingIntent.current = false;
       dialog.showModal();
+      // A form always opens at its top field: the body keeps its
+      // scroll position between opens, so reset it (v1.4.2).
+      if (bodyRef.current) bodyRef.current.scrollTop = 0;
     } else if (!open && dialog.open) {
       // The parent closed it (e.g. after a successful save): play
       // the exit animation instead of leaving the dialog open.
@@ -83,6 +91,11 @@ export default function Modal({
       requestClose(false);
     }
   }, [open, requestClose]);
+
+  useEffect(() => {
+    if (scrollResetKey === undefined) return;
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  }, [scrollResetKey]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -140,7 +153,7 @@ export default function Modal({
           ✕
         </button>
       </div>
-      <div className={bodyClassName ?? "max-h-[calc(88vh-64px)] overflow-y-auto px-4 py-4"}>{children}</div>
+      <div ref={bodyRef} className={bodyClassName ?? "max-h-[calc(88vh-64px)] overflow-y-auto px-4 py-4"}>{children}</div>
     </dialog>
   );
 }
