@@ -192,16 +192,24 @@ export default function DashboardScreen({
                 onClick={() => onOpenToko({ status: stage.status as OrderStatus })}
                 className="tap-pulse relative w-16 shrink-0 rounded-xl text-center motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
               >
-                {i > 0 && i < stats.pipeline.length - 1 ? (
+                {i > 0 ? (
                   <span
                     aria-hidden="true"
-                    className="absolute left-0 top-[18px] h-0.5 w-1/2 bg-line"
+                    className={`absolute left-0 top-[18px] w-1/2 ${
+                      stage.linkBefore === "dashed"
+                        ? "border-t-2 border-dashed border-line"
+                        : "h-0.5 bg-line"
+                    }`}
                   />
                 ) : null}
-                {i < stats.pipeline.length - 2 ? (
+                {i < stats.pipeline.length - 1 ? (
                   <span
                     aria-hidden="true"
-                    className="absolute right-0 top-[18px] h-0.5 w-1/2 bg-line"
+                    className={`absolute right-0 top-[18px] w-1/2 ${
+                      stats.pipeline[i + 1].linkBefore === "dashed"
+                        ? "border-t-2 border-dashed border-line"
+                        : "h-0.5 bg-line"
+                    }`}
                   />
                 ) : null}
                 <span

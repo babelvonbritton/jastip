@@ -12,6 +12,7 @@ export type OrderStatus =
   | "WR ID"
   | "OTW CS"
   | "OTW HC"
+  | "ARRIVED HC"
   | "DELIVERED"
   | "CANCELED";
 
@@ -25,6 +26,7 @@ export const STATUSES: OrderStatus[] = [
   "WR ID",
   "OTW CS",
   "OTW HC",
+  "ARRIVED HC",
   "DELIVERED",
   "CANCELED",
 ];
@@ -39,6 +41,7 @@ export const STATUS_LABELS: Record<OrderStatus, string> = {
   "WR ID": "Arrived Warehouse ID",
   "OTW CS": "Process Delivery",
   "OTW HC": "OTW HC",
+  "ARRIVED HC": "Arrived HC",
   DELIVERED: "Delivered",
   CANCELED: "Canceled",
 };
@@ -58,6 +61,7 @@ export const SUBTABS: { value: StatusFilter; label: string }[] = [
   { value: "WR ID", label: "WR ID" },
   { value: "OTW CS", label: "OTW CS" },
   { value: "OTW HC", label: "OTW HC" },
+  { value: "ARRIVED HC", label: "Arrived HC" },
   { value: "DELIVERED", label: "Delivered" },
   { value: "CANCELED", label: "Canceled" },
 ];
