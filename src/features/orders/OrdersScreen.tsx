@@ -119,6 +119,12 @@ export default function OrdersScreen({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [payFilter, setPayFilter] = useState<PayFilter>("all");
   const [batchFilter, setBatchFilter] = useState<string | null>(null);
+  // Switching sub-menu or list filter always starts at the top
+  // (v1.4.2, like the main tabs in BerandaShell). Search typing and
+  // the sort picker deliberately do not reset.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [mainView, statusFilter, payFilter, batchFilter]);
   const filterRequestNonceRef = useRef(0);
   useEffect(() => {
     if (!filterRequest || filterRequest.nonce === filterRequestNonceRef.current)

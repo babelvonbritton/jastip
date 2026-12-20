@@ -77,7 +77,7 @@ export default function CustomerProfile({
   );
 
   return (
-    <Modal open onClose={onClose} title="Profil Customer">
+    <Modal open onClose={onClose} title="Profil Customer" scrollResetKey={tab}>
       <div className="space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">

@@ -55,6 +55,12 @@ export default function InvoiceBatchView({
     setPages(1);
   }, [search, batchStatus]);
 
+  // The batch-status filter swaps the list: start at the top
+  // (v1.4.2). Search typing deliberately does not reset.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [batchStatus]);
+
   const ordersById = useMemo(() => new Map(orders.map((o) => [o.id, o])), [orders]);
   const itemsFor = (inv: InvoiceRef): Order[] =>
     inv.orderIds.map((id) => ordersById.get(id)).filter(Boolean) as Order[];

@@ -45,6 +45,7 @@ export default function ModalPicker({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   const selected = options.find((o) => o.value === value);
   const filtered = searchable
@@ -58,6 +59,12 @@ export default function ModalPicker({
     const timer = window.setTimeout(() => searchRef.current?.focus(), 60);
     return () => window.clearTimeout(timer);
   }, [open, searchable]);
+
+  // The option list always opens at the top (v1.4.2), never at the
+  // scroll position the previous open left behind.
+  useEffect(() => {
+    if (open && listRef.current) listRef.current.scrollTop = 0;
+  }, [open]);
 
   function pick(next: string) {
     onChange(next);
@@ -124,7 +131,7 @@ export default function ModalPicker({
         {filtered.length === 0 ? (
           <p className="px-3 py-2.5 text-center text-sm italic text-muted">Tidak ada hasil</p>
         ) : (
-          <div role="listbox" aria-label={label} className="max-h-[55vh] overflow-y-auto">
+          <div ref={listRef} role="listbox" aria-label={label} className="max-h-[55vh] overflow-y-auto">
             {filtered.map((option) => {
               const isSelected = option.value === value;
               const isPlaceholder = option.value === "";

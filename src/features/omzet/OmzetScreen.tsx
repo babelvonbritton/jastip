@@ -276,6 +276,11 @@ export default function OmzetScreen({
   }
   const [view, setView] = useState<OmzetView>("profit");
   const [trashBounce, setTrashBounce] = useState(0);
+  // Switching sub-menu always starts at the top (v1.4.2, like the
+  // main tabs in BerandaShell).
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [view]);
 
   const ordersById = useMemo(() => new Map(orders.map((o) => [o.id, o])), [orders]);
   // Merged-away invoices are excluded everywhere here, like the
@@ -412,6 +417,9 @@ function ProfitView({
   onPrintModeChange: (next: BatchPrintMode) => void;
 }) {
   const [tab, setTab] = useState<ProfitTab>("current");
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [tab]);
   // The old view defaults to the newest invoice in db order.
   const [currentInvId, setCurrentInvId] = useState<string>(() =>
     invoices.length ? String(invoices[invoices.length - 1].id) : "",
@@ -1291,6 +1299,9 @@ function OpsView({
   const [mode, setMode] = useState<"month" | "batch">(() =>
     meta._opsMode === "batch" ? "batch" : "month",
   );
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [mode]);
   const [batchPages, setBatchPages] = useState(1);
   const [monthPages, setMonthPages] = useState(1);
   // Local copy of every ops record, keyed by month ("2025-03") or
@@ -1628,6 +1639,12 @@ function MutationView({
   useEffect(() => {
     setPages(1);
   }, [rangeMode, monthOffset, filter, debouncedSearch]);
+
+  // Range/filter swaps the list: start at the top (v1.4.2). Month
+  // paging and search typing deliberately do not reset.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [rangeMode, filter]);
 
   const ledger = useMemo(
     () => buildGlobalMutationLedger(invoices, ordersById, buyers),
