@@ -682,6 +682,39 @@ with circle/shadow hidden, zero console errors. Screenshots viewed
 Indonesian wave-nav note; apex HTTPS 200. Shu receives it through
 the user-controlled update banner (Perbarui/Nanti) as usual.
 
+## v1.4.2 — Forms and sub-menus always start at the top (2026-12-20)
+
+Parity follow-up to the old single-file app's v18.17.2 (Rein asked
+for form scroll reset, customer-menu stay, Urutkan, and menu/sub-menu
+scroll reset there; a check of live v1.4.1 showed items 1 and 4 were
+still open here — item 2 already held, item 3 originated here).
+Rein approved applying them live the same evening.
+
+**Form scroll.** Every form uses the shared `Modal`; its body kept
+its scroll position between opens, so a long form (order form)
+reopened at the bottom. `Modal` now resets the body scrollTop when
+opening (one place, all 19 callers), plus a `scrollResetKey` prop
+for in-place content switches (customer profile tabs).
+`ModalPicker`'s option list resets on open too. No autofocus added
+(would pop the mobile keyboard).
+
+**Sub-menu scroll.** Main tabs already reset in BerandaShell;
+sub-menus did not. Window scroll now resets on: Toko
+Pesanan/Customer/Produk + status/pay/batch filters, customer
+alphabet filter, Invoice Daftar/Batch + folder + pay filter, batch
+status filter, Omzet Profit/Operasional/Mutasi + profit tabs + ops
+mode + mutation range/filter. Deliberately excluded, mirroring
+v18.17.2: search typing, sort picker, form section toggles,
+currency switches, mutation month paging.
+
+**Verification.** Typecheck clean; vitest 424/424 (app-update
+fixtures bumped to 1.4.3/1.4.2 per standing rule); root build
+clean, SW cache jastip-v1.4.2, precache 20 assets; Playwright smoke
+19/19 at 390px (`~/workspace/jastip-v1-4-2-smoke.mjs`): order form
+scrolled to bottom (662px), closed, reopened at scrollTop 0;
+profile tab switch resets modal body; 13 menu/sub-menu/filter
+switches each from scrollY 900 landing at 0; zero page errors.
+
 ## v1.4.1 — Beranda leaf pattern stays still at scroll ends (2026-12-14)
 
 Rein reported the static momiji pattern shifting all at once when
