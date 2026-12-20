@@ -682,6 +682,40 @@ with circle/shadow hidden, zero console errors. Screenshots viewed
 Indonesian wave-nav note; apex HTTPS 200. Shu receives it through
 the user-controlled update banner (Perbarui/Nanti) as usual.
 
+## v1.4.3 — Arrived HC status + pipeline connectors (2026-12-20)
+
+Rein added "Arrived HC" to the old single-file app (v18.17.3) and
+asked for it live too, plus a dashboard pipeline change: OTW CS
+and OTW HC were deliberately separated (v1.3.1 removed their
+connector); now they connect with a dashed line, and OTW HC to
+Arrived HC with a solid line.
+
+**Status.** `ARRIVED HC` inserted after `OTW HC`, before
+`DELIVERED`, non-terminal, in OrderStatus/STATUSES/STATUS_LABELS/
+SUBTABS and the OrderCard badge map (bg #ccfbf1, text #0f766e,
+matching old-app b-arrhc). Every surface derives from those
+constants: Toko subtab, order form and Ubah Status pickers,
+status sort priority, activity labels, backup import (an
+v18.17.3 backup now round-trips).
+
+**Pipeline.** Tenth stage "Arrived HC" appended to
+PIPELINE_STAGES; stage definitions carry `linkBefore: "dashed"`
+(only OTW HC), and the connector halves render dashed or solid
+from that flag instead of the old index arithmetic that cut the
+OTW CS-OTW HC link. Clicking the stage opens Toko filtered to
+Arrived HC like every other stage.
+
+**Verification.** Typecheck clean; vitest 424/424 (dashboard
+pipeline test updated to ten stages; app-update fixtures bumped
+to 1.4.4/1.4.3); root build clean, SW cache jastip-v1.4.3;
+Playwright smoke 10/10 at 390px
+(`~/workspace/jastip-v1-4-3-smoke.mjs`): pipeline labels/counts,
+dashed halves on both sides of the OTW CS-OTW HC joint, solid
+halves OTW HC-Arrived HC, stage click filters Toko to the two
+Arrived HC orders, badge colors, zero page errors. Screenshots
+`~/workspace/jastip-v1-4-3-pipeline.png` and
+`~/workspace/jastip-v1-4-3-toko-arrived.png`.
+
 ## v1.4.2 — Forms and sub-menus always start at the top (2026-12-20)
 
 Parity follow-up to the old single-file app's v18.17.2 (Rein asked
