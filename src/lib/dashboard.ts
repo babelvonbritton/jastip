@@ -49,9 +49,16 @@ export interface PipelineStage {
   status: OrderStatus;
   label: string;
   count: number;
+  // Connector from the previous stage: dashed where the flow
+  // branches (OTW CS into the HC leg), solid elsewhere.
+  linkBefore?: "dashed";
 }
 
-export const PIPELINE_STAGES: { status: OrderStatus; label: string }[] = [
+export const PIPELINE_STAGES: {
+  status: OrderStatus;
+  label: string;
+  linkBefore?: "dashed";
+}[] = [
   { status: "UNPURCHASED", label: "Belum Dibeli" },
   { status: "ORDERED", label: "Ordered" },
   { status: "WAITING SELLER", label: "Waiting" },
@@ -60,7 +67,8 @@ export const PIPELINE_STAGES: { status: OrderStatus; label: string }[] = [
   { status: "OTW ID", label: "OTW ID" },
   { status: "WR ID", label: "WR ID" },
   { status: "OTW CS", label: "OTW CS" },
-  { status: "OTW HC", label: "OTW HC" },
+  { status: "OTW HC", label: "OTW HC", linkBefore: "dashed" },
+  { status: "ARRIVED HC", label: "Arrived HC" },
 ];
 
 export interface DashboardStats {

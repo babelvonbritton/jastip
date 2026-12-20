@@ -98,7 +98,7 @@ describe("computeDashboard", () => {
     expect(stats.invoiceBelumLunas).toBe(1); // order 3 unpaid on the invoice
   });
 
-  it("counts the nine pipeline stages, archived excluded", () => {
+  it("counts the ten pipeline stages, archived excluded", () => {
     expect(stats.pipeline.map((s) => s.label)).toEqual([
       "Belum Dibeli",
       "Ordered",
@@ -109,6 +109,7 @@ describe("computeDashboard", () => {
       "WR ID",
       "OTW CS",
       "OTW HC",
+      "Arrived HC",
     ]);
     expect(stats.pipeline[0].count).toBe(1);
     expect(stats.pipeline[1].count).toBe(0);
