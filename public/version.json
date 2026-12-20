@@ -1,4 +1,4 @@
 {
-  "version": "1.4.1",
-  "notes": "Pola daun di Beranda kini tetap diam saat scroll sampai mentok, tidak lagi bergeser mengikuti bilah alamat browser."
+  "version": "1.4.2",
+  "notes": "Form kini selalu dibuka dari field paling atas, dan setiap pindah menu atau sub menu selalu mulai dari atas."
 }
