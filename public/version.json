@@ -1,4 +1,4 @@
 {
-  "version": "1.6.0",
-  "notes": "Menu Customer dan Produk kini punya tombol Export dan Import sendiri: export menghasilkan satu ZIP berisi file JSON dan CSV (foto produk ikut sebagai file gambar), import menerima ZIP, JSON, atau CSV dan meminta keputusanmu dulu untuk data yang sudah ada sebelum apa pun berubah."
+  "version": "1.6.1",
+  "notes": "Kartu Kapasitas Penyimpanan lama diganti Kapasitas Cloud: hanya tampil saat sinkronisasi cloud tersambung, berisi pemakaian asli database dan foto di Neon. Saat sinkronisasi mati, kartu tidak tampil sama sekali. Beranda juga kini punya penunjuk gulir ke bawah di atas navbar selama masih ada isi di bawahnya."
 }
