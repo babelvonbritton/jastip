@@ -1,4 +1,4 @@
 {
-  "version": "1.6.7",
-  "notes": "Catatan akses dan Log Error kini menampilkan 5 terbaru dengan Lihat semua, pencarian, dan Export ZIP (JSON + CSV); keduanya retensi 7 hari. Kartu Kapasitas Cloud lebih ringkas tanpa rincian jumlah record."
+  "version": "1.6.8",
+  "notes": "Catatan akses dan Log Error kini dibatasi maksimal 250 catatan atau 7 hari terakhir, mana yang tercapai lebih dulu."
 }
