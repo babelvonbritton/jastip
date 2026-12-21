@@ -1,4 +1,4 @@
 {
-  "version": "1.6.11",
-  "notes": "Bagian Log Error di Pengaturan lebih ringkas."
+  "version": "1.6.12",
+  "notes": "Ikon Export dan Import kini konsisten dengan menu lain. Foto produk dan pesanan dikompres lebih hemat ruang penyimpanan cloud, dan foto besar dari kamera HP tidak lagi ditolak."
 }
