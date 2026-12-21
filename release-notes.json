@@ -19,5 +19,6 @@
   "1.4.3": "Status pesanan baru: Arrived HC, setelah OTW HC. Alur pesanan aktif di Beranda kini menyambung OTW CS ke OTW HC dengan garis putus-putus, lalu OTW HC ke Arrived HC dengan garis penuh.",
   "1.5.0": "Sinkronisasi cloud kini tersedia di Pengaturan, mati secara default: tidak ada yang berubah sampai kamu menyalakannya sendiri dan masuk dengan Google. Sesudah aktif, data dan preferensi profil tersinkron antar perangkat.",
   "1.5.1": "Error kini selalu tercatat dan bisa didiagnosa: kegagalan sinkronisasi masuk Log Error dengan kode dan detail aman, dan setiap catatan punya tombol Salin detail. Profil toko bawaan perangkat kosong juga tidak akan menimpa profil toko yang sebenarnya saat sinkronisasi pertama diaktifkan. Nama chip akun kini bisa diubah super admin di Kelola akun.",
-  "1.5.2": "Laporan error masuk Google kini menyertakan sebab persis dari Google, supaya kegagalan login mudah didiagnosa dan diperbaiki."
+  "1.5.2": "Laporan error masuk Google kini menyertakan sebab persis dari Google, supaya kegagalan login mudah didiagnosa dan diperbaiki.",
+  "1.5.3": "Waktu pada laporan error dan Log Error kini tampil mengikuti zona waktu perangkat, misalnya WIB. Data yang tersimpan tidak berubah."
 }

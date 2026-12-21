@@ -13,11 +13,27 @@ export interface DiagnosticFields {
   detail?: string;
 }
 
+// Display time in the device timezone; stored timestamps stay UTC
+// ISO in the database, only the presentation is localized.
+export function formatDisplayTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    timeZoneName: "short",
+  }).format(date);
+}
+
 // Formats the diagnostic block exactly as it is copied.
 export function formatDiagnostic(entry: DiagnosticFields): string {
   const lines = [
     `ByShu v${APP_VERSION} — laporan error`,
-    `Waktu: ${entry.at}`,
+    `Waktu: ${formatDisplayTime(entry.at)} (${entry.at})`,
     `Kode: ${entry.code}`,
     `Operasi: ${entry.operation}`,
     `Error: ${entry.errorName}`,
