@@ -42,14 +42,14 @@ describe("cloud usage card", () => {
   it("shows measured figures with real ratios when connected", async () => {
     vi.spyOn(syncEngine, "fetchUsage").mockResolvedValue(usage);
     render(<CloudUsageCard refreshKey={null} />);
-    await waitFor(() => expect(screen.getByText("Database Neon")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Database")).toBeTruthy());
     expect(screen.getByText(/12 MB dari 1 GB/)).toBeTruthy();
     expect(screen.getByText(/Foto \(40 berkas\)/)).toBeTruthy();
     expect(screen.getByText(/250 MB dari 5 GB/)).toBeTruthy();
     expect(screen.getByText(/Pesanan 120 · Customer 30/)).toBeTruthy();
     expect(screen.getByText(/Record terhapus \(tombstone\) 3/)).toBeTruthy();
     expect(screen.getByText(/Konflik belum ditinjau 1/)).toBeTruthy();
-    expect(screen.getByText(/Batas paket Neon Free/)).toBeTruthy();
+    expect(screen.queryByText(/Batas paket/)).toBeNull();
   });
 
   it("shows a copyable error and no figures when the fetch fails", async () => {
@@ -62,7 +62,7 @@ describe("cloud usage card", () => {
       expect(screen.getByText(/SYNC_USAGE/)).toBeTruthy(),
     );
     expect(screen.getByText("Salin detail")).toBeTruthy();
-    expect(screen.queryByText("Database Neon")).toBeNull();
+    expect(screen.queryByText("Database")).toBeNull();
     expect(screen.queryByText(/dari 1 GB/)).toBeNull();
   });
 
