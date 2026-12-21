@@ -682,6 +682,12 @@ with circle/shadow hidden, zero console errors. Screenshots viewed
 Indonesian wave-nav note; apex HTTPS 200. Shu receives it through
 the user-controlled update banner (Perbarui/Nanti) as usual.
 
+## v1.6.7 — Log view-all/export, audit retention, Kapasitas Cloud trim (2026-12-21)
+- Catatan akses + Log Error: 5 newest inline, Lihat semua modal with search, Export ZIP (DEFLATE 9, JSON envelope + CSV). Audit export super-admin only, name chips only, no emails. Error export for everyone who sees Log Error, includes code/operation/detail/app version, local time + UTC ISO.
+- Retention 7 days both: error log already pruned on write, now also on read; audit log had NO retention — Worker daily purge now deletes audit rows older than 7 days and GET /api/admin/audit filters to 7 days (LIMIT 200). Worker redeploy required for the server-side part.
+- Kapasitas Cloud card: per-kind record counts and tombstone/conflict lines removed; Database bar, Foto bar, fetched timestamp remain.
+- Verified: typecheck clean, site 472/472, worker 43/43, root build, Playwright smoke 13/13 at 390px. Deploy run 50772957546 success (afbee0b).
+
 ## v1.6.6 — Empty-state icon centering (2026-12-21)
 - Rein's phone screenshot: Customer empty-state icon sat far left while text centered; same in Produk. Root cause: Tailwind preflight makes svg display:block, so text-center never centered the AppIcon; Pesanan and Arsip already carried mx-auto and were correct.
 - New shared src/components/EmptyState.tsx (icon mx-auto, plain + card variants); migrated Customer, Produk, Pesanan, Arsip. All other empty states audited (invoice, batch, folder, trash, omzet tabs/mutasi, calculator picker, activity, dashboard, customer profile, picker no-results, audit, conflicts, error log) are text-only and already centered.
