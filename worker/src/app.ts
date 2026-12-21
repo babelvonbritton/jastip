@@ -365,6 +365,7 @@ export function createApp(deps: Deps): {
          FROM audit_log l
          LEFT JOIN accounts aa ON aa.email = l.actor_email
          LEFT JOIN accounts ta ON ta.email = l.target_email
+        WHERE l.at >= now() - interval '7 days'
         ORDER BY l.at DESC, l.id DESC LIMIT 200`,
     );
     return json({ audit: rows });

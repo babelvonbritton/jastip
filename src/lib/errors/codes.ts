@@ -41,6 +41,8 @@ export const ERROR_CODES = [
   "EXPORT_PRODUK",
   "IMPORT_CUSTOMER",
   "IMPORT_PRODUK",
+  "EXPORT_AUDIT",
+  "EXPORT_ERROR_LOG",
   "UNKNOWN",
 ] as const;
 
@@ -85,6 +87,8 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   EXPORT_PRODUK: "Gagal export data produk.",
   IMPORT_CUSTOMER: "Gagal import data customer.",
   IMPORT_PRODUK: "Gagal import data produk.",
+  EXPORT_AUDIT: "Gagal export catatan akses.",
+  EXPORT_ERROR_LOG: "Gagal export log error.",
   UNKNOWN: "Terjadi kesalahan yang tidak diketahui.",
 };
 

@@ -6,6 +6,7 @@ export interface PurgeResult {
   conflictsPurged: number;
   sessionsPurged: number;
   mutationsPurged: number;
+  auditPurged: number;
 }
 
 async function count(sql: Sql, text: string, params: unknown[]): Promise<number> {
@@ -15,7 +16,7 @@ async function count(sql: Sql, text: string, params: unknown[]): Promise<number>
 
 // App-level retention, independent of Neon's restore window: trash
 // payload 7 days, tombstone stub 90 days, conflict copies 30 days,
-// expired sessions, mutation dedupe records 30 days.
+// expired sessions, mutation dedupe records 30 days, audit log 7 days.
 export async function runPurge(sql: Sql, now: Date): Promise<PurgeResult> {
   const iso = (msAgo: number) => new Date(now.getTime() - msAgo).toISOString();
   const day = 24 * 3600_000;
@@ -51,5 +52,11 @@ export async function runPurge(sql: Sql, now: Date): Promise<PurgeResult> {
      SELECT count(*)::int AS n FROM d`,
     [iso(30 * day)],
   );
-  return { trashPayloadsPurged, tombstoneStubsPurged, conflictsPurged, sessionsPurged, mutationsPurged };
+  const auditPurged = await count(
+    sql,
+    `WITH d AS (DELETE FROM audit_log WHERE at < $1 RETURNING 1)
+     SELECT count(*)::int AS n FROM d`,
+    [iso(7 * day)],
+  );
+  return { trashPayloadsPurged, tombstoneStubsPurged, conflictsPurged, sessionsPurged, mutationsPurged, auditPurged };
 }

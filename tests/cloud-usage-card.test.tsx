@@ -46,9 +46,9 @@ describe("cloud usage card", () => {
     expect(screen.getByText(/12 MB dari 1 GB/)).toBeTruthy();
     expect(screen.getByText(/Foto \(40 berkas\)/)).toBeTruthy();
     expect(screen.getByText(/250 MB dari 5 GB/)).toBeTruthy();
-    expect(screen.getByText(/Pesanan 120 · Customer 30/)).toBeTruthy();
-    expect(screen.getByText(/Record terhapus \(tombstone\) 3/)).toBeTruthy();
-    expect(screen.getByText(/Konflik belum ditinjau 1/)).toBeTruthy();
+    expect(screen.queryByText(/Pesanan 120/)).toBeNull();
+    expect(screen.queryByText(/tombstone/)).toBeNull();
+    expect(screen.queryByText(/Konflik belum ditinjau/)).toBeNull();
     expect(screen.queryByText(/Batas paket/)).toBeNull();
     expect(screen.getByText(/Diambil/)).toBeTruthy();
   });

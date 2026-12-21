@@ -104,6 +104,21 @@ describe("purge retention", () => {
     expect(alive).toHaveLength(1);
   });
 
+  it("purges audit entries older than 7 days, keeps newer", async () => {
+    const h = await makeHarness();
+    await h.sql.query(
+      `INSERT INTO audit_log (actor_email, action, at) VALUES
+       ('a@example.com', 'account_add', $1),
+       ('a@example.com', 'account_add', $2)`,
+      ["2026-12-13T00:00:00.000Z", "2026-12-20T00:00:00.000Z"],
+    );
+    h.setNow(new Date("2026-12-21T00:00:00.000Z"));
+    const result = await h.app.scheduled();
+    expect(result.auditPurged).toBe(1);
+    const rows = await h.sql.query("SELECT at FROM audit_log");
+    expect(rows).toHaveLength(1);
+  });
+
   it("purges expired sessions", async () => {
     const h = await makeHarness();
     await h.seedSession("helper@example.com", "read_only");

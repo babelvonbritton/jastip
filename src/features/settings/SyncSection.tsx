@@ -23,6 +23,8 @@ import {
   formatDisplayTime,
 } from "@/lib/errors/diagnostics";
 import type { SyncConflictEntry, SyncRole } from "@/lib/sync/types";
+import { downloadBlob } from "@/components/BackupBar";
+import { auditExportRecord, buildLogZip } from "@/lib/logs/export";
 
 const btn =
   "inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-maroon motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] disabled:opacity-60";
@@ -298,14 +300,6 @@ export default function SyncSection({
 const DB_LIMIT_BYTES = 1024 * 1024 * 1024;
 const IMAGE_LIMIT_BYTES = 5 * 1024 * 1024 * 1024;
 
-const KIND_LABELS: Record<string, string> = {
-  order: "Pesanan",
-  buyer: "Customer",
-  product: "Produk",
-  invoice: "Invoice",
-  folder: "Folder",
-  settings: "Pengaturan toko",
-};
 
 // Human byte size for measured figures (binary units, id-ID digits).
 export function formatBytes(bytes: number): string {
@@ -401,8 +395,6 @@ export function CloudUsageCard({
     void load();
   }, [load, refreshKey]);
 
-  const tombstones = usage?.records.reduce((sum, r) => sum + r.tombstone, 0) ?? 0;
-
   return (
     <section className="mb-4 rounded-xl border border-line bg-cream p-4 shadow-sm">
       <h2 className="flex items-center gap-2 text-sm font-bold text-maroon-deep">
@@ -455,26 +447,6 @@ export function CloudUsageCard({
               tidak ditampilkan.
             </p>
           )}
-          <p className="mt-3 text-xs leading-relaxed text-ink2">
-            {usage.records
-              .filter((r) => r.live > 0)
-              .map(
-                (r) =>
-                  `${KIND_LABELS[r.kind] ?? r.kind} ${r.live.toLocaleString("id-ID")}`,
-              )
-              .join(" · ") || "Belum ada record di server"}
-          </p>
-          {tombstones > 0 || usage.conflicts.unresolved > 0 ? (
-            <p className="mt-1 text-xs leading-relaxed text-muted">
-              {tombstones > 0
-                ? `Record terhapus (tombstone) ${tombstones.toLocaleString("id-ID")}`
-                : ""}
-              {tombstones > 0 && usage.conflicts.unresolved > 0 ? " · " : ""}
-              {usage.conflicts.unresolved > 0
-                ? `Konflik belum ditinjau ${usage.conflicts.unresolved.toLocaleString("id-ID")}`
-                : ""}
-            </p>
-          ) : null}
           <p className="mt-2 text-xs leading-relaxed text-muted">
             Diambil {formatDisplayTime(usage.fetched_at)}.
           </p>
@@ -495,6 +467,9 @@ function AccountManagement() {
   const [error, setError] = useState<string | null>(null);
   const [errorDiagnostic, setErrorDiagnostic] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [auditAllOpen, setAuditAllOpen] = useState(false);
+  const [auditQuery, setAuditQuery] = useState("");
+  const [auditExporting, setAuditExporting] = useState(false);
   const [selected, setSelected] = useState<AccountWire | null>(null);
 
   const load = useCallback(async () => {
@@ -523,6 +498,54 @@ function AccountManagement() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const filteredAudit = audit.filter((entry) => {
+    const q = auditQuery.trim().toLowerCase();
+    if (!q) return true;
+    return `${chipName(entry.actor_name)} ${auditText(entry)}`
+      .toLowerCase()
+      .includes(q);
+  });
+
+  // One audit row, shared by the inline list and Lihat semua.
+  function auditRow(entry: AuditWire) {
+    return (
+      <div
+        key={entry.id}
+        className="flex items-start gap-2.5 border-t border-line py-2 text-xs leading-relaxed text-ink2 first:border-t-0"
+      >
+        <NameChip name={chipName(entry.actor_name)} />
+        <span className="min-w-0 flex-1">{auditText(entry)}</span>
+        <span className="shrink-0 text-muted">{formatWhen(entry.at)}</span>
+      </div>
+    );
+  }
+
+  // Exports the audit trail as ZIP (JSON + CSV), name chips only.
+  async function exportAudit() {
+    if (auditExporting) return;
+    setAuditExporting(true);
+    try {
+      const { blob, filename, count } = await buildLogZip(
+        "catatan-akses",
+        audit.map((entry) =>
+          auditExportRecord(
+            entry,
+            chipName(entry.actor_name),
+            entry.target_name ? chipName(entry.target_name) : "",
+            auditText(entry),
+          ),
+        ),
+      );
+      downloadBlob(blob, filename);
+      toast(`Catatan akses diekspor: ${count} catatan (${filename}).`);
+    } catch (err) {
+      syncEngine.reportFailure("EXPORT_AUDIT", "audit.export", err);
+      toast("Gagal export catatan akses. Detail tercatat di Log Error.");
+    } finally {
+      setAuditExporting(false);
+    }
+  }
 
   return (
     <>
@@ -600,20 +623,60 @@ function AccountManagement() {
         {audit.length === 0 ? (
           <p className="mt-2 text-sm text-muted">Belum ada catatan.</p>
         ) : (
-          audit.slice(0, 30).map((entry) => (
-            <div
-              key={entry.id}
-              className="flex items-start gap-2.5 border-t border-line py-2 text-xs leading-relaxed text-ink2 first:border-t-0"
-            >
-              <NameChip name={chipName(entry.actor_name)} />
-              <span className="min-w-0 flex-1">
-                {auditText(entry)}
-              </span>
-              <span className="shrink-0 text-muted">{formatWhen(entry.at)}</span>
+          <>
+            <p className="mt-1 text-xs leading-relaxed text-muted">
+              {audit.length} catatan 7 hari terakhir
+              {audit.length > 5 ? ", menampilkan 5 terbaru" : ""}.
+            </p>
+            {audit.slice(0, 5).map(auditRow)}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {audit.length > 5 ? (
+                <button
+                  type="button"
+                  onClick={() => setAuditAllOpen(true)}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line bg-white px-4 py-2 text-sm font-semibold text-maroon motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+                >
+                  Lihat semua
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => void exportAudit()}
+                disabled={auditExporting}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line bg-white px-4 py-2 text-sm font-semibold text-maroon motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] disabled:opacity-60"
+              >
+                <AppIcon name="download" size={16} />
+                {auditExporting ? "Mengekspor..." : "Export"}
+              </button>
             </div>
-          ))
+          </>
         )}
       </section>
+
+      <Modal
+        open={auditAllOpen}
+        onClose={() => setAuditAllOpen(false)}
+        title="Catatan akses"
+      >
+        <p className="text-xs leading-relaxed text-muted">
+          Semua catatan 7 hari terakhir. Yang lebih lama terhapus otomatis.
+        </p>
+        <input
+          type="search"
+          value={auditQuery}
+          onChange={(e) => setAuditQuery(e.target.value)}
+          placeholder="Cari nama atau aktivitas..."
+          aria-label="Cari catatan akses"
+          className="mt-3 min-h-11 w-full rounded-xl border border-line bg-white px-3.5 text-sm text-ink outline-none focus:border-maroon"
+        />
+        {filteredAudit.length === 0 ? (
+          <p className="py-6 text-center text-sm text-muted">
+            Tidak ada catatan yang cocok.
+          </p>
+        ) : (
+          <div className="mt-1">{filteredAudit.map(auditRow)}</div>
+        )}
+      </Modal>
 
       <AddAccountModal
         open={addOpen}

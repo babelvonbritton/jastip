@@ -28,5 +28,6 @@
   "1.6.3": "Kartu Kapasitas Cloud menampilkan waktu pengambilan data mengikuti zona waktu perangkat.",
   "1.6.4": "Mode gelap diperbaiki menyeluruh: teks, tombol, chip, dan badge kini terbaca jelas di semua menu tanpa mengubah tampilan mode terang.",
   "1.6.5": "Mode hanya lihat kini benar-benar mode lihat: tombol ubah, hapus, pulihkan, dan folder disembunyikan, detail pesanan tidak bisa diedit, dan navbar merata tanpa ruang kosong bekas tombol tambah.",
-  "1.6.6": "Ikon keadaan kosong di menu Customer dan Produk kini sejajar di tengah dengan teksnya."
+  "1.6.6": "Ikon keadaan kosong di menu Customer dan Produk kini sejajar di tengah dengan teksnya.",
+  "1.6.7": "Catatan akses dan Log Error kini menampilkan 5 terbaru dengan Lihat semua, pencarian, dan Export ZIP (JSON + CSV); keduanya retensi 7 hari. Kartu Kapasitas Cloud lebih ringkas tanpa rincian jumlah record."
 }
