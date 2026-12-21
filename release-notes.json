@@ -33,5 +33,6 @@
   "1.6.8": "Catatan akses dan Log Error kini dibatasi maksimal 250 catatan atau 7 hari terakhir, mana yang tercapai lebih dulu.",
   "1.6.9": "Catatan akses kini menyimpan maksimal 500 catatan atau 7 hari terakhir, yang terlama terhapus otomatis. Email akun tampil di Lihat semua catatan akses dan ikut dalam berkas export-nya.",
   "1.6.10": "Pengaturan lebih ringkas: keterangan mekanisme catatan akses dihilangkan.",
-  "1.6.11": "Bagian Log Error di Pengaturan lebih ringkas."
+  "1.6.11": "Bagian Log Error di Pengaturan lebih ringkas.",
+  "1.6.12": "Ikon Export dan Import kini konsisten dengan menu lain. Foto produk dan pesanan dikompres lebih hemat ruang penyimpanan cloud, dan foto besar dari kamera HP tidak lagi ditolak."
 }

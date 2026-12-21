@@ -170,7 +170,7 @@ export default function ExportImportBar({
           disabled={busy !== null}
           className={btn}
         >
-          <AppIcon name="upload" size={16} />
+          <AppIcon name="download" size={16} />
           {busy === "export" ? "Mengexport..." : "Export"}
         </button>
         <button
@@ -181,7 +181,7 @@ export default function ExportImportBar({
           disabled={busy !== null}
           className={btn}
         >
-          <AppIcon name="download" size={16} />
+          <AppIcon name="upload" size={16} />
           {busy === "import" ? "Membaca file..." : "Import"}
         </button>
         <input

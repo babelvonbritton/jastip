@@ -222,7 +222,7 @@ export default function SettingsView({
   async function pickLogo(file: File | undefined) {
     if (!file) return;
     if (file.size > ORDER_PHOTO_MAX_BYTES) {
-      toast("Foto maksimal 4 MB");
+      toast("Foto maksimal 25 MB");
       return;
     }
     const dataUrl = await compressImage(file, 400, 0.9);
