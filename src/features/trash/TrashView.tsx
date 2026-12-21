@@ -329,7 +329,7 @@ export default function TrashView({
           <span className="flex-1 text-xs font-bold text-ink2">
             {items === null ? "Memuat..." : count ? `${count} item di Sampah` : "Sampah kosong"}
           </span>
-          <button
+          <button data-mutation
             type="button"
             onClick={() => void restoreAll()}
             disabled={!count}
@@ -337,7 +337,7 @@ export default function TrashView({
           >
             Pulihkan Semua
           </button>
-          <button
+          <button data-mutation
             type="button"
             onClick={() => setEmptyOpen(true)}
             disabled={!count}
@@ -397,7 +397,7 @@ export default function TrashView({
                             </p>
                           </div>
                           <div className="flex shrink-0 gap-1.5">
-                            <button
+                            <button data-mutation
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -407,7 +407,7 @@ export default function TrashView({
                             >
                               Pulihkan
                             </button>
-                            <button
+                            <button data-mutation
                               type="button"
                               aria-label={`Hapus permanen ${labelFor(item)}`}
                               onClick={(e) => {
@@ -466,7 +466,7 @@ export default function TrashView({
                 : `Sisa ${daysLeft(detailItem)} hari`}
             </p>
             <div className="mt-4 flex justify-end gap-2">
-              <button
+              <button data-mutation
                 type="button"
                 onClick={() => {
                   void restore(detailItem.id).then(() => setDetailId(null));
@@ -475,7 +475,7 @@ export default function TrashView({
               >
                 Pulihkan
               </button>
-              <button
+              <button data-mutation
                 type="button"
                 onClick={() => {
                   setDetailId(null);

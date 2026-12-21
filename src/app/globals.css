@@ -780,6 +780,9 @@ html.dark .nav-item.active { color: var(--color-maroon-deep); }
   }
   .nav-item.active .ni::after { display: none; }
   .nav-fab-slot { display: none; }
+  /* Read-only rail has no FAB: the tab column rises into its
+     space instead of leaving a hole under the logo. */
+  .bottom-nav.no-fab { top: 70px; }
   .fab {
     left: 14px;
     top: 70px;
@@ -1075,7 +1078,16 @@ header.tour-raise { z-index: 610 !important; }
 }
 
 /* Read-only sync role: mutation actions disappear; viewing,
-   printing, and exporting stay available. */
+   printing, and exporting stay available. Edit forms that stay
+   reachable as detail views go inert: fields and picker buttons
+   stop taking taps, section toggles (aria-expanded) still open
+   and close so every value remains viewable. */
 html.read-only-mode [data-mutation] {
   display: none !important;
+}
+html.read-only-mode .mutation-form input,
+html.read-only-mode .mutation-form textarea,
+html.read-only-mode .mutation-form select,
+html.read-only-mode .mutation-form button:not([aria-expanded]) {
+  pointer-events: none;
 }

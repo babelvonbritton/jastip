@@ -19,6 +19,7 @@ import {
   type Product,
 } from "@/lib/orders/types";
 import { orderToSaveInput } from "./saveInput";
+import { useReadOnly } from "@/lib/sync/useReadOnly";
 
 export type OrderFormState =
   | { mode: "add"; buyerId?: number }
@@ -251,9 +252,12 @@ export default function OrderFormModal({
     setSession({ form, nonce: (session?.nonce ?? 0) + 1 });
   }
   const shownForm = form ?? session?.form ?? null;
+  const readOnly = useReadOnly();
   const title =
     shownForm?.mode === "edit"
-      ? "Edit Pesanan"
+      ? readOnly
+        ? "Detail Pesanan"
+        : "Edit Pesanan"
       : shownForm?.mode === "reorder"
         ? `↻ Pesan Ulang: ${shownForm.product.name || shownForm.product.code || "Produk"}`
         : "Tambah Pesanan";
@@ -610,9 +614,10 @@ function OrderFormInner({
   const sortedBuyers = [...buyers].sort((a, b) => (a.name || "").localeCompare(b.name || "", "id"));
 
   return (
-  <form ref={formRef} onSubmit={(event) => void handleSave(event)} className="space-y-3">
+  <form ref={formRef} onSubmit={(event) => void handleSave(event)} className="mutation-form space-y-3">
       <button
         type="button"
+        aria-expanded={allOpen}
         onClick={() =>
           setSections((current) => {
             const next = !Object.values(current).every(Boolean);
@@ -988,9 +993,9 @@ function OrderFormInner({
             )}
           </button>
           <div>
-            <p className="text-[11px] text-muted">Klik untuk upload foto pesanan</p>
+            <p data-mutation className="text-[11px] text-muted">Klik untuk upload foto pesanan</p>
             {photoPreview ? (
-              <button
+              <button data-mutation
                 type="button"
                 onClick={() => {
                   setPhotoPreview("");
@@ -1008,7 +1013,7 @@ function OrderFormInner({
         </div>
       </div>
 
-      <button type="submit" disabled={saving} className={primaryBtn}>
+      <button data-mutation type="submit" disabled={saving} className={primaryBtn}>
         {saving ? "Menyimpan..." : "Simpan Pesanan"}
       </button>
   </form>

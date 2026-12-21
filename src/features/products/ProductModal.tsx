@@ -9,6 +9,7 @@ import { compressImage, ORDER_PHOTO_MAX_BYTES } from "@/lib/orders/images";
 import type { OrdersStore, SaveProductInput } from "@/lib/orders/store";
 import type { Product } from "@/lib/orders/types";
 import { splitProductPrice } from "./products";
+import { useReadOnly } from "@/lib/sync/useReadOnly";
 
 export type ProductFormState = { mode: "add" } | { mode: "edit"; product: Product };
 
@@ -35,6 +36,7 @@ export default function ProductModal({
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
+  const readOnly = useReadOnly();
   const codeRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [code, setCode] = useState("");
@@ -142,8 +144,8 @@ export default function ProductModal({
   }
 
   return (
-    <Modal open={form != null} onClose={onClose} title={form?.mode === "edit" ? "Edit Produk" : "Produk Baru"}>
-      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
+    <Modal open={form != null} onClose={onClose} title={form?.mode === "edit" ? (readOnly ? "Detail Produk" : "Edit Produk") : "Produk Baru"}>
+      <form onSubmit={(e) => void handleSubmit(e)} className="mutation-form space-y-3">
         <div>
           <label className={labelCls} htmlFor="p-code">
             Kode Produk
@@ -267,9 +269,9 @@ export default function ProductModal({
               )}
             </button>
             <div>
-              <p className="text-[11px] text-muted">Klik untuk upload foto produk</p>
+              <p data-mutation className="text-[11px] text-muted">Klik untuk upload foto produk</p>
               {photoPreview ? (
-                <button
+                <button data-mutation
                   type="button"
                   onClick={() => {
                     setPhotoPreview("");
@@ -285,7 +287,7 @@ export default function ProductModal({
             </div>
           </div>
         </div>
-        <button type="submit" disabled={saving} className={primaryBtn}>
+        <button data-mutation type="submit" disabled={saving} className={primaryBtn}>
           Simpan Produk
         </button>
       </form>

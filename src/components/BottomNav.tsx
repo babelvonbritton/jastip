@@ -235,7 +235,7 @@ export default function BottomNav({
 
   useEffect(() => {
     measureDome(true);
-  }, [activeTab, measureDome]);
+  }, [activeTab, readOnly, measureDome]);
 
   useEffect(() => {
     const onResize = () => measureDome(false);
@@ -329,10 +329,10 @@ export default function BottomNav({
         <nav
           ref={navRef}
           aria-label="Navigasi utama"
-          className={`bottom-nav${open ? " menu-open" : ""}`}
+          className={`bottom-nav${open ? " menu-open" : ""}${readOnly ? " no-fab" : ""}`}
         >
           {tabs.slice(0, 2).map(tabButton)}
-          <span className="nav-fab-slot" aria-hidden="true" />
+          {readOnly ? null : <span className="nav-fab-slot" aria-hidden="true" />}
           {tabs.slice(2).map(tabButton)}
           {tabButton(settingTab)}
         </nav>
