@@ -1,4 +1,4 @@
 {
-  "version": "1.6.1",
-  "notes": "Kartu Kapasitas Penyimpanan lama diganti Kapasitas Cloud: hanya tampil saat sinkronisasi cloud tersambung, berisi pemakaian asli database dan foto di Neon. Saat sinkronisasi mati, kartu tidak tampil sama sekali. Beranda juga kini punya penunjuk gulir ke bawah di atas navbar selama masih ada isi di bawahnya."
+  "version": "1.6.2",
+  "notes": "Kartu Kapasitas Cloud lebih ringkas: keterangan batas paket dihilangkan dan label database disederhanakan."
 }
