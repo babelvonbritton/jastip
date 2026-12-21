@@ -30,8 +30,14 @@ export function roleLabel(role: SyncRole | string): string {
   return "Hanya lihat";
 }
 
-// Short name for chips: Google name, else the email local part.
-export function chipName(name: string | null, email?: string): string {
+// Short name for chips: the editable chip name first, then the
+// Google profile name, else the email local part.
+export function chipName(
+  name: string | null,
+  email?: string,
+  chip?: string | null,
+): string {
+  if (chip) return chip;
   if (name) return name;
   if (email) return email.split("@")[0];
   return "Pengguna";
@@ -176,7 +182,7 @@ export default function SyncSection({
           <>
             <div className="my-3.5 h-px bg-line" />
             <NameChip
-              name={chipName(state.account.displayName, state.account.email)}
+              name={chipName(state.account.displayName, state.account.email, state.account.chipName)}
               role={state.account.role}
             />
             {state.account.role === "read_only" ? (
@@ -331,15 +337,13 @@ function AccountManagement() {
         ) : null}
         <div className="mt-1">
           {(accounts ?? []).map((account) => {
-            const locked = account.role === "super_admin";
-            const name = chipName(account.display_name, account.email);
+            const name = chipName(account.display_name, account.email, account.chip_name);
             return (
               <button
                 key={account.email}
                 type="button"
-                disabled={locked}
                 onClick={() => setSelected(account)}
-                className="flex w-full items-center gap-2.5 border-t border-line py-2.5 text-left first:border-t-0 disabled:cursor-default"
+                className="flex w-full items-center gap-2.5 border-t border-line py-2.5 text-left first:border-t-0"
               >
                 <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-teal-brand text-sm font-bold text-white">
                   {name.slice(0, 1).toUpperCase()}
@@ -379,8 +383,8 @@ function AccountManagement() {
         </button>
         <p className={note}>
           Super admin tidak bisa diturunkan atau dicabut dari sini, supaya
-          tidak ada yang terkunci keluar. Mengetuk akun lain membuka pilihan
-          role dan cabut akses.
+          tidak ada yang terkunci keluar. Mengetuk akun membuka nama chip
+          yang bisa diubah, pilihan role, dan cabut akses.
         </p>
       </section>
 
@@ -429,6 +433,10 @@ function auditText(entry: AuditWire): string {
       return `mengubah role ${target} menjadi ${role}`;
     case "account_remove":
       return `mencabut akses ${target}`;
+    case "account_chip":
+      return typeof entry.detail?.chip_name === "string" && entry.detail.chip_name
+        ? `mengubah nama chip ${target} menjadi ${entry.detail.chip_name}`
+        : `mengosongkan nama chip ${target}`;
     case "conflict_apply":
       return "menerapkan versi konflik";
     case "conflict_dismiss":
@@ -545,18 +553,39 @@ function AccountDetailModal({
   onDone: () => void;
 }) {
   const [role, setRole] = useState<"full_access" | "read_only">("read_only");
+  const [chip, setChip] = useState("");
   const [confirmRevoke, setConfirmRevoke] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (account) {
       setRole(account.role === "full_access" ? "full_access" : "read_only");
+      setChip(account.chip_name ?? "");
       setConfirmRevoke(false);
     }
   }, [account]);
 
   if (!account) return null;
-  const name = chipName(account.display_name, account.email);
+  const name = chipName(account.display_name, account.email, account.chip_name);
+  const locked = account.role === "super_admin";
+
+  async function saveChip() {
+    setBusy(true);
+    try {
+      await syncEngine.adminApi().setChipName(account!.email, chip.trim());
+      toast(
+        chip.trim()
+          ? `Nama chip menjadi ${chip.trim()}`
+          : "Nama chip dikosongkan, kembali ke nama Google",
+      );
+      onDone();
+    } catch (err) {
+      syncEngine.reportFailure("SYNC_ADMIN", "sync.admin.chip", err);
+      toast(syncErrorMessage(err, "SYNC_ADMIN"));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function changeRole(next: "full_access" | "read_only") {
     setRole(next);
@@ -596,8 +625,45 @@ function AccountDetailModal({
           ? `Terakhir masuk ${formatWhen(account.last_login_at)}`
           : "Belum pernah masuk"}
       </p>
-      <RolePicker value={role} onChange={(next) => void changeRole(next)} />
-      {confirmRevoke ? (
+      <label
+        htmlFor="chip-name"
+        className="mt-4 block text-xs font-bold uppercase tracking-wide text-muted"
+      >
+        Nama chip
+      </label>
+      <div className="mt-1.5 flex gap-2.5">
+        <input
+          id="chip-name"
+          type="text"
+          value={chip}
+          maxLength={24}
+          onChange={(e) => setChip(e.target.value)}
+          placeholder={chipName(account.display_name, account.email)}
+          aria-label="Nama chip"
+          className="min-h-11 min-w-0 flex-1 rounded-xl border border-line bg-white px-3 py-2 text-sm text-ink outline-none focus:border-maroon"
+        />
+        <button
+          type="button"
+          className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-maroon px-4 py-2 text-sm font-bold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] disabled:opacity-60"
+          disabled={busy || chip.trim() === (account.chip_name ?? "")}
+          onClick={() => void saveChip()}
+        >
+          Simpan
+        </button>
+      </div>
+      <p className="mt-1.5 text-xs leading-relaxed text-muted">
+        Nama pendek yang tampil di chip, catatan akses, dan konflik.
+        Kosongkan untuk kembali ke nama Google.
+      </p>
+      {locked ? (
+        <p className={note}>
+          Super admin: role terkunci dan akses tidak bisa dicabut dari
+          sini, hanya nama chip yang bisa diubah.
+        </p>
+      ) : (
+        <RolePicker value={role} onChange={(next) => void changeRole(next)} />
+      )}
+      {locked ? null : confirmRevoke ? (
         <>
           <p className={note}>
             Cabut akses {name}? Sesi login-nya langsung mati di semua
