@@ -1,4 +1,4 @@
 {
-  "version": "1.5.3",
-  "notes": "Waktu pada laporan error dan Log Error kini tampil mengikuti zona waktu perangkat, misalnya WIB. Data yang tersimpan tidak berubah."
+  "version": "1.5.4",
+  "notes": "Perbaikan upload dan download gambar saat sinkronisasi cloud yang bisa gagal di sebagian browser."
 }
