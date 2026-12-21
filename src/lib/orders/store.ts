@@ -81,6 +81,8 @@ import { invoiceTotals } from "../invoices/totals";
 import { STATUS_LABELS } from "./types";
 import { freezeOrderKurs, freezeOrdersKurs, isLunas, itemSell, recentCutoff, rp, todayLocal } from "./money";
 import { trimToRecent } from "./filters";
+import { syncEngine } from "../sync/engine";
+import { PREF_KEYS } from "../sync/types";
 import {
   archiveCutoff,
   archivableOrders,
@@ -284,6 +286,15 @@ export class OrdersStore {
     await this.ordersRepo.putMany(orders);
   }
 
+  // Read-only enforcement, store layer: every shop-data mutation
+  // refuses while the account is Hanya Lihat, whatever UI path
+  // reached it. Export/print/preferences stay open.
+  private assertWritable(): void {
+    if (syncEngine.isReadOnly()) {
+      throw new UserError("Mode hanya lihat: perubahan tidak diizinkan.");
+    }
+  }
+
   // Runs fn, logging any non-validation failure with its code and
   // operation before rethrowing. The caller still sees the original
   // error; the log write itself never throws.
@@ -477,6 +488,7 @@ export class OrdersStore {
   // handling, photo deletion. Returns warnings (e.g. invoice not found)
   // for the UI to toast.
   async saveOrder(input: SaveOrderInput): Promise<{ order: Order; warnings: string[] }> {
+    this.assertWritable();
     return this.guarded("O01", "order.save", () => this.saveOrderInner(input));
   }
 
@@ -769,6 +781,7 @@ export class OrdersStore {
     input: AddPaymentInput,
     proofB64 = "",
   ): Promise<Order> {
+    this.assertWritable();
     return this.guarded("P01", "payment.add", () => this.addPaymentInner(orderId, input, proofB64));
   }
 
@@ -815,6 +828,7 @@ export class OrdersStore {
   // is marked REVERSED and a REVERSAL entry with the flipped amount is
   // appended, so paid = sum(amount) stays correct.
   async reversePayment(orderId: number, payId: number): Promise<Order> {
+    this.assertWritable();
     return this.guarded("P02", "payment.reverse", () => this.reversePaymentInner(orderId, payId));
   }
 
@@ -852,6 +866,7 @@ export class OrdersStore {
   // trash store with a 7-day expiry; its photo and payment proofs stay
   // in the images store until permanent purge.
   async deleteToTrash(ids: number[]): Promise<void> {
+    this.assertWritable();
     return this.guarded("O02", "order.delete", () => this.deleteToTrashInner(ids));
   }
 
@@ -898,6 +913,7 @@ export class OrdersStore {
   // data, not the trimmed in-memory list, so historical orders
   // outside the 6-month window sync too.
   async saveBuyer(input: SaveBuyerInput): Promise<SaveBuyerResult> {
+    this.assertWritable();
     return this.guarded("B01", "buyer.save", () => this.saveBuyerInner(input));
   }
 
@@ -999,6 +1015,7 @@ export class OrdersStore {
   // its orders are NOT deleted. No fly-to-trash animation in the
   // rebuild (toast only, like the order delete flow).
   async deleteBuyerToTrash(id: number): Promise<void> {
+    this.assertWritable();
     return this.guarded("B02", "buyer.delete", () => this.deleteBuyerToTrashInner(id));
   }
 
@@ -1030,6 +1047,7 @@ export class OrdersStore {
   // modal field) and the lean record (img stays ''). The photo lives
   // in the images store under 'prod-<id>'.
   async saveProduct(input: SaveProductInput): Promise<SaveProductResult> {
+    this.assertWritable();
     return this.guarded("UNKNOWN", "product.save", () => this.saveProductInner(input));
   }
 
@@ -1111,6 +1129,7 @@ export class OrdersStore {
   // img stripped from the trashed copy; its photo stays in the images
   // store until permanent purge. Its orders are NOT deleted.
   async deleteProductToTrash(id: number): Promise<void> {
+    this.assertWritable();
     return this.guarded("UNKNOWN", "product.delete", () => this.deleteProductToTrashInner(id));
   }
 
@@ -1138,6 +1157,7 @@ export class OrdersStore {
   // changes get a statusLog entry ('Bulk update') and a write; frozen
   // invoice snapshots follow the new status.
   async applyBulkStatus(ids: number[], newStatus: OrderStatus): Promise<{ changed: number }> {
+    this.assertWritable();
     return this.guarded("O01", "order.bulkStatus", () => this.applyBulkStatusInner(ids, newStatus));
   }
 
@@ -1200,6 +1220,7 @@ export class OrdersStore {
   // version: no invoice freeze, no photo delete — both would make
   // the archive irreversible).
   async archiveOrders(ids: number[]): Promise<{ archived: number }> {
+    this.assertWritable();
     return this.guarded("ARCHIVE", "order.archive", () =>
       this.withProgress(() => this.archiveOrdersInner(ids)),
     );
@@ -1236,6 +1257,7 @@ export class OrdersStore {
   }
 
   async unarchiveOrders(ids: number[]): Promise<{ restored: number }> {
+    this.assertWritable();
     return this.guarded("ARCHIVE", "order.unarchive", () => this.unarchiveOrdersInner(ids));
   }
 
@@ -1269,6 +1291,7 @@ export class OrdersStore {
   // operation still blocks the UI while it runs, and the old app
   // showed the same staged overlay for it).
   async archiveOldOrders(): Promise<{ archived: number; cutoff: string }> {
+    this.assertWritable();
     return this.guarded("ARCHIVE", "order.archiveOld", () =>
       this.withProgress(() => this.archiveOldOrdersInner()),
     );
@@ -1336,6 +1359,7 @@ export class OrdersStore {
   // stops offering proof thumbnails. Order and payment records
   // themselves are untouched.
   async cleanupOldPhotos(scan: OldPhotoScan): Promise<{ orderPhotos: number; proofs: number }> {
+    this.assertWritable();
     return this.guarded("CLEANUP", "photo.cleanup", () =>
       this.withProgress(() => this.cleanupOldPhotosInner(scan)),
     );
@@ -1403,6 +1427,7 @@ export class OrdersStore {
   // invoice that still holds them, so an order belongs to exactly one
   // invoice. Returns the saved invoice.
   async createInvoice(input: SaveInvoiceInput): Promise<InvoiceRef> {
+    this.assertWritable();
     return this.guarded("I01", "invoice.create", () => this.createInvoiceInner(input));
   }
 
@@ -1416,12 +1441,13 @@ export class OrdersStore {
     const buyer = buyers.find((b) => b.id === input.buyerId);
     if (!buyer) throw new Error("Pilih customer!");
     if (input.orderIds.length === 0) throw new Error("Pilih minimal 1 pesanan!");
-    const invNo = this.nextInvNo(invoices);
-    meta.nextInvId = invNo + 1;
+    const syncIds = syncEngine.nextInvoiceIds();
+    const invNo = syncIds?.invNo ?? this.nextInvNo(invoices);
+    meta.nextInvId = Math.max(meta.nextInvId, invNo + 1);
     const now = new Date();
     const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
     const inv: InvoiceRef = {
-      id: invoices.length ? Math.max(...invoices.map((x) => x.id)) + 1 : 1,
+      id: syncIds?.id ?? (invoices.length ? Math.max(...invoices.map((x) => x.id)) + 1 : 1),
       invNo,
       buyerId: buyer.id,
       buyerName: buyer.name,
@@ -1474,6 +1500,7 @@ export class OrdersStore {
   // The old kursJual is dropped — an invoice always follows the
   // per-order custom kurs or the general setting.
   async updateInvoice(id: number, input: SaveInvoiceInput): Promise<InvoiceRef> {
+    this.assertWritable();
     return this.guarded("I03", "invoice.update", () => this.updateInvoiceInner(id, input));
   }
 
@@ -1560,6 +1587,7 @@ export class OrdersStore {
   // unlinked (invNo cleared, 🛒 batch marker) and remembered in the
   // trash entry so a restore can re-link the ones still un-invoiced.
   async deleteInvoiceToTrash(id: number): Promise<void> {
+    this.assertWritable();
     return this.guarded("I02", "invoice.delete", () => this.deleteInvoiceToTrashInner(id));
   }
 
@@ -1626,6 +1654,7 @@ export class OrdersStore {
   // Restore one trashed item. Returns false when the live record
   // already exists (nothing restored) or the entry is unknown.
   async restoreTrash(id: string): Promise<boolean> {
+    this.assertWritable();
     return this.guarded("S01", "trash.restore", () => this.restoreTrashInner(id));
   }
 
@@ -1725,6 +1754,7 @@ export class OrdersStore {
   }
 
   async restoreAllTrash(): Promise<number> {
+    this.assertWritable();
     return this.guarded("S01", "trash.restoreAll", async () => {
       const ids = (await this.trashRepo.listAll()).map((e) => e.id);
       let restored = 0;
@@ -1738,6 +1768,7 @@ export class OrdersStore {
   }
 
   async deleteTrashForever(id: string): Promise<void> {
+    this.assertWritable();
     return this.guarded("S01", "trash.deleteForever", () =>
       this.deleteTrashForeverInner(id),
     );
@@ -1764,6 +1795,7 @@ export class OrdersStore {
   }
 
   async emptyTrash(): Promise<number> {
+    this.assertWritable();
     return this.guarded("S01", "trash.empty", async () => {
       const ids = (await this.trashRepo.listAll()).map((e) => e.id);
       for (const id of ids) await this.deleteTrashForeverInner(id);
@@ -1777,6 +1809,7 @@ export class OrdersStore {
   // (folderId null = at root).
 
   async createFolder(name: string): Promise<InvoiceFolder> {
+    this.assertWritable();
     return this.guarded("I01", "folder.create", async () => {
       const trimmed = name.trim();
       if (!trimmed) throw new UserError("Nama folder tidak boleh kosong.");
@@ -1794,6 +1827,7 @@ export class OrdersStore {
   }
 
   async renameFolder(id: number, name: string): Promise<void> {
+    this.assertWritable();
     return this.guarded("I01", "folder.rename", async () => {
       const trimmed = name.trim();
       if (!trimmed) throw new UserError("Nama folder tidak boleh kosong.");
@@ -1817,6 +1851,7 @@ export class OrdersStore {
   // back to root first, and their ids are remembered in the trash
   // entry so a restore can re-file the ones still at root.
   async deleteFolderToTrash(id: number): Promise<void> {
+    this.assertWritable();
     return this.guarded("I02", "folder.delete", async () => {
       const folders = await this.foldersRepo.listAll();
       const folder = folders.find((f) => f.id === id);
@@ -1845,6 +1880,7 @@ export class OrdersStore {
   }
 
   async moveInvoiceToFolder(invId: number, folderId: number | null): Promise<void> {
+    this.assertWritable();
     return this.guarded("I03", "invoice.folder", async () => {
       const invoices = await this.invoicesRepo.listAll();
       const inv = invoices.find((x) => x.id === invId);
@@ -1868,6 +1904,7 @@ export class OrdersStore {
   // UserErrors (toast, not logged); a mid-write failure is MERGE.
   // Undo (old merge snapshot) is NOT ported — see STAGE_LOG.
   async mergeInvoices(targetId: number, sourceId: number): Promise<InvoiceRef> {
+    this.assertWritable();
     return this.guarded("MERGE", "invoice.merge", () =>
       this.mergeInvoicesInner(targetId, sourceId),
     );
@@ -1945,6 +1982,7 @@ export class OrdersStore {
   // field means "don't change it". Merged invoices are skipped; a
   // write failure is BATCHMOVE (old catalog L3476).
   async moveInvoicesBatch(ids: number[], newBatch: string, newMonth: string): Promise<number> {
+    this.assertWritable();
     return this.guarded("BATCHMOVE", "invoice.batchMove", async () => {
       const invoices = await this.invoicesRepo.listAll();
       const updated: InvoiceRef[] = [];
@@ -1998,6 +2036,7 @@ export class OrdersStore {
     originalDiskon: number;
     originalManualPrice: number | null;
   }): Promise<InvoiceRef> {
+    this.assertWritable();
     return this.guarded("I01", "invoice.split", () => this.splitInvoiceInner(input));
   }
 
@@ -2038,13 +2077,14 @@ export class OrdersStore {
     }
     const newBatch = input.batch.trim();
     if (!newBatch) throw new UserError("Isi Nama Batch untuk invoice baru!");
-    const invNo = this.nextInvNo(invoices);
-    meta.nextInvId = invNo + 1;
+    const syncIds = syncEngine.nextInvoiceIds();
+    const invNo = syncIds?.invNo ?? this.nextInvNo(invoices);
+    meta.nextInvId = Math.max(meta.nextInvId, invNo + 1);
     const now = new Date();
     const month =
       input.month || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
     const newInv: InvoiceRef = {
-      id: invoices.length ? Math.max(...invoices.map((x) => x.id)) + 1 : 1,
+      id: syncIds?.id ?? (invoices.length ? Math.max(...invoices.map((x) => x.id)) + 1 : 1),
       invNo,
       buyerId: buyer.id,
       buyerName: buyer.name,
@@ -2111,6 +2151,7 @@ export class OrdersStore {
   // Bayar Ongkir (old addOngkirPayment): appends a COMPLETED ongkir
   // payment, dated today. Returns the updated invoice.
   async addOngkirPayment(invId: number, amount: number, note: string): Promise<InvoiceRef> {
+    this.assertWritable();
     return this.guarded("P01", "invoice.ongkirPayment", () => this.addOngkirPaymentInner(invId, amount, note));
   }
 
@@ -2150,6 +2191,7 @@ export class OrdersStore {
 
   // Remove one ongkir payment (old deleteOngkirPayment).
   async deleteOngkirPayment(invId: number, payId: number): Promise<InvoiceRef> {
+    this.assertWritable();
     return this.guarded("P02", "invoice.ongkirPayment.delete", () => this.deleteOngkirPaymentInner(invId, payId));
   }
 
@@ -2251,6 +2293,7 @@ export class OrdersStore {
   // Storage.saveMeta() after each keystroke. The screen keeps its own
   // local copy for display, so no refresh is needed after a save.
   async saveOps(mode: "month" | "batch", key: string, ops: OpsEntry): Promise<void> {
+    this.assertWritable();
     const meta = await this.metaRepo.getMeta();
     if (mode === "batch") meta.opsBatch[key] = ops;
     else meta.ops[key] = ops;
@@ -2260,6 +2303,7 @@ export class OrdersStore {
   // OpsManager.setOpsMode: the Per Bulan / Per Batch toggle survives
   // a reload because it is stored in meta, like the old _opsMode.
   async saveOpsMode(mode: string): Promise<void> {
+    this.assertWritable();
     const meta = await this.metaRepo.getMeta();
     meta._opsMode = mode;
     await this.metaRepo.putMeta(meta);
@@ -2272,6 +2316,10 @@ export class OrdersStore {
   // Merge a settings patch into meta.settings (profile, kurs, dark
   // mode) and return the saved settings.
   async saveSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
+    const shopKeys = Object.keys(patch).filter(
+      (k) => !(PREF_KEYS as readonly string[]).includes(k) && k !== "lastBackup",
+    );
+    if (shopKeys.length > 0) this.assertWritable();
     return this.guarded("T01", "settings.save", () => this.saveSettingsInner(patch));
   }
 
@@ -2293,6 +2341,7 @@ export class OrdersStore {
   // Store the shop logo (already compressed by the caller, 400px /
   // 0.9 like the old app); the invoice paper reads meta.logoData.
   async saveLogo(dataUrl: string): Promise<void> {
+    this.assertWritable();
     return this.guarded("T01", "settings.saveLogo", () => this.saveLogoInner(dataUrl));
   }
 
@@ -2396,7 +2445,9 @@ export class OrdersStore {
   // to 1. Settings, kurs, logo and ops survive in meta, so the next
   // load starts empty again.
   async clearAllData(): Promise<void> {
-    return this.guarded("S01", "data.wipe", () => this.clearAllDataInner());
+    this.assertWritable();
+    await this.guarded("S01", "data.wipe", () => this.clearAllDataInner());
+    await syncEngine.notifyDatasetReplaced().catch(() => undefined);
   }
 
   private async clearAllDataInner(): Promise<void> {
@@ -2447,9 +2498,12 @@ export class OrdersStore {
   }
 
   async restoreMerge(data: LegacyBackupData): Promise<RestoreResult> {
-    return this.guarded("D03", "restore.merge", () =>
+    this.assertWritable();
+    const result = await this.guarded("D03", "restore.merge", () =>
       this.withProgress(() => this.restoreMergeInner(data)),
     );
+    await syncEngine.notifyDatasetMerged().catch(() => undefined);
+    return result;
   }
 
   private async restoreMergeInner(data: LegacyBackupData): Promise<RestoreResult> {
@@ -2735,9 +2789,12 @@ export class OrdersStore {
   }
 
   async restoreReplace(data: LegacyBackupData): Promise<RestoreResult> {
-    return this.guarded("D03", "restore.replace", () =>
+    this.assertWritable();
+    const result = await this.guarded("D03", "restore.replace", () =>
       this.withProgress(() => this.restoreReplaceInner(data)),
     );
+    await syncEngine.notifyDatasetReplaced().catch(() => undefined);
+    return result;
   }
 
   // Replace clears everything first (settings, kurs and logo survive,

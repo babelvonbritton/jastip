@@ -22,6 +22,7 @@ import type { OrdersData, OrdersStore } from "@/lib/orders/store";
 import { PRIVACY_PAGE, TERMS_PAGE, type LegalPage } from "./legal";
 import RestoreSection from "./RestoreSection";
 import ErrorLogSection from "./ErrorLogSection";
+import SyncSection from "./SyncSection";
 
 const inputCls =
   "min-h-11 w-full rounded-lg border border-line bg-cream px-3 py-2 text-sm text-ink outline-none motion-safe:transition-all motion-safe:duration-150 focus:border-maroon focus:shadow-[0_0_0_3px_rgba(124,45,18,0.15)]";
@@ -427,6 +428,8 @@ export default function SettingsView({
             </button>
           ) : null}
         </Section>
+
+        <SyncSection onRefresh={onRefresh} />
 
         <Section title="Info Toko" icon="user" dirty={profileDirty}>
           <div className="mb-3 flex items-center gap-3">

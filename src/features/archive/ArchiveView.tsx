@@ -249,7 +249,7 @@ export default function ArchiveView({
                         Diarsipkan {o.archivedAt ? shortDate(o.archivedAt) : "—"}
                       </p>
                     </div>
-                    <button
+                    <button data-mutation
                       type="button"
                       aria-label={`Batalkan arsip ${o.code || o.name || "pesanan"}`}
                       onClick={() => void unarchive(o.id, o.code || o.name || "")}

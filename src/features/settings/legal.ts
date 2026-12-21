@@ -17,15 +17,15 @@ export interface LegalPage {
 export const PRIVACY_PAGE: LegalPage = {
   title: "Kebijakan Privasi",
   intro:
-    "Aplikasi ini menyimpan semua data di perangkatmu sendiri. Tidak ada akun, tidak ada server, dan tidak ada data yang dikirim ke mana pun.",
+    "Aplikasi ini menyimpan data di perangkatmu sendiri. Sinkronisasi cloud bersifat pilihan dan mati secara default; selama mati, tidak ada akun dan tidak ada data yang dikirim ke mana pun.",
   sections: [
     {
       heading: "Data tersimpan di perangkatmu",
-      body: "Pesanan, invoice, pembeli, produk, dan foto hanya tersimpan di browser perangkatmu (IndexedDB). Aplikasi tidak mengirim data apa pun ke server, karena memang tidak ada server yang dihubungi.",
+      body: "Pesanan, invoice, pembeli, produk, dan foto tersimpan di browser perangkatmu (IndexedDB). Selama sakelar Sinkronisasi cloud di Pengaturan mati, aplikasi tidak menghubungi server sama sekali.",
     },
     {
-      heading: "Tanpa akun, tanpa pelacakan",
-      body: "Tidak perlu daftar atau masuk dengan akun apa pun. Aplikasi tidak memakai pelacak, iklan, atau analitik pihak ketiga, dan tidak mengumpulkan data pemakaian.",
+      heading: "Sinkronisasi cloud (pilihan)",
+      body: "Bila kamu menyalakan Sinkronisasi cloud dan masuk dengan Google, data toko dan preferensi profilmu disalin ke database cloud milik toko (Neon, region Singapore) supaya tersinkron antar perangkat. Hanya akun Google yang terdaftar yang bisa masuk. Mematikan sakelar menghentikan sinkronisasi di perangkat itu; data lokal tetap utuh. Aplikasi tidak memakai pelacak, iklan, atau analitik pihak ketiga.",
     },
     {
       heading: "Backup ada di tanganmu",
@@ -33,7 +33,7 @@ export const PRIVACY_PAGE: LegalPage = {
     },
     {
       heading: "Foto",
-      body: "Foto pesanan dan produk tersimpan lokal bersama datamu. Menghapus pesanan atau produk juga menghapus fotonya (atau lewat Sampah sesuai masa retensi yang kamu atur).",
+      body: "Foto pesanan dan produk tersimpan lokal bersama datamu, dan ikut terunggah hanya bila Sinkronisasi cloud kamu nyalakan. Menghapus pesanan atau produk juga menghapus fotonya (atau lewat Sampah sesuai masa retensi).",
     },
     {
       heading: "Perubahan kebijakan",
@@ -57,7 +57,7 @@ export const TERMS_PAGE: LegalPage = {
     },
     {
       heading: "Backup tanggung jawabmu",
-      body: "Karena data hanya ada di perangkatmu, kehilangan perangkat atau menghapus data browser bisa menghilangkan datamu. Buat backup ZIP secara berkala dan simpan di tempat yang aman.",
+      body: "Data utamamu ada di perangkatmu; kehilangan perangkat atau menghapus data browser bisa menghilangkan datamu bila Sinkronisasi cloud tidak aktif. Buat backup ZIP secara berkala dan simpan di tempat yang aman.",
     },
     {
       heading: "Jangan bagikan backup sembarangan",

@@ -7,11 +7,18 @@ let dbName = 0;
 // Every index the v13 schema declares must exist and must answer the
 // query it was declared for. Granular, not coarse: the old schema had
 // primary keys only.
-describe("JastipDB v13 granular indexes", () => {
+describe("JastipDB v14 granular indexes", () => {
   it("declares the indexes each query needs", async () => {
     const db = new JastipDatabase(`jastip-index-test-${++dbName}`);
     await db.open();
-    expect(db.verno).toBe(13);
+    expect(db.verno).toBe(14);
+    // Cloud-sync tables (v1.5.0): outbox FIFO, unresolved conflicts.
+    expect(db.outbox.schema.indexes.map((i) => i.name)).toEqual(
+      expect.arrayContaining(["kind", "queuedAt"]),
+    );
+    expect(db.conflicts.schema.indexes.map((i) => i.name)).toEqual(
+      expect.arrayContaining(["resolvedAt"]),
+    );
     // The durable error log (v0.9.0): newest-first listing and the
     // 7-day purge both run through these indexes.
     expect(db.errorLog.schema.indexes.map((i) => i.name)).toEqual(

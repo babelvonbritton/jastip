@@ -247,7 +247,7 @@ export default function ProductsView({
                     <AppIcon name="refresh" size={14} />
                     Pesan Ulang
                   </button>
-                  <button
+                  <button data-mutation
                     type="button"
                     onClick={() => void askDelete(p)}
                     className={`${btnSm} bg-red-50 text-red-600`}

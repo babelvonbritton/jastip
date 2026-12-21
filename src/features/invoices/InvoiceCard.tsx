@@ -96,7 +96,7 @@ export default function InvoiceCard({
                 <circle cx="12" cy="12" r="3" />
               </svg>
             </button>
-            <button
+            <button data-mutation
               type="button"
               aria-label={`Edit invoice #INV${inv.invNo}`}
               onClick={onEdit}
@@ -114,7 +114,7 @@ export default function InvoiceCard({
             >
               <AppIcon name="moreVertical" size={15} />
             </button>
-            <button
+            <button data-mutation
               type="button"
               aria-label={`Hapus invoice #INV${inv.invNo}`}
               onClick={onDelete}

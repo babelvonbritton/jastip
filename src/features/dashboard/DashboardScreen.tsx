@@ -11,6 +11,8 @@ import type { OrdersData, OrdersStore } from "@/lib/orders/store";
 import type { Order, OrderStatus, PayFilter, StatusFilter } from "@/lib/orders/types";
 import { activityDotClass } from "./ActivityListView";
 import MomijiField from "./MomijiField";
+import { syncEngine } from "@/lib/sync/engine";
+import { useSyncState } from "@/lib/sync/useSyncState";
 
 // Beranda dashboard (v1.3.0): the shop summary home. Every stat is
 // a shortcut to its filtered data; the momiji field mounts only
@@ -54,6 +56,8 @@ export default function DashboardScreen({
     [orders, invoices, kursJual, kursBeli],
   );
   const pipelineScroll = useScrollEdges();
+  const syncState = useSyncState();
+  const syncOn = syncState.phase !== "off";
   const batchSectionRef = useRef<HTMLDivElement>(null);
 
   const shopName = meta.settings.name || "Jastip";
@@ -139,6 +143,27 @@ export default function DashboardScreen({
                 {shopName} · {dateLabel}
               </p>
             </div>
+            {syncOn ? (
+              <button
+                type="button"
+                onClick={() => void syncEngine.syncNow(true)}
+                aria-label="Sinkronkan sekarang"
+                title="Sinkronkan sekarang"
+                className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line bg-cream text-maroon motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-95"
+              >
+                <AppIcon
+                  name="refresh"
+                  size={18}
+                  className={syncState.phase === "syncing" ? "animate-spin" : ""}
+                />
+                {syncState.queueCount > 0 || syncState.conflictCount > 0 ? (
+                  <span
+                    aria-label="Ada antrean atau konflik"
+                    className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-amber ring-2 ring-cream"
+                  />
+                ) : null}
+              </button>
+            ) : null}
             <button
               type="button"
               data-tour="gear"
