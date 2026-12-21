@@ -1,0 +1,38 @@
+export interface Env {
+  SYNC_ENABLED?: string;
+  SUPER_ADMIN_EMAILS?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  DATABASE_URL?: string;
+  AWS_ENDPOINT_URL_S3?: string;
+  AWS_ACCESS_KEY_ID?: string;
+  AWS_SECRET_ACCESS_KEY?: string;
+  AWS_REGION?: string;
+  S3_BUCKET?: string;
+  ID_BLOCK_SIZE?: string;
+}
+
+// Sync stays fully dormant until the flag is on and every required
+// secret/var is present, so a deploy before Neon/OAuth are ready
+// cannot disturb the live website.
+export function syncEnabled(env: Env): boolean {
+  return (
+    env.SYNC_ENABLED === "true" &&
+    !!env.DATABASE_URL &&
+    !!env.GOOGLE_CLIENT_ID &&
+    !!env.GOOGLE_CLIENT_SECRET &&
+    superAdminEmails(env).length > 0
+  );
+}
+
+export function superAdminEmails(env: Env): string[] {
+  return (env.SUPER_ADMIN_EMAILS ?? "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+export function idBlockSize(env: Env): number {
+  const n = Number(env.ID_BLOCK_SIZE ?? "1000");
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 1000;
+}

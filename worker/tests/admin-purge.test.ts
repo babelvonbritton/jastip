@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+import { item, makeHarness, jsonOf } from "./helpers";
+
+describe("account management", () => {
+  it("role change takes effect on the next request", async () => {
+    const h = await makeHarness();
+    const admin = await h.seedSession("rein@example.com", "super_admin");
+    const helper = await h.seedSession("helper@example.com", "full_access");
+    expect((await h.push(helper, "device-h", 1, [item()])).status).toBe(200);
+    const patch = await h.call("PATCH", "/api/admin/accounts", {
+      cookie: admin,
+      body: { email: "helper@example.com", role: "read_only" },
+    });
+    expect(patch.status).toBe(200);
+    expect((await h.push(helper, "device-h", 1, [item({ id: 2 })])).status).toBe(403);
+    const me = await h.call("GET", "/api/auth/me", { cookie: helper });
+    expect((await jsonOf(me)).role).toBe("read_only");
+  });
+
+  it("removing an account revokes its sessions immediately", async () => {
+    const h = await makeHarness();
+    const admin = await h.seedSession("rein@example.com", "super_admin");
+    const helper = await h.seedSession("helper@example.com", "full_access");
+    expect((await h.call("GET", "/api/auth/me", { cookie: helper })).status).toBe(200);
+    const del = await h.call("DELETE", "/api/admin/accounts", {
+      cookie: admin,
+      body: { email: "helper@example.com" },
+    });
+    expect(del.status).toBe(200);
+    expect((await h.call("GET", "/api/auth/me", { cookie: helper })).status).toBe(401);
+  });
+
+  it("super admins seeded by env cannot be demoted or removed", async () => {
+    const h = await makeHarness();
+    const admin = await h.seedSession("rein@example.com", "super_admin");
+    await h.seedSession("shu@example.com", "super_admin");
+    const patch = await h.call("PATCH", "/api/admin/accounts", {
+      cookie: admin,
+      body: { email: "shu@example.com", role: "read_only" },
+    });
+    expect(patch.status).toBe(409);
+    const del = await h.call("DELETE", "/api/admin/accounts", {
+      cookie: admin,
+      body: { email: "shu@example.com" },
+    });
+    expect(del.status).toBe(409);
+  });
+
+  it("non-super-admins cannot manage accounts; changes are audited", async () => {
+    const h = await makeHarness();
+    const admin = await h.seedSession("rein@example.com", "super_admin");
+    const helper = await h.seedSession("helper@example.com", "full_access");
+    const forbidden = await h.call("GET", "/api/admin/accounts", { cookie: helper });
+    expect(forbidden.status).toBe(403);
+    await h.call("POST", "/api/admin/accounts", {
+      cookie: admin,
+      body: { email: "second@example.com", role: "full_access" },
+    });
+    const audit = await h.sql.query<{ action: string; target_email: string }>(
+      "SELECT action, target_email FROM audit_log",
+    );
+    expect(audit).toEqual([{ action: "account_add", target_email: "second@example.com" }]);
+  });
+});
+
+describe("purge retention", () => {
+  it("purges trash payload at 7d, stub at 90d, conflicts at 30d, keeps the rest", async () => {
+    const h = await makeHarness();
+    const a = await h.seedSession("shu@example.com", "super_admin");
+    await h.push(a, "device-a", 1, [
+      item({ id: 1, updated_at: "2026-12-21T01:00:00.000Z", deleted: true, payload: { id: 1 } }),
+      item({ id: 2, updated_at: "2026-12-21T01:00:00.000Z", payload: { id: 2 } }),
+    ]);
+    await h.sql.query(
+      `INSERT INTO conflicts (kind, record_id, winning_rev, server_seq, created_at)
+       VALUES ('order', 2, 1, 999, $1)`,
+      ["2026-12-21T00:00:00.000Z"],
+    );
+
+    h.setNow(new Date("2026-12-27T00:00:00.000Z"));
+    let result = await h.app.scheduled();
+    expect(result.trashPayloadsPurged).toBe(0);
+    expect(result.conflictsPurged).toBe(0);
+
+    h.setNow(new Date("2026-12-29T00:00:00.000Z"));
+    result = await h.app.scheduled();
+    expect(result.trashPayloadsPurged).toBe(1);
+    expect(result.tombstoneStubsPurged).toBe(0);
+    const stub = await h.sql.query<{ payload: unknown; deleted: boolean }>(
+      "SELECT payload, deleted FROM records WHERE kind = 'order' AND id = 1",
+    );
+    expect(stub[0].payload).toBeNull();
+    expect(stub[0].deleted).toBe(true);
+
+    h.setNow(new Date("2027-01-21T00:00:00.000Z"));
+    result = await h.app.scheduled();
+    expect(result.conflictsPurged).toBe(1);
+    expect(result.tombstoneStubsPurged).toBe(0);
+
+    h.setNow(new Date("2027-03-25T00:00:00.000Z"));
+    result = await h.app.scheduled();
+    expect(result.tombstoneStubsPurged).toBe(1);
+    const alive = await h.sql.query("SELECT id FROM records WHERE kind = 'order' AND id = 2");
+    expect(alive).toHaveLength(1);
+  });
+
+  it("purges expired sessions", async () => {
+    const h = await makeHarness();
+    await h.seedSession("helper@example.com", "read_only");
+    h.setNow(new Date("2027-06-01T00:00:00.000Z"));
+    const result = await h.app.scheduled();
+    expect(result.sessionsPurged).toBe(1);
+  });
+});
+
+describe("attribution display names", () => {
+  it("audit API carries name chips, preferring the Google profile name", async () => {
+    const h = await makeHarness();
+    const admin = await h.seedSession("rein@example.com", "super_admin");
+    await h.sql.query("UPDATE accounts SET display_name = 'Rein K.' WHERE email = 'rein@example.com'");
+    await h.call("POST", "/api/admin/accounts", {
+      cookie: admin,
+      body: { email: "helper@example.com", role: "read_only" },
+    });
+    const res = await h.call("GET", "/api/admin/audit", { cookie: admin });
+    expect(res.status).toBe(200);
+    const audit = (await jsonOf(res)).audit as Record<string, unknown>[];
+    expect(audit[0].actor_name).toBe("Rein K.");
+    expect(audit[0].target_name).toBe("helper");
+    const helper = await h.seedSession("helper@example.com", "read_only");
+    expect((await h.call("GET", "/api/admin/audit", { cookie: helper })).status).toBe(403);
+  });
+});

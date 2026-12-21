@@ -1,0 +1,451 @@
+import type { Sql } from "./db/types";
+import { idBlockSize, superAdminEmails, syncEnabled, type Env } from "./env";
+import { cookie, error, json, parseCookies, readJson } from "./http";
+import { randomToken } from "./crypto";
+import { exchangeCode, googleAuthUrl, verifyIdToken } from "./auth/google";
+import {
+  SESSION_COOKIE,
+  createSession,
+  effectiveRole,
+  lookupSession,
+  revokeSession,
+  type Role,
+  type SessionUser,
+} from "./auth/session";
+import { applyPush, validateItem } from "./sync/push";
+import { pullDelta } from "./sync/pull";
+import { ID_KINDS, allocateIdBlock } from "./sync/ids";
+import { presignS3 } from "./s3";
+import { runPurge, type PurgeResult } from "./purge";
+
+export interface Deps {
+  env: Env;
+  sql: Sql;
+  fetchImpl?: typeof fetch;
+  now?: () => Date;
+}
+
+interface Ctx {
+  req: Request;
+  url: URL;
+  env: Env;
+  sql: Sql;
+  fetchImpl: typeof fetch;
+  now: Date;
+  user: SessionUser;
+  params: Record<string, string>;
+}
+
+type Access = "public" | "user" | "full" | "super";
+type Handler = (ctx: Ctx) => Promise<Response>;
+
+const OAUTH_COOKIE = "byshu_oauth";
+const PRESIGN_EXPIRES = 900;
+
+async function audit(
+  sql: Sql,
+  actor: string,
+  action: string,
+  target: string | null,
+  detail: Record<string, unknown> = {},
+): Promise<void> {
+  await sql.query(
+    "INSERT INTO audit_log (actor_email, action, target_email, detail) VALUES ($1,$2,$3,$4)",
+    [actor, action, target, JSON.stringify(detail)],
+  );
+}
+
+// Builds the whole API surface; index.ts wires real Neon/env, tests
+// wire PGlite and a fake Google fetch.
+export function createApp(deps: Deps): {
+  fetch(req: Request): Promise<Response>;
+  scheduled(): Promise<PurgeResult>;
+} {
+  const fetchImpl = deps.fetchImpl ?? fetch;
+  const now = () => (deps.now ? deps.now() : new Date());
+
+  const routes: { method: string; pattern: RegExp; access: Access; handler: Handler }[] = [];
+  const route = (method: string, path: string, access: Access, handler: Handler) => {
+    const pattern = new RegExp(
+      "^" + path.replace(/:[a-z]+/g, (m) => `(?<${m.slice(1)}>[^/]+)`) + "$",
+    );
+    routes.push({ method, pattern, access, handler });
+  };
+
+  route("GET", "/api/config", "public", async (ctx) =>
+    json({ enabled: syncEnabled(ctx.env), version: 1 }),
+  );
+
+  route("GET", "/api/auth/login", "public", async (ctx) => {
+    const state = randomToken(16);
+    const verifier = randomToken(32);
+    const returnTo = ctx.url.searchParams.get("return_to") ?? "/";
+    const safeReturn = returnTo.startsWith("/") && !returnTo.startsWith("//") ? returnTo : "/";
+    const redirectUri = `${ctx.url.origin}/api/auth/callback`;
+    const target = await googleAuthUrl({
+      clientId: ctx.env.GOOGLE_CLIENT_ID ?? "",
+      redirectUri,
+      state,
+      codeVerifier: verifier,
+    });
+    return new Response(null, {
+      status: 302,
+      headers: {
+        location: target,
+        "set-cookie": cookie(OAUTH_COOKIE, JSON.stringify({ state, verifier, returnTo: safeReturn }), 600),
+      },
+    });
+  });
+
+  route("GET", "/api/auth/callback", "public", async (ctx) => {
+    const code = ctx.url.searchParams.get("code");
+    const state = ctx.url.searchParams.get("state");
+    let saved: { state?: string; verifier?: string; returnTo?: string } = {};
+    try {
+      saved = JSON.parse(parseCookies(ctx.req)[OAUTH_COOKIE] ?? "{}") as typeof saved;
+    } catch {
+      saved = {};
+    }
+    if (!code || !state || state !== saved.state || !saved.verifier) {
+      return error(400, "bad_oauth_state");
+    }
+    let identity;
+    try {
+      const idToken = await exchangeCode({
+        code,
+        clientId: ctx.env.GOOGLE_CLIENT_ID ?? "",
+        clientSecret: ctx.env.GOOGLE_CLIENT_SECRET ?? "",
+        redirectUri: `${ctx.url.origin}/api/auth/callback`,
+        codeVerifier: saved.verifier,
+        fetchImpl: ctx.fetchImpl,
+      });
+      identity = await verifyIdToken(idToken, ctx.env.GOOGLE_CLIENT_ID ?? "", ctx.fetchImpl, ctx.now);
+    } catch {
+      return error(401, "google_auth_failed");
+    }
+    const isSuper = superAdminEmails(ctx.env).includes(identity.email);
+    const existing = await ctx.sql.query<{ role: string }>(
+      "SELECT role FROM accounts WHERE email = $1",
+      [identity.email],
+    );
+    if (!isSuper && !existing[0]) return error(403, "not_allowlisted");
+    const role: Role = isSuper ? "super_admin" : effectiveRole(ctx.env, identity.email, existing[0].role);
+    await ctx.sql.query(
+      `INSERT INTO accounts (email, role, display_name, avatar_url, last_login_at)
+       VALUES ($1,$2,$3,$4,$5)
+       ON CONFLICT (email) DO UPDATE SET
+         role = EXCLUDED.role,
+         display_name = COALESCE(EXCLUDED.display_name, accounts.display_name),
+         avatar_url = COALESCE(EXCLUDED.avatar_url, accounts.avatar_url),
+         last_login_at = EXCLUDED.last_login_at`,
+      [identity.email, role, identity.name ?? null, identity.picture ?? null, ctx.now.toISOString()],
+    );
+    const token = await createSession(
+      ctx.sql,
+      identity.email,
+      ctx.req.headers.get("user-agent"),
+      ctx.now,
+    );
+    return new Response(null, {
+      status: 302,
+      headers: {
+        location: saved.returnTo ?? "/",
+        "set-cookie": cookie(SESSION_COOKIE, token, 90 * 24 * 3600),
+      },
+    });
+  });
+
+  route("POST", "/api/auth/logout", "user", async (ctx) => {
+    await revokeSession(ctx.sql, parseCookies(ctx.req)[SESSION_COOKIE]);
+    return json({ ok: true }, 200, { "set-cookie": cookie(SESSION_COOKIE, "", 0) });
+  });
+
+  route("GET", "/api/auth/me", "user", async (ctx) =>
+    json({
+      email: ctx.user.email,
+      role: ctx.user.role,
+      display_name: ctx.user.displayName,
+      avatar_url: ctx.user.avatarUrl,
+    }),
+  );
+
+  route("POST", "/api/sync/push", "full", async (ctx) => {
+    const body = await readJson(ctx.req);
+    if (!body || typeof body.device_id !== "string" || !body.device_id) {
+      return error(400, "bad_request");
+    }
+    if (!Number.isInteger(body.epoch) || !Array.isArray(body.items) || body.items.length > 500) {
+      return error(400, "bad_request");
+    }
+    const items = body.items.map(validateItem);
+    if (items.some((i) => i === null)) return error(400, "bad_item");
+    const outcome = await applyPush(ctx.sql, {
+      email: ctx.user.email,
+      deviceId: body.device_id,
+      epoch: body.epoch as number,
+      items: items as NonNullable<(typeof items)[number]>[],
+      now: ctx.now,
+    });
+    if ("epochMismatch" in outcome) {
+      return error(409, "epoch_mismatch", { epoch: outcome.epochMismatch });
+    }
+    return json(outcome);
+  });
+
+  route("GET", "/api/sync/pull", "user", async (ctx) => {
+    const since = Number(ctx.url.searchParams.get("since") ?? "0");
+    const limit = Math.min(Math.max(Number(ctx.url.searchParams.get("limit") ?? "500"), 1), 1000);
+    if (!Number.isInteger(since) || since < 0) return error(400, "bad_cursor");
+    return json(await pullDelta(ctx.sql, since, limit));
+  });
+
+  // Restore-backup / wipe: new epoch, dataset cleared, accounts and
+  // images kept; stale-epoch pushes are rejected from here on.
+  route("POST", "/api/sync/epoch", "full", async (ctx) => {
+    const epoch = await ctx.sql.transaction(async (tx) => {
+      await tx.query("SELECT pg_advisory_xact_lock($1)", [727272]);
+      const rows = await tx.query<{ epoch: number }>(
+        "UPDATE sync_state SET epoch = epoch + 1 WHERE id = 1 RETURNING epoch",
+      );
+      await tx.query("DELETE FROM records");
+      await tx.query("DELETE FROM conflicts");
+      await tx.query("DELETE FROM mutations");
+      await tx.query("DELETE FROM id_counters");
+      await tx.query("DELETE FROM id_blocks");
+      return Number(rows[0].epoch);
+    });
+    await audit(ctx.sql, ctx.user.email, "epoch_bump", null, { epoch });
+    return json({ epoch });
+  });
+
+  route("POST", "/api/sync/id-blocks", "full", async (ctx) => {
+    const body = await readJson(ctx.req);
+    const kind = body?.kind;
+    const deviceId = body?.device_id;
+    if (typeof kind !== "string" || !ID_KINDS.includes(kind as (typeof ID_KINDS)[number])) {
+      return error(400, "bad_kind");
+    }
+    if (typeof deviceId !== "string" || !deviceId) return error(400, "bad_request");
+    return json(await allocateIdBlock(ctx.sql, kind, deviceId, idBlockSize(ctx.env)));
+  });
+
+  route("POST", "/api/images/presign", "full", async (ctx) => {
+    const body = await readJson(ctx.req);
+    const hash = body?.hash;
+    if (typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash)) return error(400, "bad_hash");
+    const objectKey = `images/${hash}`;
+    const inserted = await ctx.sql.query<{ hash: string }>(
+      `INSERT INTO images (hash, object_key, bytes) VALUES ($1,$2,$3)
+       ON CONFLICT (hash) DO NOTHING RETURNING hash`,
+      [hash, objectKey, typeof body?.bytes === "number" ? body.bytes : null],
+    );
+    if (!inserted[0]) return json({ exists: true, object_key: objectKey });
+    const uploadUrl = await presignS3(ctx.env, "PUT", objectKey, PRESIGN_EXPIRES, ctx.now);
+    return json({ exists: false, object_key: objectKey, upload_url: uploadUrl, expires_in: PRESIGN_EXPIRES });
+  });
+
+  route("GET", "/api/images/:hash/url", "user", async (ctx) => {
+    const rows = await ctx.sql.query<{ object_key: string }>(
+      "SELECT object_key FROM images WHERE hash = $1",
+      [ctx.params.hash],
+    );
+    if (!rows[0]) return error(404, "image_not_found");
+    const downloadUrl = await presignS3(ctx.env, "GET", rows[0].object_key, PRESIGN_EXPIRES, ctx.now);
+    return json({ download_url: downloadUrl, expires_in: PRESIGN_EXPIRES });
+  });
+
+  route("GET", "/api/conflicts", "user", async (ctx) => {
+    const unresolvedOnly = ctx.url.searchParams.get("unresolved") === "1";
+    const rows = await ctx.sql.query(
+      `SELECT (to_jsonb(c) - 'loser_email' - 'resolved_by') || jsonb_build_object(
+                'loser_name',
+                COALESCE(la.display_name, split_part(c.loser_email, '@', 1)),
+                'resolved_by_name',
+                COALESCE(ra.display_name, split_part(c.resolved_by, '@', 1))) AS conflict
+         FROM conflicts c
+         LEFT JOIN accounts la ON la.email = c.loser_email
+         LEFT JOIN accounts ra ON ra.email = c.resolved_by
+        ${unresolvedOnly ? "WHERE c.resolved_at IS NULL" : ""}
+        ORDER BY c.created_at DESC LIMIT 200`,
+    );
+    return json({ conflicts: rows.map((r) => r.conflict) });
+  });
+
+  // Audit trail for super admins: emails stay in the record for
+  // accountability, display names ride along for name-chip rendering.
+  route("GET", "/api/admin/audit", "super", async (ctx) => {
+    const rows = await ctx.sql.query(
+      `SELECT l.id, l.at, l.action, l.detail,
+              l.actor_email,
+              COALESCE(aa.display_name, split_part(l.actor_email, '@', 1)) AS actor_name,
+              l.target_email,
+              COALESCE(ta.display_name, split_part(l.target_email, '@', 1)) AS target_name
+         FROM audit_log l
+         LEFT JOIN accounts aa ON aa.email = l.actor_email
+         LEFT JOIN accounts ta ON ta.email = l.target_email
+        ORDER BY l.at DESC, l.id DESC LIMIT 200`,
+    );
+    return json({ audit: rows });
+  });
+
+  route("POST", "/api/conflicts/:id/resolve", "full", async (ctx) => {
+    const body = await readJson(ctx.req);
+    const action = body?.action;
+    if (action !== "apply" && action !== "dismiss") return error(400, "bad_action");
+    const outcome = await ctx.sql.transaction(async (tx) => {
+      await tx.query("SELECT pg_advisory_xact_lock($1)", [727272]);
+      const rows = await tx.query<{
+        kind: string;
+        record_id: number;
+        losing_payload: Record<string, unknown> | null;
+        losing_deleted: boolean;
+        resolved_at: string | null;
+      }>("SELECT * FROM conflicts WHERE id = $1 FOR UPDATE", [Number(ctx.params.id)]);
+      const conflict = rows[0];
+      if (!conflict) return { status: 404 as const };
+      if (conflict.resolved_at) return { status: 409 as const };
+      const seqRows = await tx.query<{ seq: number }>("SELECT nextval('server_seq_seq') AS seq");
+      const seq = Number(seqRows[0].seq);
+      if (action === "apply") {
+        const state = await tx.query<{ epoch: number }>("SELECT epoch FROM sync_state WHERE id = 1");
+        await tx.query(
+          `INSERT INTO records (kind, id, rev, server_seq, updated_at, updated_by, device_id,
+                                deleted, deleted_at, payload, epoch)
+           VALUES ($1,$2,1,$3,$4,$5,NULL,$6,$7,$8,$9)
+           ON CONFLICT (kind, id) DO UPDATE SET
+             rev = records.rev + 1, server_seq = EXCLUDED.server_seq,
+             updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by,
+             deleted = EXCLUDED.deleted, deleted_at = EXCLUDED.deleted_at,
+             payload = EXCLUDED.payload, epoch = EXCLUDED.epoch`,
+          [
+            conflict.kind,
+            conflict.record_id,
+            seq,
+            ctx.now.toISOString(),
+            ctx.user.email,
+            conflict.losing_deleted,
+            conflict.losing_deleted ? ctx.now.toISOString() : null,
+            conflict.losing_payload ? JSON.stringify(conflict.losing_payload) : null,
+            Number(state[0].epoch),
+          ],
+        );
+      }
+      const seq2 = await tx.query<{ seq: number }>("SELECT nextval('server_seq_seq') AS seq");
+      await tx.query(
+        `UPDATE conflicts SET resolved_at = $2, resolution = $3, resolved_by = $4, server_seq = $5
+          WHERE id = $1`,
+        [Number(ctx.params.id), ctx.now.toISOString(), action === "apply" ? "applied" : "dismissed", ctx.user.email, Number(seq2[0].seq)],
+      );
+      return { status: 200 as const };
+    });
+    if (outcome.status === 404) return error(404, "conflict_not_found");
+    if (outcome.status === 409) return error(409, "already_resolved");
+    await audit(ctx.sql, ctx.user.email, `conflict_${action}`, null, { conflict_id: Number(ctx.params.id) });
+    return json({ ok: true });
+  });
+
+  route("GET", "/api/admin/accounts", "super", async (ctx) => {
+    const rows = await ctx.sql.query(
+      "SELECT email, role, display_name, avatar_url, added_by, created_at, last_login_at FROM accounts ORDER BY created_at",
+    );
+    const accounts = rows.map((r) => ({
+      ...r,
+      role: effectiveRole(ctx.env, String(r.email), String(r.role)),
+    }));
+    return json({ accounts });
+  });
+
+  route("POST", "/api/admin/accounts", "super", async (ctx) => {
+    const body = await readJson(ctx.req);
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const role = body?.role;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return error(400, "bad_email");
+    if (role !== "full_access" && role !== "read_only") return error(400, "bad_role");
+    if (superAdminEmails(ctx.env).includes(email)) return error(409, "super_admin_seeded");
+    const inserted = await ctx.sql.query<{ email: string }>(
+      `INSERT INTO accounts (email, role, added_by) VALUES ($1,$2,$3)
+       ON CONFLICT (email) DO NOTHING RETURNING email`,
+      [email, role, ctx.user.email],
+    );
+    if (!inserted[0]) return error(409, "account_exists");
+    await audit(ctx.sql, ctx.user.email, "account_add", email, { role });
+    return json({ email, role }, 201);
+  });
+
+  route("PATCH", "/api/admin/accounts", "super", async (ctx) => {
+    const body = await readJson(ctx.req);
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const role = body?.role;
+    if (role !== "full_access" && role !== "read_only") return error(400, "bad_role");
+    if (superAdminEmails(ctx.env).includes(email)) return error(409, "super_admin_seeded");
+    const updated = await ctx.sql.query<{ email: string }>(
+      "UPDATE accounts SET role = $2 WHERE email = $1 RETURNING email",
+      [email, role],
+    );
+    if (!updated[0]) return error(404, "account_not_found");
+    await audit(ctx.sql, ctx.user.email, "account_role", email, { role });
+    return json({ email, role });
+  });
+
+  route("DELETE", "/api/admin/accounts", "super", async (ctx) => {
+    const body = await readJson(ctx.req);
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    if (superAdminEmails(ctx.env).includes(email)) return error(409, "super_admin_seeded");
+    const deleted = await ctx.sql.query<{ email: string }>(
+      "DELETE FROM accounts WHERE email = $1 RETURNING email",
+      [email],
+    );
+    if (!deleted[0]) return error(404, "account_not_found");
+    await audit(ctx.sql, ctx.user.email, "account_remove", email, {});
+    return json({ ok: true });
+  });
+
+  return {
+    async fetch(req: Request): Promise<Response> {
+      const url = new URL(req.url);
+      const matched = routes.find((r) => r.method === req.method && r.pattern.test(url.pathname));
+      if (!matched) return error(404, "not_found");
+      const enabled = syncEnabled(deps.env);
+      if (!enabled && url.pathname !== "/api/config") return error(503, "sync_disabled");
+      const params = matched.pattern.exec(url.pathname)?.groups ?? {};
+      const ctx: Ctx = {
+        req,
+        url,
+        env: deps.env,
+        sql: deps.sql,
+        fetchImpl,
+        now: now(),
+        user: { email: "", role: "read_only", displayName: null, avatarUrl: null },
+        params,
+      };
+      if (matched.access !== "public") {
+        if (req.method !== "GET" && !req.headers.get("x-byshu-client")) {
+          return error(403, "csrf_header_required");
+        }
+        const user = await lookupSession(
+          deps.sql,
+          deps.env,
+          parseCookies(req)[SESSION_COOKIE],
+          ctx.now,
+        );
+        if (!user) return error(401, "unauthorized");
+        ctx.user = user;
+        if (matched.access === "full" && user.role === "read_only") {
+          return error(403, "read_only");
+        }
+        if (matched.access === "super" && user.role !== "super_admin") {
+          return error(403, "super_admin_only");
+        }
+      }
+      try {
+        return await matched.handler(ctx);
+      } catch (err) {
+        console.error("worker error", err);
+        return error(500, "internal_error");
+      }
+    },
+    scheduled(): Promise<PurgeResult> {
+      return runPurge(deps.sql, now());
+    },
+  };
+}
