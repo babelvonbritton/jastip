@@ -1390,12 +1390,14 @@ function accountFromMe(me: {
   email: string;
   role: string;
   display_name: string | null;
+  chip_name?: string | null;
   avatar_url: string | null;
 }): SyncAccount {
   return {
     email: me.email,
     role: me.role as SyncRole,
     displayName: me.display_name,
+    chipName: me.chip_name ?? null,
     avatarUrl: me.avatar_url,
   };
 }

@@ -96,6 +96,7 @@ export interface AccountWire {
   email: string;
   role: string;
   display_name: string | null;
+  chip_name: string | null;
   avatar_url: string | null;
   added_by: string | null;
   created_at: string;
@@ -122,6 +123,7 @@ export function createSyncApi(fetchImpl: FetchImpl = fetch) {
         email: string;
         role: string;
         display_name: string | null;
+        chip_name: string | null;
         avatar_url: string | null;
       }>(fetchImpl, "GET", "/api/auth/me"),
     logout: () => request<{ ok: boolean }>(fetchImpl, "POST", "/api/auth/logout", {}),
@@ -198,6 +200,13 @@ export function createSyncApi(fetchImpl: FetchImpl = fetch) {
         "PATCH",
         "/api/admin/accounts",
         { email, role },
+      ),
+    setChipName: (email: string, chipName: string) =>
+      request<{ email: string; chip_name: string | null }>(
+        fetchImpl,
+        "PATCH",
+        "/api/admin/accounts",
+        { email, chip_name: chipName },
       ),
     removeAccount: (email: string) =>
       request<{ ok: boolean }>(fetchImpl, "DELETE", "/api/admin/accounts", { email }),

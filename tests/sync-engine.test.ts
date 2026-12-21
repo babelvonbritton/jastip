@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { JastipDatabase } from "@/lib/db/index";
 import { SyncEngine } from "@/lib/sync/engine";
-import { conflictDiff } from "@/features/settings/SyncSection";
+import { chipName, conflictDiff } from "@/features/settings/SyncSection";
 
 // In-memory stand-in for the Worker API contract: records with
 // rev/server_seq, id blocks, prefs, presigned images.
@@ -384,6 +384,15 @@ describe("sync engine", () => {
     expect((shuMeta!.settings as Record<string, unknown>).name).toBe(
       "ByShu Baru",
     );
+  });
+
+  it("chip name override wins over Google name and email fallback", () => {
+    expect(chipName("Shu", "admin@example.com", "Admin")).toBe("Admin");
+    expect(chipName("Rein", "rein@example.com", "tech support")).toBe(
+      "tech support",
+    );
+    expect(chipName("Shu", "admin@example.com", null)).toBe("Shu");
+    expect(chipName(null, "admin@example.com", null)).toBe("admin");
   });
 
   it("conflict diff labels changed fields only", () => {

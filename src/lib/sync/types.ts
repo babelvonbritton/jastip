@@ -30,6 +30,7 @@ export interface SyncAccount {
   email: string;
   role: SyncRole;
   displayName: string | null;
+  chipName: string | null;
   avatarUrl: string | null;
 }
 
