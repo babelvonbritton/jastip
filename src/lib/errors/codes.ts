@@ -36,6 +36,10 @@ export const ERROR_CODES = [
   "SYNC_PREFS",
   "SYNC_ADMIN",
   "SYNC_CONFLICT",
+  "EXPORT_CUSTOMER",
+  "EXPORT_PRODUK",
+  "IMPORT_CUSTOMER",
+  "IMPORT_PRODUK",
   "UNKNOWN",
 ] as const;
 
@@ -75,6 +79,10 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   SYNC_PREFS: "Gagal menyinkronkan preferensi profil.",
   SYNC_ADMIN: "Gagal mengelola akun sinkronisasi cloud.",
   SYNC_CONFLICT: "Gagal menyelesaikan konflik sinkronisasi.",
+  EXPORT_CUSTOMER: "Gagal export data customer.",
+  EXPORT_PRODUK: "Gagal export data produk.",
+  IMPORT_CUSTOMER: "Gagal import data customer.",
+  IMPORT_PRODUK: "Gagal import data produk.",
   UNKNOWN: "Terjadi kesalahan yang tidak diketahui.",
 };
 
