@@ -105,7 +105,7 @@ export async function makeHarness(envOverrides: Partial<Env> = {}): Promise<Harn
   const db = sharedDb;
   await db.exec(
     `TRUNCATE records, conflicts, mutations, id_counters, id_blocks, images,
-              sessions, accounts, devices, audit_log RESTART IDENTITY;
+              sessions, user_prefs, accounts, devices, audit_log RESTART IDENTITY;
      UPDATE sync_state SET epoch = 1;
      ALTER SEQUENCE server_seq_seq RESTART WITH 1;`,
   );

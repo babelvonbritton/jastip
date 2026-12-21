@@ -7,8 +7,8 @@ copies, account management, daily retention purge.
 
 Design authority lives outside this folder:
 `~/workspace/proactivity/jastip-cloud-sync/` (design + stage plan).
-This folder is Tahap 0 only: built and tested locally, **not deployed,
-not committed** until Rein reviews. Deploy steps: `DEPLOY_CHECKLIST.md`.
+Deployed dormant by Rein 2026-12-21 (`SYNC_ENABLED=false` until he
+flips it for real login tests). Deploy steps: `DEPLOY_CHECKLIST.md`.
 Stage record: `STAGE_LOG.md`.
 
 ## Architecture
@@ -43,6 +43,8 @@ stay server-side (audit log keeps them for accountability).
 | GET | `/api/auth/callback` | public | code exchange, allowlist, session cookie |
 | POST | `/api/auth/logout` | user | revoke session |
 | GET | `/api/auth/me` | user | email, role, display name, avatar |
+| GET | `/api/prefs` | user | own profile preferences |
+| PUT | `/api/prefs` | user | save own profile preferences (read-only too) |
 | POST | `/api/sync/push` | full | batch push, per-item results |
 | GET | `/api/sync/pull?since=&limit=` | user | delta records + conflicts |
 | POST | `/api/sync/epoch` | full | restore/wipe: new epoch, dataset cleared |

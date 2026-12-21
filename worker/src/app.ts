@@ -55,6 +55,18 @@ async function audit(
   );
 }
 
+
+// Sends a rejected login back into the app; the sync switch reads
+// the reason and renders the matching message with the switch off.
+function rejectRedirect(returnTo: string | undefined, reason: string): Response {
+  const base = returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//") ? returnTo : "/";
+  const sep = base.includes("?") ? "&" : "?";
+  return new Response(null, {
+    status: 302,
+    headers: { location: `${base}${sep}sync_error=${reason}` },
+  });
+}
+
 // Builds the whole API surface; index.ts wires real Neon/env, tests
 // wire PGlite and a fake Google fetch.
 export function createApp(deps: Deps): {
@@ -121,14 +133,14 @@ export function createApp(deps: Deps): {
       });
       identity = await verifyIdToken(idToken, ctx.env.GOOGLE_CLIENT_ID ?? "", ctx.fetchImpl, ctx.now);
     } catch {
-      return error(401, "google_auth_failed");
+      return rejectRedirect(saved.returnTo, "google_auth_failed");
     }
     const isSuper = superAdminEmails(ctx.env).includes(identity.email);
     const existing = await ctx.sql.query<{ role: string }>(
       "SELECT role FROM accounts WHERE email = $1",
       [identity.email],
     );
-    if (!isSuper && !existing[0]) return error(403, "not_allowlisted");
+    if (!isSuper && !existing[0]) return rejectRedirect(saved.returnTo, "not_allowlisted");
     const role: Role = isSuper ? "super_admin" : effectiveRole(ctx.env, identity.email, existing[0].role);
     await ctx.sql.query(
       `INSERT INTO accounts (email, role, display_name, avatar_url, last_login_at)
@@ -168,6 +180,36 @@ export function createApp(deps: Deps): {
       avatar_url: ctx.user.avatarUrl,
     }),
   );
+
+  // Per-account profile preferences: any authenticated role reads
+  // and writes only its own row, read-only included (preferences
+  // never touch shared shop data).
+  route("GET", "/api/prefs", "user", async (ctx) => {
+    const rows = await ctx.sql.query<{ payload: Record<string, unknown>; updated_at: string }>(
+      "SELECT payload, updated_at FROM user_prefs WHERE email = $1",
+      [ctx.user.email],
+    );
+    return json({
+      prefs: rows[0]?.payload ?? null,
+      updated_at: rows[0]?.updated_at ?? null,
+    });
+  });
+
+  route("PUT", "/api/prefs", "user", async (ctx) => {
+    const body = await readJson(ctx.req);
+    const prefs = body?.prefs;
+    if (!prefs || typeof prefs !== "object" || Array.isArray(prefs)) {
+      return error(400, "bad_prefs");
+    }
+    const rows = await ctx.sql.query<{ updated_at: string }>(
+      `INSERT INTO user_prefs (email, payload, updated_at) VALUES ($1,$2,$3)
+       ON CONFLICT (email) DO UPDATE SET payload = EXCLUDED.payload,
+         updated_at = EXCLUDED.updated_at
+       RETURNING updated_at`,
+      [ctx.user.email, JSON.stringify(prefs), ctx.now.toISOString()],
+    );
+    return json({ ok: true, updated_at: rows[0].updated_at });
+  });
 
   route("POST", "/api/sync/push", "full", async (ctx) => {
     const body = await readJson(ctx.req);

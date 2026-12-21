@@ -17,15 +17,20 @@ describe("versioned migrations", () => {
     const migrations = loadMigrations(dir);
     expect(migrations.map((m: { name: string }) => m.name)).toEqual([
       "0001_init.sql",
+      "0002_user_prefs.sql",
     ]);
     expect(await applyMigrations(client(db), migrations)).toEqual([
       "0001_init.sql",
+      "0002_user_prefs.sql",
     ]);
     expect(await applyMigrations(client(db), migrations)).toEqual([]);
     const rows = await db.query(
       "SELECT name FROM schema_migrations ORDER BY name",
     );
-    expect(rows.rows).toEqual([{ name: "0001_init.sql" }]);
+    expect(rows.rows).toEqual([
+      { name: "0001_init.sql" },
+      { name: "0002_user_prefs.sql" },
+    ]);
   });
 
   it("rolls back a failing migration and does not record it", async () => {
