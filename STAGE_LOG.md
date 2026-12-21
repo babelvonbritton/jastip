@@ -682,6 +682,12 @@ with circle/shadow hidden, zero console errors. Screenshots viewed
 Indonesian wave-nav note; apex HTTPS 200. Shu receives it through
 the user-controlled update banner (Perbarui/Nanti) as usual.
 
+## v1.6.4 — Dark-mode readability audit (2026-12-21)
+- Rein reported dark mode unreadable/clashing. Root cause: components accumulated hardcoded light utilities (bg-white, bg-red-50, pastel status badges, text-[#065f46] etc.) that never followed the theme, plus text-maroon (#9a3412) used as text on dark cards and white labels on bright teal/amber fills.
+- Fix is one remap block in globals.css scoped html.dark, excluding .paper-light subtrees (invoice/print papers stay exactly light): light text hexes flip to light tints, pastel badge backgrounds flip to dark tints of the same hue (pairs stay paired), bg-white becomes cream, filled teal/amber surfaces deepen so white labels pass AA. Light mode untouched (verified byte-identical light screenshot).
+- Contrast after fix (measured): ink/cream 14.5:1, muted/cream 6.0:1, terracotta/cream 9.0:1, white/maroon 7.3:1, white/teal-deep 5.5:1, chip pairs 6.4–10.4:1 — all WCAG AA.
+- Verified: typecheck clean, vitest 459/459, root build JASTIP_BASE_PATH="", Playwright dark audit screenshots before/after at 390px (Beranda, Toko, Customer, Produk, Invoice, Omzet, Pengaturan incl. sync/Kapasitas Cloud/Log Error, FAB menu) + light-mode check. Deploy success for 0e25d07. v1.6.2/v1.6.3 were Kapasitas Cloud card trims (Database label, fetched timestamp kept).
+
 ## v1.6.1 — Kapasitas Cloud (real Neon usage) + Beranda scroll cue (2026-12-21)
 - Old "Kapasitas Penyimpanan" card (local estimate vs fabricated 250 MB limit) removed entirely, with getStorageInfo/STORAGE_LIMIT_MB/ImageRepository.totalBytes. New "Kapasitas Cloud" card renders only while sync switch on AND logged in; zero /api calls while off (opt-in guarantee intact).
 - Worker GET /api/usage (any authenticated role): pg_database_size (fallback sum of pg_total_relation_size for own tables, else null), images SUM(bytes)+COUNT (image_bytes null when any row lacks a recorded size — partial sums never pose as totals), live/tombstone record counts per kind, conflict counts. Client shows Database Neon vs 1 GB and Foto vs 5 GB (Neon Free limits, labeled), fetched on Pengaturan open and after each sync; failure shows SYNC_USAGE error with Salin detail and marks older figures with fetch time. Older Worker without the endpoint degrades to that error state, no crash. Rein must redeploy the Worker for /api/usage.
