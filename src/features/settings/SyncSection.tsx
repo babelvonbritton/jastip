@@ -625,7 +625,7 @@ function AccountManagement() {
         ) : (
           <>
             <p className="mt-1 text-xs leading-relaxed text-muted">
-              {audit.length} catatan 7 hari terakhir
+              {audit.length} catatan (maksimal 250 catatan atau 7 hari terakhir)
               {audit.length > 5 ? ", menampilkan 5 terbaru" : ""}.
             </p>
             {audit.slice(0, 5).map(auditRow)}
@@ -659,7 +659,7 @@ function AccountManagement() {
         title="Catatan akses"
       >
         <p className="text-xs leading-relaxed text-muted">
-          Semua catatan 7 hari terakhir. Yang lebih lama terhapus otomatis.
+          Maksimal 250 catatan atau 7 hari terakhir, mana yang tercapai lebih dulu. Selebihnya terhapus otomatis.
         </p>
         <input
           type="search"

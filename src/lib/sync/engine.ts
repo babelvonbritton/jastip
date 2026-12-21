@@ -51,7 +51,7 @@ const PUSH_BATCH = 200;
 const DEBOUNCE_MS = 2000;
 // Repeat background failures collapse to one log entry per window,
 // so an offline phone retrying every few minutes cannot flood the
-// 500-entry error log and evict older, distinct failures.
+// 250-entry error log and evict older, distinct failures.
 const ERROR_LOG_THROTTLE_MS = 10 * 60_000;
 
 type Listener = (state: SyncState) => void;

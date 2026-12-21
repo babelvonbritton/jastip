@@ -1,7 +1,7 @@
 // Durable error log (v0.9.0, Olaseena's pattern): every failure the
 // app reports lands in IndexedDB with a code, the operation that
 // failed, and the error's name only — never item or note text. 7-day
-// retention, 500-entry cap, auto-purge on write. Newest first.
+// retention, 250-entry cap, auto-purge on write. Newest first.
 "use client";
 
 import { useEffect, useState } from "react";
@@ -154,7 +154,7 @@ export default function ErrorLogSection({
       ) : (
         <>
           <p className="mb-2 text-sm text-ink2">
-            {entries.length} catatan 7 hari terakhir
+            {entries.length} catatan (maksimal 250 catatan atau 7 hari terakhir)
             {entries.length > SHOWN_ENTRIES
               ? `, menampilkan ${SHOWN_ENTRIES} terbaru`
               : ""}
@@ -194,7 +194,7 @@ export default function ErrorLogSection({
 
       <Modal open={allOpen} onClose={() => setAllOpen(false)} title="Log Error">
         <p className="text-xs leading-relaxed text-muted">
-          Semua catatan 7 hari terakhir. Yang lebih lama terhapus otomatis.
+          Maksimal 250 catatan atau 7 hari terakhir, mana yang tercapai lebih dulu. Selebihnya terhapus otomatis.
         </p>
         <input
           type="search"

@@ -42,7 +42,7 @@ describe("error log", () => {
     expect(JSON.stringify(entries[0])).not.toContain("titip");
   });
 
-  it("caps at 500 entries, dropping the oldest", async () => {
+  it("caps at 250 entries, dropping the oldest", async () => {
     const repo = await freshRepo();
     for (let i = 0; i < ERROR_LOG_MAX_ENTRIES + 5; i++) {
       await reportError(repo, "UNKNOWN", `app.global.${i}`, new Error("x"));
