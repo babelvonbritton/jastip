@@ -234,6 +234,18 @@ export function createApp(deps: Deps): {
     return json(outcome);
   });
 
+  // The shared shop-settings record alone, so a device enabling
+  // sync for the first time can check whether a real profile
+  // already exists before pushing its own (possibly factory
+  // default) one over it.
+  route("GET", "/api/sync/settings", "user", async (ctx) => {
+    const rows = await ctx.sql.query<Record<string, unknown>>(
+      `SELECT kind, id, rev, server_seq, updated_at, deleted, payload
+         FROM records WHERE kind = 'settings' AND id = 1`,
+    );
+    return json({ record: rows[0] ?? null });
+  });
+
   route("GET", "/api/sync/pull", "user", async (ctx) => {
     const since = Number(ctx.url.searchParams.get("since") ?? "0");
     const limit = Math.min(Math.max(Number(ctx.url.searchParams.get("limit") ?? "500"), 1), 1000);
@@ -460,6 +472,7 @@ export function createApp(deps: Deps): {
         user: { email: "", role: "read_only", displayName: null, avatarUrl: null },
         params,
       };
+      try {
       if (matched.access !== "public") {
         if (req.method !== "GET" && !req.headers.get("x-byshu-client")) {
           return error(403, "csrf_header_required");
@@ -479,7 +492,6 @@ export function createApp(deps: Deps): {
           return error(403, "super_admin_only");
         }
       }
-      try {
         return await matched.handler(ctx);
       } catch (err) {
         console.error("worker error", err);

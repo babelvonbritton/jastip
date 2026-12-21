@@ -142,3 +142,29 @@ describe("user prefs", () => {
     expect(put.status).toBe(400);
   });
 });
+
+describe("structured error responses", () => {
+  it("a throwing database still answers JSON with a stable code", async () => {
+    const { createApp } = await import("../src/app");
+    const { testEnv } = await import("./helpers");
+    const app = createApp({
+      env: testEnv(),
+      sql: {
+        async query() {
+          throw new Error("connection refused");
+        },
+        async transaction() {
+          throw new Error("connection refused");
+        },
+      },
+    });
+    const res = await app.fetch(
+      new Request("https://byshu.example/api/auth/me", {
+        headers: { cookie: "byshu_session=whatever" },
+      }),
+    );
+    expect(res.status).toBe(500);
+    expect(res.headers.get("content-type")).toContain("application/json");
+    expect(await res.json()).toEqual({ error: "internal_error" });
+  });
+});
