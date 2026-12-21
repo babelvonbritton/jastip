@@ -9,6 +9,7 @@ import Modal from "@/components/Modal";
 import { AppIcon } from "@/components/icons";
 import { toast } from "@/lib/toast";
 import { ERROR_MESSAGES } from "@/lib/errors/codes";
+import { formatDisplayTime } from "@/lib/errors/diagnostics";
 import { copyText, entryDiagnostic } from "@/lib/errors/diagnostics";
 import type { ErrorLogEntry } from "@/lib/errors/log";
 import type { OrdersStore } from "@/lib/orders/store";
@@ -102,7 +103,7 @@ export default function ErrorLogSection({
                   <div className="pb-2 pl-0 text-xs leading-5 text-ink2">
                     <p>{ERROR_MESSAGES[e.code] ?? ERROR_MESSAGES.UNKNOWN}</p>
                     <p className="mt-1 text-muted">
-                      {e.errorName} · {e.at}
+                      {e.errorName} · {formatDisplayTime(e.at)}
                     </p>
                     {e.detail ? (
                       <p className="mt-1 break-words text-muted">{e.detail}</p>
