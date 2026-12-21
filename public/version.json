@@ -1,4 +1,4 @@
 {
-  "version": "1.6.2",
-  "notes": "Kartu Kapasitas Cloud lebih ringkas: keterangan batas paket dihilangkan dan label database disederhanakan."
+  "version": "1.6.3",
+  "notes": "Kartu Kapasitas Cloud menampilkan waktu pengambilan data mengikuti zona waktu perangkat."
 }
