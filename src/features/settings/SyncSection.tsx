@@ -435,7 +435,7 @@ export function CloudUsageCard({
           ) : null}
           {usage.db_bytes !== null ? (
             <UsageBar
-              label="Database Neon"
+              label="Database"
               usedBytes={usage.db_bytes}
               limitBytes={DB_LIMIT_BYTES}
               limitLabel="1 GB"
@@ -475,10 +475,6 @@ export function CloudUsageCard({
                 : ""}
             </p>
           ) : null}
-          <p className="mt-2 text-xs leading-relaxed text-muted">
-            Batas paket Neon Free: database 1 GB, foto 5 GB. Diambil{" "}
-            {formatDisplayTime(usage.fetched_at)}.
-          </p>
         </>
       ) : !error ? (
         <p className="mt-2 text-sm text-muted">Mengambil data pemakaian…</p>

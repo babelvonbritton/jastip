@@ -23,5 +23,6 @@
   "1.5.3": "Waktu pada laporan error dan Log Error kini tampil mengikuti zona waktu perangkat, misalnya WIB. Data yang tersimpan tidak berubah.",
   "1.5.4": "Perbaikan upload dan download gambar saat sinkronisasi cloud yang bisa gagal di sebagian browser.",
   "1.6.0": "Menu Customer dan Produk kini punya tombol Export dan Import sendiri: export menghasilkan satu ZIP berisi file JSON dan CSV (foto produk ikut sebagai file gambar), import menerima ZIP, JSON, atau CSV dan meminta keputusanmu dulu untuk data yang sudah ada sebelum apa pun berubah.",
-  "1.6.1": "Kartu Kapasitas Penyimpanan lama diganti Kapasitas Cloud: hanya tampil saat sinkronisasi cloud tersambung, berisi pemakaian asli database dan foto di Neon. Saat sinkronisasi mati, kartu tidak tampil sama sekali. Beranda juga kini punya penunjuk gulir ke bawah di atas navbar selama masih ada isi di bawahnya."
+  "1.6.1": "Kartu Kapasitas Penyimpanan lama diganti Kapasitas Cloud: hanya tampil saat sinkronisasi cloud tersambung, berisi pemakaian asli database dan foto di Neon. Saat sinkronisasi mati, kartu tidak tampil sama sekali. Beranda juga kini punya penunjuk gulir ke bawah di atas navbar selama masih ada isi di bawahnya.",
+  "1.6.2": "Kartu Kapasitas Cloud lebih ringkas: keterangan batas paket dihilangkan dan label database disederhanakan."
 }
