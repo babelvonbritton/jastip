@@ -1,4 +1,4 @@
 {
-  "version": "1.4.3",
-  "notes": "Status pesanan baru: Arrived HC, setelah OTW HC. Alur pesanan aktif di Beranda kini menyambung OTW CS ke OTW HC dengan garis putus-putus, lalu OTW HC ke Arrived HC dengan garis penuh."
+  "version": "1.5.0",
+  "notes": "Sinkronisasi cloud kini tersedia di Pengaturan, mati secara default: tidak ada yang berubah sampai kamu menyalakannya sendiri dan masuk dengan Google. Sesudah aktif, data dan preferensi profil tersinkron antar perangkat."
 }
