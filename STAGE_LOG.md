@@ -682,6 +682,11 @@ with circle/shadow hidden, zero console errors. Screenshots viewed
 Indonesian wave-nav note; apex HTTPS 200. Shu receives it through
 the user-controlled update banner (Perbarui/Nanti) as usual.
 
+## v1.6.8 — Dual retention cap 250 entries or 7 days (2026-12-21)
+- Rein's concept: catatan akses and Log Error each keep max 250 entries OR 7 days, whichever hits first, then purge. Log Error local cap 500 -> 250 (prune on write and read unchanged). Worker daily purge deletes audit rows older than 7 days OR beyond the newest 250 (single DELETE, ORDER BY at DESC, id DESC). GET /api/admin/audit LIMIT 200 -> 250 so Lihat semua/export reflect the retained set.
+- UI copy states "maksimal 250 catatan atau 7 hari terakhir" in both sections and view-all modals.
+- Verified: typecheck clean site+worker, site 472/472, worker 44/44 (new PGlite test: 260 rows within 7 days purge to newest 250), root build, Playwright smoke 14/14 at 390px. Deploy run 50786129151 success (130b3cf). Worker redeploy required for the server-side audit cap.
+
 ## v1.6.7 — Log view-all/export, audit retention, Kapasitas Cloud trim (2026-12-21)
 - Catatan akses + Log Error: 5 newest inline, Lihat semua modal with search, Export ZIP (DEFLATE 9, JSON envelope + CSV). Audit export super-admin only, name chips only, no emails. Error export for everyone who sees Log Error, includes code/operation/detail/app version, local time + UTC ISO.
 - Retention 7 days both: error log already pruned on write, now also on read; audit log had NO retention — Worker daily purge now deletes audit rows older than 7 days and GET /api/admin/audit filters to 7 days (LIMIT 200). Worker redeploy required for the server-side part.
