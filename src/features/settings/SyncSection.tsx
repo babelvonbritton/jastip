@@ -475,6 +475,9 @@ export function CloudUsageCard({
                 : ""}
             </p>
           ) : null}
+          <p className="mt-2 text-xs leading-relaxed text-muted">
+            Diambil {formatDisplayTime(usage.fetched_at)}.
+          </p>
         </>
       ) : !error ? (
         <p className="mt-2 text-sm text-muted">Mengambil data pemakaian…</p>
