@@ -50,6 +50,7 @@ describe("cloud usage card", () => {
     expect(screen.getByText(/Record terhapus \(tombstone\) 3/)).toBeTruthy();
     expect(screen.getByText(/Konflik belum ditinjau 1/)).toBeTruthy();
     expect(screen.queryByText(/Batas paket/)).toBeNull();
+    expect(screen.getByText(/Diambil/)).toBeTruthy();
   });
 
   it("shows a copyable error and no figures when the fetch fails", async () => {
