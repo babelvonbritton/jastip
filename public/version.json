@@ -1,4 +1,4 @@
 {
-  "version": "1.6.3",
-  "notes": "Kartu Kapasitas Cloud menampilkan waktu pengambilan data mengikuti zona waktu perangkat."
+  "version": "1.6.4",
+  "notes": "Mode gelap diperbaiki menyeluruh: teks, tombol, chip, dan badge kini terbaca jelas di semua menu tanpa mengubah tampilan mode terang."
 }
