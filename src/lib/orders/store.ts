@@ -2297,6 +2297,7 @@ export class OrdersStore {
     const meta = await this.metaRepo.getMeta();
     if (mode === "batch") meta.opsBatch[key] = ops;
     else meta.ops[key] = ops;
+    meta.settingsUpdatedAt = new Date().toISOString();
     await this.metaRepo.putMeta(meta);
   }
 
@@ -2306,6 +2307,7 @@ export class OrdersStore {
     this.assertWritable();
     const meta = await this.metaRepo.getMeta();
     meta._opsMode = mode;
+    meta.settingsUpdatedAt = new Date().toISOString();
     await this.metaRepo.putMeta(meta);
   }
 
@@ -2327,6 +2329,14 @@ export class OrdersStore {
     const meta = await this.metaRepo.getMeta();
     const before = meta.settings;
     meta.settings = { ...meta.settings, ...patch };
+    const shopEdited = Object.keys(patch).some(
+      (k) =>
+        !(PREF_KEYS as readonly string[]).includes(k) &&
+        k !== "lastBackup" &&
+        (before as unknown as Record<string, unknown>)[k] !==
+          (patch as Record<string, unknown>)[k],
+    );
+    if (shopEdited) meta.settingsUpdatedAt = new Date().toISOString();
     await this.metaRepo.putMeta(meta);
     const kursParts: string[] = [];
     if (patch.kursJual != null && patch.kursJual !== before.kursJual)
@@ -2348,6 +2358,7 @@ export class OrdersStore {
   private async saveLogoInner(dataUrl: string): Promise<void> {
     const meta = await this.metaRepo.getMeta();
     meta.logoData = dataUrl;
+    meta.settingsUpdatedAt = new Date().toISOString();
     await this.metaRepo.putMeta(meta);
   }
 

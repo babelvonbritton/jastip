@@ -9,6 +9,7 @@ import Modal from "@/components/Modal";
 import { AppIcon } from "@/components/icons";
 import { toast } from "@/lib/toast";
 import { ERROR_MESSAGES } from "@/lib/errors/codes";
+import { copyText, entryDiagnostic } from "@/lib/errors/diagnostics";
 import type { ErrorLogEntry } from "@/lib/errors/log";
 import type { OrdersStore } from "@/lib/orders/store";
 
@@ -103,6 +104,25 @@ export default function ErrorLogSection({
                     <p className="mt-1 text-muted">
                       {e.errorName} · {e.at}
                     </p>
+                    {e.detail ? (
+                      <p className="mt-1 break-words text-muted">{e.detail}</p>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-2 text-xs font-semibold text-maroon motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+                      onClick={() =>
+                        void copyText(entryDiagnostic(e)).then((ok) =>
+                          toast(
+                            ok
+                              ? "Detail error disalin"
+                              : "Gagal menyalin detail error",
+                          ),
+                        )
+                      }
+                    >
+                      <AppIcon name="clipboard" size={14} />
+                      Salin detail
+                    </button>
                   </div>
                 ) : null}
               </li>

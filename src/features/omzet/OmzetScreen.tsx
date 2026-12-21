@@ -1343,7 +1343,7 @@ function OpsView({
     setMode(next);
     setBatchPages(1);
     setMonthPages(1);
-    void store.saveOpsMode(next).catch(() => {});
+    void store.saveOpsMode(next).catch(() => toast("Gagal menyimpan mode biaya ops"));
   }
 
   const omzetOfMonth = useCallback(

@@ -8,6 +8,7 @@ import {
   reportError,
 } from "@/lib/errors/log";
 import { ERROR_MESSAGES } from "@/lib/errors/codes";
+import { formatDiagnostic } from "@/lib/errors/diagnostics";
 
 let dbName = 0;
 
@@ -76,6 +77,24 @@ describe("error log", () => {
     await reportError(repo, "D03", "restore.merge", new Error("x"));
     await repo.clear();
     expect(await repo.list()).toHaveLength(0);
+  });
+
+  it("stores sanitized detail and formats a copyable diagnostic", async () => {
+    const repo = await freshRepo();
+    await reportError(
+      repo,
+      "SYNC_PUSH",
+      "sync.push",
+      new Error("boom"),
+      "HTTP 500 · server: internal_error · endpoint: /api/sync/push · shu@example.com",
+    );
+    const entries = await repo.list();
+    expect(entries[0].detail).toContain("HTTP 500");
+    expect(entries[0].detail).not.toContain("shu@example.com");
+    const text = formatDiagnostic(entries[0]);
+    expect(text).toContain("Kode: SYNC_PUSH");
+    expect(text).toContain("Operasi: sync.push");
+    expect(text).toContain("Detail: HTTP 500");
   });
 
   it("every catalog code has an Indonesian user message", () => {

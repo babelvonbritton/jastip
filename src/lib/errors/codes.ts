@@ -28,6 +28,14 @@ export const ERROR_CODES = [
   "BATCHMOVE",
   "ARCHIVE",
   "CLEANUP",
+  "SYNC_CONFIG",
+  "SYNC_AUTH",
+  "SYNC_PUSH",
+  "SYNC_PULL",
+  "SYNC_IMAGE",
+  "SYNC_PREFS",
+  "SYNC_ADMIN",
+  "SYNC_CONFLICT",
   "UNKNOWN",
 ] as const;
 
@@ -59,6 +67,14 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   BATCHMOVE: "Gagal memindahkan batch invoice.",
   ARCHIVE: "Gagal mengarsipkan pesanan.",
   CLEANUP: "Gagal membersihkan foto lama.",
+  SYNC_CONFIG: "Gagal memeriksa konfigurasi sinkronisasi cloud.",
+  SYNC_AUTH: "Gagal masuk atau memeriksa sesi sinkronisasi cloud.",
+  SYNC_PUSH: "Gagal mengirim perubahan ke sinkronisasi cloud.",
+  SYNC_PULL: "Gagal mengambil perubahan dari sinkronisasi cloud.",
+  SYNC_IMAGE: "Gagal menyinkronkan gambar.",
+  SYNC_PREFS: "Gagal menyinkronkan preferensi profil.",
+  SYNC_ADMIN: "Gagal mengelola akun sinkronisasi cloud.",
+  SYNC_CONFLICT: "Gagal menyelesaikan konflik sinkronisasi.",
   UNKNOWN: "Terjadi kesalahan yang tidak diketahui.",
 };
 

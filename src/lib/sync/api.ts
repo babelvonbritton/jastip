@@ -7,9 +7,27 @@ export class SyncApiError extends Error {
     readonly status: number,
     readonly code: string,
     readonly body: Record<string, unknown> = {},
+    readonly path: string = "",
   ) {
     super(code);
+    this.name = "SyncApiError";
   }
+}
+
+// Safe diagnostic string for the error log: HTTP status, stable
+// server code, and endpoint path only — never query strings,
+// payloads, emails, or tokens.
+export function syncErrorDetail(err: unknown): string {
+  if (err instanceof SyncApiError) {
+    const parts = [
+      err.status ? `HTTP ${err.status}` : "tanpa koneksi",
+      `server: ${err.code}`,
+    ];
+    if (err.path) parts.push(`endpoint: ${err.path}`);
+    return parts.join(" · ");
+  }
+  const name = err instanceof Error ? err.name : "Error";
+  return `error: ${name}`;
 }
 
 export type FetchImpl = typeof fetch;
@@ -32,7 +50,7 @@ async function request<T>(
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new SyncApiError(0, "offline");
+    throw new SyncApiError(0, "offline", {}, path.split("?")[0]);
   }
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
@@ -40,6 +58,7 @@ async function request<T>(
       res.status,
       typeof data.error === "string" ? data.error : `http_${res.status}`,
       data,
+      path.split("?")[0],
     );
   }
   return data as T;
@@ -119,6 +138,12 @@ export function createSyncApi(fetchImpl: FetchImpl = fetch) {
         "GET",
         `/api/sync/pull?since=${since}&limit=${limit}`,
       ),
+    serverSettings: () =>
+      request<{ record: Record<string, unknown> | null }>(
+        fetchImpl,
+        "GET",
+        "/api/sync/settings",
+      ),
     bumpEpoch: () =>
       request<{ epoch: number }>(fetchImpl, "POST", "/api/sync/epoch", {}),
     idBlock: (kind: string, deviceId: string) =>
@@ -182,25 +207,29 @@ export function createSyncApi(fetchImpl: FetchImpl = fetch) {
 
 export type SyncApi = ReturnType<typeof createSyncApi>;
 
-// Human message for a sync failure, shared by switch + toast.
-export function syncErrorMessage(err: unknown): string {
+// Human message for a sync failure, shared by switch + toast. The
+// catalog code reference rides along so even a toast screenshot is
+// diagnosable; unknown server codes keep their status + code.
+export function syncErrorMessage(err: unknown, refCode?: string): string {
+  const ref = refCode ? ` (${refCode})` : "";
   if (err instanceof SyncApiError) {
     switch (err.code) {
       case "offline":
-        return "Tidak ada koneksi internet. Coba lagi saat online.";
+        return `Tidak ada koneksi internet. Coba lagi saat online.${ref}`;
       case "sync_disabled":
-        return "Sinkronisasi cloud belum diaktifkan di server.";
+        return `Sinkronisasi cloud belum diaktifkan di server.${ref}`;
       case "not_allowlisted":
-        return "Akun Google ini tidak terdaftar untuk toko ini.";
+        return `Akun Google ini tidak terdaftar untuk toko ini.${ref}`;
       case "unauthorized":
-        return "Sesi berakhir. Masuk lagi untuk melanjutkan sinkronisasi.";
+        return `Sesi berakhir. Masuk lagi untuk melanjutkan sinkronisasi.${ref}`;
       case "read_only":
-        return "Akun hanya lihat tidak bisa mengirim perubahan.";
+        return `Akun hanya lihat tidak bisa mengirim perubahan.${ref}`;
       case "google_auth_failed":
-        return "Masuk dengan Google gagal. Coba lagi.";
+        return `Masuk dengan Google gagal. Coba lagi.${ref}`;
       default:
-        return "Sinkronisasi gagal. Coba lagi sebentar lagi.";
+        return `Sinkronisasi gagal (HTTP ${err.status} · ${err.code}). Detail tersimpan di Log Error.${ref}`;
     }
   }
-  return "Sinkronisasi gagal. Coba lagi sebentar lagi.";
+  const name = err instanceof Error ? err.name : "Error";
+  return `Sinkronisasi gagal (${name}). Detail tersimpan di Log Error.${ref}`;
 }

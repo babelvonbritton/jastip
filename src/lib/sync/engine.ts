@@ -4,10 +4,14 @@
 // the UI never waits on the network, failures only set a message.
 
 import type { JastipDatabase } from "../db/index";
+import { DEFAULT_SETTINGS, type MetaRecord } from "../orders/types";
 import { normalizeMeta } from "../db/repositories";
+import type { ErrorCode } from "../errors/codes";
+import { DexieErrorLogRepository, reportError } from "../errors/log";
 import { toast } from "../toast";
 import {
   createSyncApi,
+  syncErrorDetail,
   syncErrorMessage,
   SyncApiError,
   type FetchImpl,
@@ -45,6 +49,10 @@ const KIND_FOR_TABLE: Record<string, SyncKind> = {
 };
 const PUSH_BATCH = 200;
 const DEBOUNCE_MS = 2000;
+// Repeat background failures collapse to one log entry per window,
+// so an offline phone retrying every few minutes cannot flood the
+// 500-entry error log and evict older, distinct failures.
+const ERROR_LOG_THROTTLE_MS = 10 * 60_000;
 
 type Listener = (state: SyncState) => void;
 
@@ -87,6 +95,30 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+// True while the shop settings are untouched factory defaults:
+// empty profile, default kurs, no logo, no ops entries.
+export function isFactoryDefaultShop(meta: MetaRecord): boolean {
+  const settings = meta.settings as unknown as Record<string, unknown>;
+  const defaults = DEFAULT_SETTINGS as unknown as Record<string, unknown>;
+  return (
+    SHOP_SETTING_KEYS.every((k) => settings[k] === defaults[k]) &&
+    !meta.logoData &&
+    Object.keys(meta.ops ?? {}).length === 0 &&
+    Object.keys(meta.opsBatch ?? {}).length === 0 &&
+    meta._opsMode === "folder"
+  );
+}
+
+// Last-write-wins stamp for the settings record. Factory defaults
+// stamp at the epoch so they lose to any real profile; a legacy
+// customized profile without a stamp counts as edited now, so it
+// still wins over a default pushed earlier.
+export function settingsStamp(meta: MetaRecord): string {
+  if (meta.settingsUpdatedAt) return meta.settingsUpdatedAt;
+  if (isFactoryDefaultShop(meta)) return new Date(0).toISOString();
+  return new Date().toISOString();
+}
+
 export class SyncEngine {
   private db: JastipDatabase | null = null;
   private api: SyncApi;
@@ -106,6 +138,8 @@ export class SyncEngine {
   private syncPromise: Promise<void> | null = null;
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private prefsTimer: ReturnType<typeof setTimeout> | null = null;
+  private loggedAt = new Map<string, number>();
+  private skipSettingsSnapshot = false;
   onDataChanged: (() => void) | null = null;
 
   constructor(fetchImpl: FetchImpl = fetch) {
@@ -125,6 +159,47 @@ export class SyncEngine {
   private setState(patch: Partial<SyncState>): void {
     this.state = { ...this.state, ...patch };
     for (const listener of this.listeners) listener(this.state);
+  }
+
+  // Records one sync failure in the durable error log and keeps it
+  // in state for the copyable diagnostic block. Background retries
+  // of the same failure are throttled, and plain offline background
+  // failures are skipped entirely (expected on a phone, and the
+  // section message already says so); user-initiated failures
+  // always log. Never throws.
+  reportFailure(
+    code: ErrorCode,
+    operation: string,
+    err: unknown,
+    opts: { background?: boolean } = {},
+  ): void {
+    const detail = syncErrorDetail(err);
+    const errorName = err instanceof Error ? err.name || "Error" : "Error";
+    this.setState({
+      lastError: {
+        at: new Date().toISOString(),
+        code,
+        operation,
+        errorName,
+        detail,
+      },
+    });
+    if (!this.db) return;
+    const offline = err instanceof SyncApiError && err.code === "offline";
+    if (opts.background && offline) return;
+    const key = `${code}:${operation}:${detail}`;
+    const now = Date.now();
+    if (opts.background && now - (this.loggedAt.get(key) ?? 0) < ERROR_LOG_THROTTLE_MS) {
+      return;
+    }
+    this.loggedAt.set(key, now);
+    void reportError(
+      new DexieErrorLogRepository(this.db),
+      code,
+      operation,
+      err,
+      detail,
+    );
   }
 
   isReadOnly(): boolean {
@@ -184,9 +259,11 @@ export class SyncEngine {
       if (error) {
         this.switchOn = false;
         await this.metaSet("switchOn", false);
+        const err = new SyncApiError(403, error, {}, "/api/auth/callback");
+        this.reportFailure("SYNC_AUTH", "sync.login", err);
         this.setState({
           phase: "off",
-          message: syncErrorMessage(new SyncApiError(403, error)),
+          message: syncErrorMessage(err, "SYNC_AUTH"),
         });
         return;
       }
@@ -229,14 +306,17 @@ export class SyncEngine {
       await this.syncNow();
     } catch (err) {
       if (err instanceof SyncApiError && err.code === "unauthorized") {
+        this.reportFailure("SYNC_AUTH", "sync.session", err, { background: true });
         this.setState({ phase: "needs-login", account: null });
         await this.metaSet("account", null);
       } else if (err instanceof SyncApiError && err.code === "sync_disabled") {
+        this.reportFailure("SYNC_CONFIG", "sync.session", err, { background: true });
         this.switchOn = false;
         await this.metaSet("switchOn", false);
-        this.setState({ phase: "off", message: syncErrorMessage(err) });
+        this.setState({ phase: "off", message: syncErrorMessage(err, "SYNC_CONFIG") });
       } else {
-        this.setState({ phase: "error", message: syncErrorMessage(err) });
+        this.reportFailure("SYNC_AUTH", "sync.session", err, { background: true });
+        this.setState({ phase: "error", message: syncErrorMessage(err, "SYNC_AUTH") });
       }
     }
   }
@@ -250,7 +330,8 @@ export class SyncEngine {
       const config = await this.api.config();
       if (!config.enabled) throw new SyncApiError(503, "sync_disabled");
     } catch (err) {
-      this.setState({ phase: "off", message: syncErrorMessage(err) });
+      this.reportFailure("SYNC_CONFIG", "sync.enable", err);
+      this.setState({ phase: "off", message: syncErrorMessage(err, "SYNC_CONFIG") });
       return;
     }
     this.switchOn = true;
@@ -276,8 +357,10 @@ export class SyncEngine {
   async logout(): Promise<void> {
     try {
       await this.api.logout();
-    } catch {
-      // Session already gone server-side; local state still clears.
+    } catch (err) {
+      // Session may already be gone server-side; local state still
+      // clears, but the failure is logged, never swallowed.
+      this.reportFailure("SYNC_AUTH", "sync.logout", err);
     }
     this.switchOn = false;
     if (this.db) {
@@ -303,8 +386,9 @@ export class SyncEngine {
         kind: "data",
         text,
       });
-    } catch {
-      // The diary must never break sync.
+    } catch (err) {
+      // The diary must never break sync, but its failure is logged.
+      this.reportFailure("UNKNOWN", "sync.activity", err, { background: true });
     }
   }
 
@@ -363,7 +447,9 @@ export class SyncEngine {
     });
     const imageChanged = (key: string | number) => {
       delete this.imageHashes[String(key)];
-      void this.metaSet("imageHashes", this.imageHashes);
+      void this.metaSet("imageHashes", this.imageHashes).catch((err: unknown) =>
+        this.reportFailure("SYNC_IMAGE", "sync.image.hash", err, { background: true }),
+      );
       const owner = imageOwner(String(key));
       if (owner) void this.enqueue(owner.kind, owner.id, false);
     };
@@ -386,16 +472,32 @@ export class SyncEngine {
   ): void {
     if (!this.switchOn || this.suppress > 0) return;
     const beforeSettings = (before.settings ?? {}) as Record<string, unknown>;
-    const afterSettings = (after.settings ?? beforeSettings) as Record<string, unknown>;
+    // Dexie updating-hook mods use dotted paths for nested changes
+    // ("settings.name"), so rebuild the after-settings from them.
+    const afterSettings: Record<string, unknown> = {
+      ...beforeSettings,
+      ...((after.settings as Record<string, unknown>) ?? {}),
+    };
+    for (const [key, value] of Object.entries(after)) {
+      if (key.startsWith("settings.")) afterSettings[key.slice(9)] = value;
+    }
+    const dotted = (prefix: string) =>
+      Object.keys(after).some((k) => k.startsWith(prefix));
     const shopChanged =
       SHOP_SETTING_KEYS.some((k) => beforeSettings[k] !== afterSettings[k]) ||
+      dotted("ops.") ||
+      dotted("opsBatch.") ||
       JSON.stringify(before.ops ?? {}) !== JSON.stringify(after.ops ?? before.ops ?? {}) ||
       JSON.stringify(before.opsBatch ?? {}) !==
         JSON.stringify(after.opsBatch ?? before.opsBatch ?? {}) ||
       before._opsMode !== (after._opsMode ?? before._opsMode) ||
       before.logoData !== (after.logoData ?? before.logoData);
     if (shopChanged && !this.isReadOnly()) {
-      void this.enqueue("settings", 1, false);
+      const stamp =
+        typeof after.settingsUpdatedAt === "string"
+          ? after.settingsUpdatedAt
+          : new Date().toISOString();
+      void this.enqueue("settings", 1, false, null, stamp);
     }
     const prefsChanged = PREF_KEYS.some(
       (k) => beforeSettings[k] !== afterSettings[k],
@@ -418,6 +520,23 @@ export class SyncEngine {
     updatedAt?: string,
   ): Promise<void> {
     if (!this.db || !this.canRecord()) return;
+    try {
+      await this.enqueueInner(kind, id, deleted, payload, updatedAt);
+    } catch (err) {
+      this.reportFailure("SYNC_PUSH", "sync.enqueue", err, { background: true });
+    }
+  }
+
+  // The queueing write itself; enqueue wraps it so hook-driven
+  // calls can never fail silently as unhandled rejections.
+  private async enqueueInner(
+    kind: SyncKind,
+    id: number,
+    deleted: boolean,
+    payload?: Record<string, unknown> | null,
+    updatedAt?: string,
+  ): Promise<void> {
+    if (!this.db) return;
     const key = recordKey(kind, id);
     const existing = await this.db.outbox.get(key);
     await this.db.outbox.put({
@@ -477,6 +596,8 @@ export class SyncEngine {
 
   private async syncPass(manual: boolean): Promise<void> {
     this.setState({ phase: "syncing", message: null });
+    let stage: ErrorCode = "SYNC_AUTH";
+    let operation = "sync.session";
     try {
       const me = await this.api.me();
       const account = accountFromMe(me);
@@ -491,20 +612,31 @@ export class SyncEngine {
           });
         }
       }
+      stage = "SYNC_PREFS";
+      operation = "sync.prefs.pull";
       await this.pullPrefs();
       if (!this.initialDone && account.role !== "read_only") {
+        stage = "SYNC_PULL";
+        operation = "sync.settings.check";
+        await this.adoptServerSettingsIfNewer();
+        stage = "SYNC_PUSH";
+        operation = "sync.snapshot";
         await this.initialSnapshot();
       }
       let pushed = 0;
       if (account.role !== "read_only") {
+        stage = "SYNC_PUSH";
+        operation = "sync.push";
         await this.ensureIdBlocks();
         pushed = await this.pushOutbox();
       }
+      stage = "SYNC_PULL";
+      operation = "sync.pull";
       const pulled = await this.pullDelta();
       const now = new Date().toISOString();
       await this.metaSet("lastSyncAt", now);
       await this.refreshCounts();
-      this.setState({ phase: "on", lastSyncAt: now, progress: null });
+      this.setState({ phase: "on", lastSyncAt: now, progress: null, lastError: null });
       if (manual) {
         toast(
           pushed + pulled === 0
@@ -514,23 +646,65 @@ export class SyncEngine {
       }
       if (pulled > 0) this.onDataChanged?.();
     } catch (err) {
+      const imageFailure =
+        err instanceof SyncApiError &&
+        (err.code === "image_upload_failed" || err.code === "image_download_failed");
+      const code: ErrorCode = imageFailure ? "SYNC_IMAGE" : stage;
+      this.reportFailure(code, operation, err, { background: !manual });
       if (err instanceof SyncApiError && err.code === "unauthorized") {
         this.setState({ phase: "needs-login", account: null, progress: null });
         await this.metaSet("account", null);
       } else if (err instanceof SyncApiError && err.code === "sync_disabled") {
         this.switchOn = false;
         await this.metaSet("switchOn", false);
-        this.setState({ phase: "off", message: syncErrorMessage(err), progress: null });
+        this.setState({
+          phase: "off",
+          message: syncErrorMessage(err, "SYNC_CONFIG"),
+          progress: null,
+        });
       } else {
         this.setState({
           phase: "error",
-          message: syncErrorMessage(err),
+          message: syncErrorMessage(err, code),
           progress: null,
         });
-        if (manual) toast(syncErrorMessage(err));
+        if (manual) toast(syncErrorMessage(err, code));
       }
       await this.refreshCounts();
     }
+  }
+
+  // Pull-before-push on first enable: if the server already holds
+  // a shop profile and this device's is factory default (or older),
+  // adopt the server's and keep it out of the snapshot push, so a
+  // default profile can never overwrite Shu's real one.
+  private async adoptServerSettingsIfNewer(): Promise<void> {
+    const { record } = await this.api.serverSettings();
+    if (!record || record.deleted === true || !record.payload) return;
+    const raw = await this.db!.meta.get("meta");
+    const meta = normalizeMeta(raw as Record<string, unknown> | undefined);
+    const serverStamp = String(record.updated_at ?? "");
+    const localStamp = settingsStamp(meta);
+    if (!isFactoryDefaultShop(meta) && localStamp > serverStamp) return;
+    this.suppress++;
+    try {
+      await this.applySettingsPayload(
+        record.payload as Record<string, unknown>,
+        serverStamp,
+      );
+    } finally {
+      this.suppress--;
+    }
+    await this.db!.syncRev.put({
+      key: recordKey("settings", 1),
+      kind: "settings",
+      id: 1,
+      rev: Number(record.rev),
+      updatedAt: serverStamp,
+      deleted: false,
+    });
+    this.skipSettingsSnapshot = true;
+    this.onDataChanged?.();
   }
 
   // First enable: every local record (and trash tombstone) queues
@@ -581,7 +755,12 @@ export class SyncEngine {
         );
       }
     }
-    queue("settings", 1, false, null, new Date().toISOString());
+    if (!this.skipSettingsSnapshot) {
+      const rawMeta = await db.meta.get("meta");
+      const meta = normalizeMeta(rawMeta as Record<string, unknown> | undefined);
+      queue("settings", 1, false, null, settingsStamp(meta));
+    }
+    this.skipSettingsSnapshot = false;
     this.suppress++;
     try {
       await db.outbox.bulkPut(entries);
@@ -735,13 +914,23 @@ export class SyncEngine {
     const hash = await hashBytes(await blob.arrayBuffer());
     if (this.imageHashes[imageKey] !== hash) {
       const presign = await this.api.presignUpload(hash, blob.size);
-      if (!presign.exists && presign.upload_url) {
-        const res = await this.fetchImpl(presign.upload_url, {
-          method: "PUT",
-          body: blob,
-          headers: { "content-type": blob.type || "image/jpeg" },
-        });
-        if (!res.ok) throw new SyncApiError(res.status, "image_upload_failed");
+      if (!presign.exists) {
+        if (!presign.upload_url) {
+          throw new SyncApiError(0, "image_upload_failed", {}, "/api/images/presign");
+        }
+        let res: Response;
+        try {
+          res = await this.fetchImpl(presign.upload_url, {
+            method: "PUT",
+            body: blob,
+            headers: { "content-type": blob.type || "image/jpeg" },
+          });
+        } catch {
+          throw new SyncApiError(0, "offline", {}, "/api/images/presign");
+        }
+        if (!res.ok) {
+          throw new SyncApiError(res.status, "image_upload_failed", {}, "/api/images/presign");
+        }
       }
       this.imageHashes[imageKey] = hash;
       await this.metaSet("imageHashes", this.imageHashes);
@@ -826,7 +1015,9 @@ export class SyncEngine {
     this.suppress++;
     try {
       if (kind === "settings") {
-        if (payload && !deleted) await this.applySettingsPayload(payload);
+        if (payload && !deleted) {
+          await this.applySettingsPayload(payload, String(record.updated_at ?? ""));
+        }
       } else if (deleted) {
         await db.table(TABLE_FOR[kind]).delete(id);
         if (payload) {
@@ -887,8 +1078,15 @@ export class SyncEngine {
         }
       }
       const { download_url } = await this.api.imageUrl(hash);
-      const res = await this.fetchImpl(download_url);
-      if (!res.ok) throw new SyncApiError(res.status, "image_download_failed");
+      let res: Response;
+      try {
+        res = await this.fetchImpl(download_url);
+      } catch {
+        throw new SyncApiError(0, "offline", {}, "/api/images/:hash/url");
+      }
+      if (!res.ok) {
+        throw new SyncApiError(res.status, "image_download_failed", {}, "/api/images/:hash/url");
+      }
       const dataUrl = await blobToDataUrl(await res.blob());
       await this.db!.images.put(dataUrl as never, imageKey as never);
       this.imageHashes[imageKey] = hash;
@@ -900,6 +1098,7 @@ export class SyncEngine {
   // per-user preferences and device-local fields untouched.
   private async applySettingsPayload(
     payload: Record<string, unknown>,
+    stamp?: string,
   ): Promise<void> {
     const raw = await this.db!.meta.get("meta");
     const meta = normalizeMeta(raw as Record<string, unknown> | undefined);
@@ -919,14 +1118,21 @@ export class SyncEngine {
     if (typeof payload.logoHash === "string" && payload.logoHash) {
       if (this.imageHashes.logo !== payload.logoHash) {
         const { download_url } = await this.api.imageUrl(payload.logoHash);
-        const res = await this.fetchImpl(download_url);
-        if (res.ok) {
-          meta.logoData = await blobToDataUrl(await res.blob());
-          this.imageHashes.logo = payload.logoHash;
-          await this.metaSet("imageHashes", this.imageHashes);
+        let res: Response;
+        try {
+          res = await this.fetchImpl(download_url);
+        } catch {
+          throw new SyncApiError(0, "offline", {}, "/api/images/:hash/url");
         }
+        if (!res.ok) {
+          throw new SyncApiError(res.status, "image_download_failed", {}, "/api/images/:hash/url");
+        }
+        meta.logoData = await blobToDataUrl(await res.blob());
+        this.imageHashes.logo = payload.logoHash;
+        await this.metaSet("imageHashes", this.imageHashes);
       }
     }
+    if (stamp) meta.settingsUpdatedAt = stamp;
     await this.db!.meta.put(
       meta as unknown as Record<string, unknown>,
       "meta",
@@ -980,7 +1186,12 @@ export class SyncEngine {
   }
 
   async resolveConflict(id: number, action: "apply" | "dismiss"): Promise<void> {
-    await this.api.resolveConflict(id, action);
+    try {
+      await this.api.resolveConflict(id, action);
+    } catch (err) {
+      this.reportFailure("SYNC_CONFLICT", `sync.conflict.${action}`, err);
+      throw err;
+    }
     await this.syncNow();
     this.onDataChanged?.();
   }
@@ -1029,7 +1240,13 @@ export class SyncEngine {
   // other devices replace instead of resurrecting, then snapshot.
   async notifyDatasetReplaced(): Promise<void> {
     if (!this.db || !this.switchOn || this.isReadOnly()) return;
-    const { epoch } = await this.api.bumpEpoch();
+    let epoch: number;
+    try {
+      epoch = (await this.api.bumpEpoch()).epoch;
+    } catch (err) {
+      this.reportFailure("SYNC_PUSH", "sync.epoch", err);
+      throw err;
+    }
     this.epoch = epoch;
     this.cursor = 0;
     this.initialDone = false;
@@ -1046,8 +1263,13 @@ export class SyncEngine {
   // queueing covers rows the hooks may have missed mid-restore.
   async notifyDatasetMerged(): Promise<void> {
     if (!this.db || !this.switchOn || this.isReadOnly()) return;
-    this.initialDone = false;
-    await this.metaSet("initialDone", false);
+    try {
+      this.initialDone = false;
+      await this.metaSet("initialDone", false);
+    } catch (err) {
+      this.reportFailure("SYNC_PUSH", "sync.merge_notify", err);
+      throw err;
+    }
     await this.syncNow();
   }
 
@@ -1099,7 +1321,10 @@ export class SyncEngine {
     if (this.invoiceCounters.id === 0 || this.invoiceCounters.no === 0) return null;
     const ids = { id: this.invoiceCounters.id, invNo: this.invoiceCounters.no };
     this.invoiceCounters = { id: ids.id + 1, no: ids.invNo + 1 };
-    void this.metaSet("invoiceCounters", this.invoiceCounters);
+    void this.metaSet("invoiceCounters", this.invoiceCounters).catch(
+      (err: unknown) =>
+        this.reportFailure("SYNC_PUSH", "sync.invoice_ids", err, { background: true }),
+    );
     const block = this.blocks.invoice;
     const noBlock = this.blocks.invoice_no;
     if (
@@ -1147,8 +1372,11 @@ export class SyncEngine {
     const prefs = Object.fromEntries(PREF_KEYS.map((k) => [k, meta.settings[k]]));
     try {
       await this.api.putPrefs(prefs);
-    } catch {
-      // Preferences retry on the next change or sync; never block.
+    } catch (err) {
+      // Preferences retry on the next change or sync and never
+      // block, but the failure is logged (throttled, offline
+      // background failures skipped).
+      this.reportFailure("SYNC_PREFS", "sync.prefs.push", err, { background: true });
     }
   }
 

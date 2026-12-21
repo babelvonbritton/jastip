@@ -12,6 +12,7 @@ import { toast } from "@/lib/toast";
 import { syncEngine, kindLabel } from "@/lib/sync/engine";
 import { useSyncState } from "@/lib/sync/useSyncState";
 import { syncErrorMessage, type AccountWire, type AuditWire } from "@/lib/sync/api";
+import { copyText, formatDiagnostic } from "@/lib/errors/diagnostics";
 import type { SyncConflictEntry, SyncRole } from "@/lib/sync/types";
 
 const btn =
@@ -59,6 +60,28 @@ function NameChip({ name, role }: { name: string; role?: string }) {
       {name}
       {role ? ` · ${roleLabel(role)}` : ""}
     </span>
+  );
+}
+
+// Copies the plain-text diagnostic block for the last failure.
+export function CopyDiagnosticButton({
+  diagnostic,
+}: {
+  diagnostic: string;
+}) {
+  return (
+    <button
+      type="button"
+      className="mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-2 text-xs font-semibold text-maroon motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+      onClick={() =>
+        void copyText(diagnostic).then((ok) =>
+          toast(ok ? "Detail error disalin" : "Gagal menyalin detail error"),
+        )
+      }
+    >
+      <AppIcon name="clipboard" size={14} />
+      Salin detail
+    </button>
   );
 }
 
@@ -116,9 +139,14 @@ export default function SyncSection({
         </div>
 
         {state.message ? (
-          <p role="status" className={note}>
-            {state.message}
-          </p>
+          <div role="status" className={note}>
+            <p>{state.message}</p>
+            {state.lastError ? (
+              <CopyDiagnosticButton
+                diagnostic={formatDiagnostic(state.lastError)}
+              />
+            ) : null}
+          </div>
         ) : null}
 
         {state.phase === "off" && !state.message ? (
@@ -252,6 +280,7 @@ function AccountManagement() {
   const [accounts, setAccounts] = useState<AccountWire[] | null>(null);
   const [audit, setAudit] = useState<AuditWire[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [errorDiagnostic, setErrorDiagnostic] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [selected, setSelected] = useState<AccountWire | null>(null);
 
@@ -262,8 +291,19 @@ function AccountManagement() {
       setAccounts(list.accounts);
       setAudit(trail.audit);
       setError(null);
+      setErrorDiagnostic(null);
     } catch (err) {
-      setError(syncErrorMessage(err));
+      syncEngine.reportFailure("SYNC_ADMIN", "sync.admin.load", err);
+      setError(syncErrorMessage(err, "SYNC_ADMIN"));
+      setErrorDiagnostic(
+        formatDiagnostic({
+          at: new Date().toISOString(),
+          code: "SYNC_ADMIN",
+          operation: "sync.admin.load",
+          errorName: err instanceof Error ? err.name : "Error",
+          detail: syncEngine.getState().lastError?.detail,
+        }),
+      );
     }
   }, []);
 
@@ -278,7 +318,14 @@ function AccountManagement() {
         <p className="mt-0.5 text-xs leading-relaxed text-muted">
           Siapa saja yang boleh masuk dan menyinkronkan data toko ini.
         </p>
-        {error ? <p className={note}>{error}</p> : null}
+        {error ? (
+          <div className={note}>
+            <p>{error}</p>
+            {errorDiagnostic ? (
+              <CopyDiagnosticButton diagnostic={errorDiagnostic} />
+            ) : null}
+          </div>
+        ) : null}
         {accounts === null && !error ? (
           <p className="mt-3 text-sm text-muted">Memuat...</p>
         ) : null}
@@ -450,7 +497,8 @@ function AddAccountModal({
       onClose();
       onDone();
     } catch (err) {
-      toast(syncErrorMessage(err));
+      syncEngine.reportFailure("SYNC_ADMIN", "sync.admin.add", err);
+      toast(syncErrorMessage(err, "SYNC_ADMIN"));
     } finally {
       setBusy(false);
     }
@@ -518,7 +566,8 @@ function AccountDetailModal({
       toast(`Role ${name} menjadi ${roleLabel(next)}`);
       onDone();
     } catch (err) {
-      toast(syncErrorMessage(err));
+      syncEngine.reportFailure("SYNC_ADMIN", "sync.admin.role", err);
+      toast(syncErrorMessage(err, "SYNC_ADMIN"));
     } finally {
       setBusy(false);
     }
@@ -532,7 +581,8 @@ function AccountDetailModal({
       onClose();
       onDone();
     } catch (err) {
-      toast(syncErrorMessage(err));
+      syncEngine.reportFailure("SYNC_ADMIN", "sync.admin.revoke", err);
+      toast(syncErrorMessage(err, "SYNC_ADMIN"));
     } finally {
       setBusy(false);
     }
@@ -692,7 +742,7 @@ function ConflictsModal({
       await onRefresh();
       if (conflicts.length <= 1) onClose();
     } catch (err) {
-      toast(syncErrorMessage(err));
+      toast(syncErrorMessage(err, "SYNC_CONFLICT"));
     } finally {
       setBusyId(null);
     }

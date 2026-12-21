@@ -67,6 +67,19 @@ class FakeServer {
       const results = body.items.map((item: Record<string, unknown>) => {
         const key = `${item.kind}:${item.id}`;
         const existing = this.records.get(key);
+        if (
+          existing &&
+          String(item.updated_at) < String(existing.updated_at)
+        ) {
+          return {
+            client_mutation_id: item.client_mutation_id,
+            kind: item.kind,
+            id: item.id,
+            status: "conflict_lost",
+            rev: Number(existing.rev),
+            server_seq: Number(existing.server_seq),
+          };
+        }
         const rev = Number(existing?.rev ?? 0) + 1;
         const seq = ++this.seq;
         this.records.set(key, {
@@ -91,6 +104,9 @@ class FakeServer {
         };
       });
       return json({ epoch: this.epoch, results });
+    }
+    if (url === "/api/sync/settings") {
+      return json({ record: this.records.get("settings:1") ?? null });
     }
     if (url.startsWith("/api/sync/pull")) {
       const since = Number(new URLSearchParams(url.split("?")[1]).get("since") ?? 0);
@@ -258,6 +274,116 @@ describe("sync engine", () => {
     await db.orders.put({ id: 3, name: "X" } as never);
     await new Promise((r) => setTimeout(r, 50));
     expect(await db.outbox.count()).toBe(0);
+  });
+
+  it("sync failure lands in the error log with safe detail", async () => {
+    const server = new FakeServer();
+    const db = await freshDb();
+    await db.meta.put(META as never, "meta");
+    const failing = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === "/api/sync/push") {
+        return new Response(JSON.stringify({ error: "internal_error" }), {
+          status: 500,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return server.fetch(input, init);
+    }) as typeof fetch;
+    const engine = new SyncEngine(failing);
+    await engine.init(db);
+    await engine.enable();
+    expect(engine.getState().phase).toBe("error");
+    expect(engine.getState().message).toContain("SYNC_PUSH");
+    expect(engine.getState().lastError?.code).toBe("SYNC_PUSH");
+    await new Promise((r) => setTimeout(r, 50));
+    const entries = await db.errorLog.toArray();
+    const syncEntry = entries.find((e) => e.code === "SYNC_PUSH");
+    expect(syncEntry?.operation).toBe("sync.push");
+    expect(syncEntry?.detail).toContain("HTTP 500");
+    expect(syncEntry?.detail).toContain("internal_error");
+    expect(syncEntry?.detail).toContain("/api/sync/push");
+    expect(JSON.stringify(syncEntry)).not.toContain("example.com");
+  });
+
+
+  it("empty device enabling after Shu adopts her profile, never overwrites", async () => {
+    const server = new FakeServer();
+    const shuDb = await freshDb();
+    await shuDb.meta.put(META as never, "meta");
+    const shu = new SyncEngine(server.fetch as typeof fetch);
+    await shu.init(shuDb);
+    await shu.enable();
+    expect(
+      (server.records.get("settings:1")!.payload as Record<string, unknown>)
+        .settings,
+    ).toMatchObject({ name: "ByShu" });
+
+    const emptyDb = await freshDb();
+    const empty = new SyncEngine(server.fetch as typeof fetch);
+    await empty.init(emptyDb);
+    await empty.enable();
+    const payload = server.records.get("settings:1")!.payload as Record<
+      string,
+      unknown
+    >;
+    expect(payload.settings).toMatchObject({ name: "ByShu" });
+    const meta = await emptyDb.meta.get("meta");
+    expect((meta!.settings as Record<string, unknown>).name).toBe("ByShu");
+  });
+
+  it("Shu enabling after an empty-device login overwrites the default", async () => {
+    const server = new FakeServer();
+    const emptyDb = await freshDb();
+    const empty = new SyncEngine(server.fetch as typeof fetch);
+    await empty.init(emptyDb);
+    await empty.enable();
+    const seeded = server.records.get("settings:1")!;
+    expect(
+      (seeded.payload as Record<string, unknown>).settings,
+    ).toMatchObject({ name: "" });
+    expect(seeded.updated_at).toBe(new Date(0).toISOString());
+
+    const shuDb = await freshDb();
+    await shuDb.meta.put(META as never, "meta");
+    const shu = new SyncEngine(server.fetch as typeof fetch);
+    await shu.init(shuDb);
+    await shu.enable();
+    const payload = server.records.get("settings:1")!.payload as Record<
+      string,
+      unknown
+    >;
+    expect(payload.settings).toMatchObject({ name: "ByShu" });
+  });
+
+  it("a later customized settings edit still wins via LWW", async () => {
+    const server = new FakeServer();
+    const shuDb = await freshDb();
+    await shuDb.meta.put(META as never, "meta");
+    const shu = new SyncEngine(server.fetch as typeof fetch);
+    await shu.init(shuDb);
+    await shu.enable();
+
+    const otherDb = await freshDb();
+    const other = new SyncEngine(server.fetch as typeof fetch);
+    await other.init(otherDb);
+    await other.enable();
+    const meta = (await otherDb.meta.get("meta")) as Record<string, unknown>;
+    const settings = meta.settings as Record<string, unknown>;
+    settings.name = "ByShu Baru";
+    meta.settingsUpdatedAt = new Date(Date.now() + 60_000).toISOString();
+    await otherDb.meta.put(meta as never, "meta");
+    await new Promise((r) => setTimeout(r, 50));
+    await other.syncNow();
+    const payload = server.records.get("settings:1")!.payload as Record<
+      string,
+      unknown
+    >;
+    expect(payload.settings).toMatchObject({ name: "ByShu Baru" });
+    await shu.syncNow();
+    const shuMeta = await shuDb.meta.get("meta");
+    expect((shuMeta!.settings as Record<string, unknown>).name).toBe(
+      "ByShu Baru",
+    );
   });
 
   it("conflict diff labels changed fields only", () => {
