@@ -44,7 +44,8 @@ PowerShell: `$env:DATABASE_URL='<direct connection string>'; npm run migrate`
 Afterwards clear it from the shell: `$env:DATABASE_URL=$null`
 (Git Bash: `unset DATABASE_URL`).
 
-Applies pending `migrations/*.sql` in order, each in a transaction,
+Applies pending `migrations/*.sql` in order (0001 schema, 0002
+per-account preferences), each in a transaction,
 and records them in `schema_migrations`. Safe to re-run; already
 applied migrations are skipped. Future schema changes add the next
 numbered file, never edit an applied one.

@@ -45,8 +45,8 @@ describe("google oauth + allowlist", () => {
       `/api/auth/callback?code=${encodeURIComponent("stranger@example.com")}&state=${state}`,
       { cookie: oauthCookie },
     );
-    expect(cb.status).toBe(403);
-    expect((await jsonOf(cb)).error).toBe("not_allowlisted");
+    expect(cb.status).toBe(302);
+    expect(cb.headers.get("location")).toContain("sync_error=not_allowlisted");
   });
 
   it("lets a pre-added account log in with its assigned role", async () => {
@@ -95,5 +95,50 @@ describe("sessions", () => {
     }
     h.setNow(new Date("2027-03-22T00:00:00.000Z"));
     expect((await h.call("GET", "/api/auth/me", { cookie })).status).toBe(401);
+  });
+});
+
+describe("user prefs", () => {
+  it("round-trips own prefs and starts empty", async () => {
+    const h = await makeHarness();
+    const cookie = await h.login("shu@example.com");
+    const empty = await jsonOf(await h.call("GET", "/api/prefs", { cookie }));
+    expect(empty.prefs).toBeNull();
+    const put = await h.call("PUT", "/api/prefs", {
+      cookie,
+      body: { prefs: { darkMode: true, halamanAwal: "beranda" } },
+    });
+    expect(put.status).toBe(200);
+    const got = await jsonOf(await h.call("GET", "/api/prefs", { cookie }));
+    expect(got.prefs).toEqual({ darkMode: true, halamanAwal: "beranda" });
+  });
+
+  it("lets read-only write own prefs but never another account's", async () => {
+    const h = await makeHarness();
+    const admin = await h.login("rein@example.com");
+    await h.call("POST", "/api/admin/accounts", {
+      cookie: admin,
+      body: { email: "helper@example.com", role: "read_only" },
+    });
+    const helper = await h.login("helper@example.com");
+    const put = await h.call("PUT", "/api/prefs", {
+      cookie: helper,
+      body: { prefs: { darkMode: true }, email: "rein@example.com" },
+    });
+    expect(put.status).toBe(200);
+    const mine = await jsonOf(await h.call("GET", "/api/prefs", { cookie: helper }));
+    expect(mine.prefs).toEqual({ darkMode: true });
+    const theirs = await jsonOf(await h.call("GET", "/api/prefs", { cookie: admin }));
+    expect(theirs.prefs).toBeNull();
+  });
+
+  it("rejects a non-object prefs payload", async () => {
+    const h = await makeHarness();
+    const cookie = await h.login("shu@example.com");
+    const put = await h.call("PUT", "/api/prefs", {
+      cookie,
+      body: { prefs: "dark" },
+    });
+    expect(put.status).toBe(400);
   });
 });
