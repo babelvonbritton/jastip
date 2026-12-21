@@ -31,9 +31,9 @@ describe("log export files", () => {
         action: "account_add",
         detail: { role: "read_only" },
         actor_name: "tech support",
-        actor_email: "rein@example.com",
+        actor_email: "support@example.com",
         target_name: "Admin",
-        target_email: "shu@example.com",
+        target_email: "owner@example.com",
       },
       "tech support",
       "Admin",
@@ -50,11 +50,11 @@ describe("log export files", () => {
     expect(json.records[0].at).toBe("2026-12-21T08:00:00.000Z");
     expect(json.records[0].waktu_lokal).toBeTruthy();
     const csv = await zip.file("catatan-akses.csv")!.async("string");
-    expect(json.records[0].aktor_email).toBe("rein@example.com");
-    expect(json.records[0].target_email).toBe("shu@example.com");
+    expect(json.records[0].aktor_email).toBe("support@example.com");
+    expect(json.records[0].target_email).toBe("owner@example.com");
     expect(csv).toContain("tech support");
-    expect(csv).toContain("rein@example.com");
-    expect(csv).toContain("shu@example.com");
+    expect(csv).toContain("support@example.com");
+    expect(csv).toContain("owner@example.com");
   });
 
   it("error ZIP records carry code, operation, detail, app version", async () => {
@@ -83,7 +83,7 @@ describe("error log section", () => {
     } as unknown as OrdersStore;
     render(<ErrorLogSection store={store} />);
     await waitFor(() =>
-      expect(screen.getByText(/8 catatan \(maksimal 250 catatan atau 7 hari terakhir\)/)).toBeTruthy(),
+      expect(screen.getByText("8 catatan.")).toBeTruthy(),
     );
     // 5 inline + all 8 inside the closed Lihat semua dialog.
     expect(screen.getAllByText(/sync\.push\./)).toHaveLength(13);

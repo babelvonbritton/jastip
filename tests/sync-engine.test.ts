@@ -37,9 +37,9 @@ class FakeServer {
     if (!this.enabled) return json({ error: "sync_disabled" }, 503);
     if (url === "/api/auth/me") {
       return json({
-        email: "shu@example.com",
+        email: "owner@example.com",
         role: this.role,
-        display_name: "Shu",
+        display_name: "Pemilik",
         avatar_url: null,
       });
     }
@@ -90,7 +90,7 @@ class FakeServer {
           deleted_at: item.deleted ? new Date().toISOString() : null,
           payload: item.payload,
           epoch: this.epoch,
-          updated_by_name: "Shu",
+          updated_by_name: "Pemilik",
         });
         return {
           client_mutation_id: item.client_mutation_id,
@@ -304,13 +304,13 @@ describe("sync engine", () => {
   });
 
 
-  it("empty device enabling after Shu adopts her profile, never overwrites", async () => {
+  it("empty device enabling after the owner adopts the shop profile, never overwrites", async () => {
     const server = new FakeServer();
-    const shuDb = await freshDb();
-    await shuDb.meta.put(META as never, "meta");
-    const shu = new SyncEngine(server.fetch as typeof fetch);
-    await shu.init(shuDb);
-    await shu.enable();
+    const ownerDb = await freshDb();
+    await ownerDb.meta.put(META as never, "meta");
+    const owner = new SyncEngine(server.fetch as typeof fetch);
+    await owner.init(ownerDb);
+    await owner.enable();
     expect(
       (server.records.get("settings:1")!.payload as Record<string, unknown>)
         .settings,
@@ -329,7 +329,7 @@ describe("sync engine", () => {
     expect((meta!.settings as Record<string, unknown>).name).toBe("ByShu");
   });
 
-  it("Shu enabling after an empty-device login overwrites the default", async () => {
+  it("owner enabling after an empty-device login overwrites the default", async () => {
     const server = new FakeServer();
     const emptyDb = await freshDb();
     const empty = new SyncEngine(server.fetch as typeof fetch);
@@ -341,11 +341,11 @@ describe("sync engine", () => {
     ).toMatchObject({ name: "" });
     expect(seeded.updated_at).toBe(new Date(0).toISOString());
 
-    const shuDb = await freshDb();
-    await shuDb.meta.put(META as never, "meta");
-    const shu = new SyncEngine(server.fetch as typeof fetch);
-    await shu.init(shuDb);
-    await shu.enable();
+    const ownerDb = await freshDb();
+    await ownerDb.meta.put(META as never, "meta");
+    const owner = new SyncEngine(server.fetch as typeof fetch);
+    await owner.init(ownerDb);
+    await owner.enable();
     const payload = server.records.get("settings:1")!.payload as Record<
       string,
       unknown
@@ -355,11 +355,11 @@ describe("sync engine", () => {
 
   it("a later customized settings edit still wins via LWW", async () => {
     const server = new FakeServer();
-    const shuDb = await freshDb();
-    await shuDb.meta.put(META as never, "meta");
-    const shu = new SyncEngine(server.fetch as typeof fetch);
-    await shu.init(shuDb);
-    await shu.enable();
+    const ownerDb = await freshDb();
+    await ownerDb.meta.put(META as never, "meta");
+    const owner = new SyncEngine(server.fetch as typeof fetch);
+    await owner.init(ownerDb);
+    await owner.enable();
 
     const otherDb = await freshDb();
     const other = new SyncEngine(server.fetch as typeof fetch);
@@ -377,8 +377,8 @@ describe("sync engine", () => {
       unknown
     >;
     expect(payload.settings).toMatchObject({ name: "ByShu Baru" });
-    await shu.syncNow();
-    const shuMeta = await shuDb.meta.get("meta");
+    await owner.syncNow();
+    const shuMeta = await ownerDb.meta.get("meta");
     expect((shuMeta!.settings as Record<string, unknown>).name).toBe(
       "ByShu Baru",
     );
@@ -413,11 +413,11 @@ describe("sync engine", () => {
   });
 
   it("chip name override wins over Google name and email fallback", () => {
-    expect(chipName("Shu", "admin@example.com", "Admin")).toBe("Admin");
-    expect(chipName("Rein", "rein@example.com", "tech support")).toBe(
+    expect(chipName("Pemilik", "admin@example.com", "Admin")).toBe("Admin");
+    expect(chipName("Teknisi", "support@example.com", "tech support")).toBe(
       "tech support",
     );
-    expect(chipName("Shu", "admin@example.com", null)).toBe("Shu");
+    expect(chipName("Pemilik", "admin@example.com", null)).toBe("Pemilik");
     expect(chipName(null, "admin@example.com", null)).toBe("admin");
   });
 

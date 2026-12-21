@@ -10,7 +10,7 @@ export const ORIGIN = "https://byshu.example";
 export function testEnv(overrides: Partial<Env> = {}): Env {
   return {
     SYNC_ENABLED: "true",
-    SUPER_ADMIN_EMAILS: "rein@example.com,shu@example.com",
+    SUPER_ADMIN_EMAILS: "support@example.com,owner@example.com",
     GOOGLE_CLIENT_ID: "test-client-id",
     GOOGLE_CLIENT_SECRET: "test-client-secret",
     DATABASE_URL: "postgres://fake",

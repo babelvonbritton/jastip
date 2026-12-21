@@ -86,11 +86,11 @@ describe("error log", () => {
       "SYNC_PUSH",
       "sync.push",
       new Error("boom"),
-      "HTTP 500 · server: internal_error · endpoint: /api/sync/push · shu@example.com",
+      "HTTP 500 · server: internal_error · endpoint: /api/sync/push · owner@example.com",
     );
     const entries = await repo.list();
     expect(entries[0].detail).toContain("HTTP 500");
-    expect(entries[0].detail).not.toContain("shu@example.com");
+    expect(entries[0].detail).not.toContain("owner@example.com");
     const text = formatDiagnostic(entries[0]);
     expect(text).toContain("Kode: SYNC_PUSH");
     expect(text).toContain("Operasi: sync.push");
