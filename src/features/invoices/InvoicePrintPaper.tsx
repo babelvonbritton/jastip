@@ -1,12 +1,3 @@
-// The old-app invoice paper (v18.16.9 buildInvoicePreview + .ip-*
-// CSS), rendered off-screen for PNG/JPG export and window.print.
-// The on-screen preview (#invoice-paper) keeps its compact layout;
-// this paper is the export/print format only. It reuses the totals,
-// weight groups and ledger InvoicePreview already computed, so no
-// money math lives here. Theme hex tokens only, so html2canvas can
-// render it — no default-palette oklch utilities and no color-mix
-// opacity modifiers (explicit rgba where alpha is needed).
-
 import type { RefObject } from "react";
 import { itemSell, rp } from "@/lib/orders/money";
 import type { AppSettings, InvoiceRef, Order } from "@/lib/orders/types";
@@ -20,7 +11,6 @@ import {
   type WeightGroup,
 } from "@/lib/invoices/totals";
 
-// Old export filename: invoice-INV{invNo}-{buyerName, spaces -> _}.{png|jpg}
 export function invoiceFileName(invNo: number, buyerName: string, ext: "png" | "jpg"): string {
   return `invoice-INV${invNo}-${(buyerName || "").replace(/\s+/g, "_")}.${ext}`;
 }
@@ -139,9 +129,6 @@ export default function InvoicePrintPaper({
   const shopName = settings.name || "Jastip";
 
   return (
-    // Laid out but off-screen (old doCapture did the same with its
-    // clone): html2canvas captures it directly, print pulls it back
-    // on-page via the @media print rules in globals.css.
     <div
       id="invoice-print-paper-wrap"
       aria-hidden="true"

@@ -1,7 +1,3 @@
-// Copyable plain-text diagnostic block for one logged failure, so
-// the user can paste it to whoever is troubleshooting. Contains
-// only the safe fields the log stores, plus app version and the
-// browser user agent.
 import { version as APP_VERSION } from "../../../package.json";
 import type { ErrorLogEntry } from "./log";
 
@@ -13,8 +9,6 @@ export interface DiagnosticFields {
   detail?: string;
 }
 
-// Display time in the device timezone; stored timestamps stay UTC
-// ISO in the database, only the presentation is localized.
 export function formatDisplayTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
@@ -49,8 +43,6 @@ export function entryDiagnostic(entry: ErrorLogEntry): string {
   return formatDiagnostic(entry);
 }
 
-// Copies text via the clipboard API, falling back to a temporary
-// textarea for browsers/webviews without clipboard permission.
 export async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);

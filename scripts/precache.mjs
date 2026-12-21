@@ -1,10 +1,4 @@
-// Build-asset precache injector (v1.4.0): runs as `postbuild`
-// after `next build` and replaces the BUILD_ASSETS placeholder in
-// out/sw.js with every hashed asset under out/_next/static, so the
-// service worker precaches the lazy chunks too (html2canvas, jszip,
-// jspdf) and their first use works offline. Fails the build loudly
-// when the export or the placeholder is missing — a silent skip
-// would regress offline exports without anyone noticing.
+// Injects hashed build assets into out/sw.js (postbuild).
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,8 +6,7 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PLACEHOLDER = "/*__BUILD_ASSETS__*/[]";
 
-// The asset list for the worker: paths relative to the worker's own
-// location (base-path agnostic), source maps excluded.
+// Lists precacheable build assets relative to the service worker.
 export function buildAssetList(outDir) {
   const staticDir = join(outDir, "_next", "static");
   return readdirSync(staticDir, { recursive: true })
@@ -23,8 +16,7 @@ export function buildAssetList(outDir) {
     .sort();
 }
 
-// Swap the placeholder for the real list; throws when the exported
-// worker does not carry it (template drift must not ship silently).
+// Swaps the BUILD_ASSETS placeholder for the asset list; throws if absent.
 export function injectBuildAssets(swSource, assets) {
   if (!swSource.includes(PLACEHOLDER)) {
     throw new Error("precache: BUILD_ASSETS placeholder missing in sw.js");

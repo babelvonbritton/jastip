@@ -20,11 +20,6 @@ async function freshStore(): Promise<{ store: OrdersStore; db: JastipDatabase }>
   return { store: OrdersStore.create(db), db };
 }
 
-// Local data, built inline (no starter data): one order + its invoice, buyer
-// and product — the backup below collides with exactly these rows.
-// The rows are put directly, so the id counters are advanced past
-// them by hand — otherwise the merge would hand out fresh ids that
-// collide with the rows already here.
 async function buildLocal(db: JastipDatabase): Promise<void> {
   await db.buyers.put({
     id: 1, name: "Pembeli A", city: "Kota Uji", wa: "", note: "",
@@ -53,9 +48,6 @@ async function buildLocal(db: JastipDatabase): Promise<void> {
   );
 }
 
-// A legacy-format backup: one of each kind already exists locally
-// (same id / custId / code+name / invNo — the local Pembeli A,
-// PRD-001, order #1 and invoice #INV201), one of each is new.
 function makeBackup(): LegacyBackupData {
   return {
     orders: [
@@ -158,8 +150,6 @@ describe("restore merge (store)", () => {
     expect(after.buyers).toHaveLength(2);
     // The existing order is never overwritten by the merge.
     expect(after.orders.find((o) => o.id === 1)?.code).not.toBe("PRD-999");
-    // The new order gets a fresh id (not the backup's 99) and its
-    // buyer/invoice references follow the remap.
     const addedOrder = after.orders.find((o) => o.code === "PRD-002");
     expect(addedOrder).toBeTruthy();
     expect(addedOrder!.id).not.toBe(99);
@@ -191,7 +181,6 @@ describe("restore replace (store)", () => {
     expect(after.buyers.map((b) => b.name).sort()).toEqual(["Pembeli A", "Pembeli B"]);
     // Settings survive the wipe, like the danger zone.
     expect(after.meta.settings.name).toBe("By Shu");
-    // No starter data comes back: loading again still shows the imported rows.
     const again = await store.loadFull();
     expect(again.orders).toHaveLength(2);
   });

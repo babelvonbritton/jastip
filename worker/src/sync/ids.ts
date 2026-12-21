@@ -3,8 +3,7 @@ import { RECORD_KINDS } from "./push";
 
 export const ID_KINDS = [...RECORD_KINDS, "invoice_no"] as const;
 
-// Atomically allocates the next ID block for a kind, so two devices
-// creating records offline can never collide on numeric IDs.
+// Atomically allocates the next ID block for a kind.
 export async function allocateIdBlock(
   sql: Sql,
   kind: string,

@@ -2,10 +2,6 @@
 
 import { AppIcon, type IconName } from "./icons";
 
-// Centered empty state: icon, title, and optional sub-line. The
-// icon carries mx-auto because Tailwind preflight makes svg
-// display:block, so text-center alone leaves it at the left edge
-// while the text centers (the Customer/Produk bug, v1.6.6).
 export default function EmptyState({
   icon,
   iconSize = 32,

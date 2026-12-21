@@ -5,8 +5,7 @@ function hex(bytes: Uint8Array): string {
   return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-// Signs an S3 SigV4 presigned URL (query-string auth) so the browser
-// uploads/downloads image bytes directly against Neon Object Storage.
+// Signs an S3 SigV4 presigned URL for direct browser upload/download.
 export async function presignS3(
   env: Env,
   method: "PUT" | "GET",

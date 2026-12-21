@@ -44,18 +44,12 @@ const INV: InvoiceRef = {
 
 describe("buildFullCsv (kurs rule)", () => {
   it("prices invoiced orders at their frozen kurs, not the live general kurs", () => {
-    // The order was formed when the general kurs was 100; Settings
-    // now say 150. The frozen kurs decides: the row shows 100 /
-    // Rp100.000, never 150. (v1.0.1 freeze rule — the old _buildCSV
-    // priced every row at the live kurs.)
     const { csv } = buildFullCsv([order({ kursJualCustom: 100 })], [INV], [], 150, 125);
     expect(csv).toContain("1,1000,100,90,100000,0,90000,10000");
     expect(csv).not.toContain("1000,150,");
   });
 
   it("lets a per-order custom kurs win in the full export", () => {
-    // The Kurs Jual COLUMN shows the order's frozen kurs (120), and
-    // the sell uses it too: 1000 × 120.
     const { csv } = buildFullCsv([order({ kursJualCustom: 120 })], [INV], [], 150, 125);
     expect(csv).toContain("1,1000,120,90,120000,0,90000,30000");
   });
@@ -69,18 +63,10 @@ describe("buildFullCsv (kurs rule)", () => {
 describe("buildSelectedCsv (kurs rule)", () => {
   it("keeps the stored kurs beli when the Settings default changes", () => {
     const { csv } = buildSelectedCsv([order({ kursJualCustom: 120 })], 100, 150);
-    // Kurs Jual 120 (custom), Kurs Beli 90 (stored) — modal
-    // Rp90.000, not the new default 150 (Rp150.000).
     expect(csv).toContain("¥1000,120,90,120000,0,90000,30000");
   });
 
   it("falls back to the current defaults for an order not yet saved (formation)", () => {
-    // A draft that has never been saved has no stored kurs yet, so the
-    // pure math prices it at the passed default (150 → Rp150.000).
-    // The store stamps the kurs on save, so a persisted order never
-    // reaches this branch. The Kurs Beli COLUMN shows the old
-    // bulkExportCSV's hardcoded 125 fallback — ported as-is,
-    // byte-for-byte, so it stays 125 here.
     const { csv } = buildSelectedCsv([order({ kursJualCustom: 0, kursBeli: 0 })], 150, 150);
     expect(csv).toContain("¥1000,150,125,150000,0,150000,0");
   });

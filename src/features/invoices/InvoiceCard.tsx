@@ -6,11 +6,6 @@ import { AppIcon } from "@/components/icons";
 import type { InvoiceRef, Order } from "@/lib/orders/types";
 import type { InvoiceTotals } from "@/lib/invoices/totals";
 
-// One invoice card, mirroring the old renderInvoiceList row: number +
-// buyer, date · item count · batch, item-paid + ongkir status + sisa,
-// grand total on the right, and the old action buttons. The checkbox
-// (bulk select for Gabung / Pindah Batch) and the ⋮ folder menu are
-// the old invCbBox / openInvoiceFolderMenu, same positions.
 const btnSm =
   "inline-flex min-h-9 items-center justify-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.97]";
 

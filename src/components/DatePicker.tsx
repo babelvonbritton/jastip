@@ -2,9 +2,6 @@
 
 import { useId, useMemo, useRef, useState } from "react";
 
-// A custom date picker: a button that opens a calendar in a
-// top-layer popover, with a hidden input carrying the value for the
-// form. No native date input is used anywhere in the app.
 
 function parseDate(value: string): { y: number; m: number; d: number } | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -26,9 +23,6 @@ export default function DatePicker({
 }: {
   name: string;
   defaultValue?: string;
-  // Today's date as YYYY-MM-DD, in the shop timezone when the page
-  // knows it; the UTC date when absent. It sets the initial view and
-  // marks the today cell.
   today?: string;
   id?: string;
   ariaInvalid?: boolean;
@@ -46,8 +40,6 @@ export default function DatePicker({
   };
   const [viewYear, setViewYear] = useState(parsed?.y ?? todayParts.y);
   const [viewMonth, setViewMonth] = useState((parsed?.m ?? todayParts.m) - 1);
-  // The default value can change after a save, when the page hands
-  // back fresh values: follow it instead of keeping the first one.
   const [prevDefaultValue, setPrevDefaultValue] = useState(defaultValue);
   if (defaultValue !== prevDefaultValue) {
     setPrevDefaultValue(defaultValue);
@@ -59,10 +51,6 @@ export default function DatePicker({
     }
   }
 
-  // Intl formatters are built once per month view, not on every
-  // render: the parent form re-renders on each keystroke, and
-  // constructing DateTimeFormat objects is the most expensive part
-  // of this component's render.
   const weekdayNames = useMemo(
     () =>
       Array.from({ length: 7 }, (_, i) =>

@@ -1,6 +1,3 @@
-// Pure money math, read from the old app's Utils (v18.16.9). No DB or UI
-// here, so every formula is unit-testable on its own.
-
 import type { Order } from "./types";
 
 export function rp(n: number): string {
@@ -18,8 +15,6 @@ export function todayLocal(d = new Date()): string {
   return `${y}-${m}-${day}`;
 }
 
-// Cutoff for the old app's partial load: keep orders dated within the
-// last `months` months (default 6), plus undated ones.
 export function recentCutoff(months = 6, d = new Date()): string {
   const c = new Date(d.getFullYear(), d.getMonth() - months, d.getDate());
   return todayLocal(c);
@@ -32,15 +27,6 @@ export interface SellBreakdown {
   unitSell: number;
 }
 
-// Kurs freeze (v1.0.1, Rein's rule): an order's kurs is fixed at
-// formation. A persisted order always carries both kurs values — the
-// store stamps them on save and backfills legacy rows — so the passed
-// kj/kb below is only the FORMATION default: a new order being formed
-// prices at it, and a draft preview uses it. It must never reprice a
-// persisted order; a Settings change applies to new orders only.
-
-// Utils.itemSell: sell is unit price x qty; Shipping JP-ID ("extra") is a
-// flat fee, NOT multiplied by qty. A custom kurs jual wins over the default.
 export function itemSell(o: Order, kj: number): SellBreakdown {
   const qty = o.qty > 0 ? o.qty : 1;
   const kjEff = o.kursJualCustom > 0 ? o.kursJualCustom : kj;
@@ -54,15 +40,6 @@ export function itemSell(o: Order, kj: number): SellBreakdown {
   return { sell, extra, qty, unitSell };
 }
 
-// Utils.itemModal: hargaBeli wins when set, else JPY x kurs beli;
-// diskon modal clamps to 0-100% and applies per unit. A stored
-// per-order kursBeli wins over the passed default, mirroring itemSell's
-// kursJualCustom rule — so the rule holds inside the money math itself
-// and no caller can silently recompute an old order at a new default.
-// (The old Utils.itemModal left this to each caller; every old caller
-// passed o.kursBeli || settings, so the values are unchanged.)
-// The passed kb is the formation default only (see the freeze note
-// above itemSell): a persisted order always carries its own kursBeli.
 export function itemModal(o: Order, kb: number): number {
   const qty = o.qty > 0 ? o.qty : 1;
   const kbEff = o.kursBeli > 0 ? o.kursBeli : kb;
@@ -71,12 +48,6 @@ export function itemModal(o: Order, kb: number): number {
   return Math.round(base * ((100 - d) / 100)) * qty;
 }
 
-// Harga Beli in Yen for the 3-column batch print (v1.4.0, from the
-// old app's Utils.itemModalYen): the mirror of itemModal — the JPY
-// price is the base, and an Rp-only order (hargaBeli set, no JPY)
-// converts back at kurs beli. Diskon modal clamps and applies per
-// unit exactly like itemModal, so the two always describe the same
-// purchase price in the two currencies.
 export function itemModalYen(o: Order, kb: number): number {
   const qty = o.qty > 0 ? o.qty : 1;
   const kbEff = o.kursBeli > 0 ? o.kursBeli : kb;
@@ -85,12 +56,6 @@ export function itemModalYen(o: Order, kb: number): number {
   return Math.round(base * ((100 - d) / 100)) * qty;
 }
 
-// Freeze an order's kurs at its formation values: a stored kurs
-// always wins; one that is missing (legacy data, a backup from before
-// the freeze) is stamped with the Settings kurs in effect at the
-// moment of the freeze — there is no kurs history, so that is the
-// honest value — and never changes after. Pure: returns a new order
-// only when something was stamped.
 export function freezeOrderKurs(
   o: Order,
   kj: number,
@@ -129,8 +94,6 @@ export interface OrderTotals {
   qty: number;
 }
 
-// Card totals: due is total owed minus paid; a fully-lunas parent invoice
-// forces due to 0 (the old isInvoiceLunas override).
 export function orderTotals(
   o: Order,
   kj: number,
@@ -145,11 +108,6 @@ export function orderTotals(
   return { sell, extra, totalOwed, paid, due, modal, profitKurs: totalOwed - modal, qty };
 }
 
-// Pay-box values are one unbreakable token each: at the large 16px
-// size a 12+ char value ("Rp20.000.000") reaches the column edge and
-// longer ones overflow into the next column. When any value is that
-// long, all three shrink to 13px together — one size per row, never
-// mixed sizes.
 export const PAY_VALUE_LONG_LEN = 12;
 
 export function payValuesNeedSmall(values: readonly string[]): boolean {
@@ -165,8 +123,6 @@ export function isLunas(o: Order, kj: number, invoiceLunas = false): boolean {
   return priceRp > 0 && paid >= priceRp;
 }
 
-// Stale badge on the card: age from the order date in hours (<24), days
-// (<720h), else months — "Nj" / "Nh" / "Nb".
 export function staleBadge(date: string, now = new Date()): string | null {
   if (!date) return null;
   const ms = now.getTime() - new Date(date + "T00:00:00").getTime();

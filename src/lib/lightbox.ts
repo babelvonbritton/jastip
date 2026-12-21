@@ -1,9 +1,3 @@
-// Pure zoom/pan math for the shared Lightbox (order card, product
-// card, Mutasi proof). No DOM access here, so the rules are
-// unit-testable on their own. The image is centred in the viewport
-// and transformed as translate(tx, ty) scale(s) around its centre;
-// a viewport point is an offset from the viewport centre.
-
 export const MIN_ZOOM = 1;
 export const MAX_ZOOM = 4;
 // Step levels for the +/− buttons (double-tap toggles 1 ↔ 2.5).
@@ -33,8 +27,6 @@ export function zoomStep(scale: number, dir: 1 | -1): number {
   return MIN_ZOOM;
 }
 
-// Fit a natural image size into the viewport box (max-w 92vw,
-// max-h 82vh), preserving aspect. Small images are never upscaled.
 export function fitSize(
   naturalW: number,
   naturalH: number,
@@ -45,8 +37,6 @@ export function fitSize(
   return { w: naturalW * s, h: naturalH * s };
 }
 
-// Zoom around a viewport focal point (offset from the viewport
-// centre): the image point under the focal point stays under it.
 export function zoomAtPoint(
   prevScale: number,
   nextScale: number,
@@ -60,9 +50,6 @@ export function zoomAtPoint(
   };
 }
 
-// Clamp the pan so the zoomed image never leaves a gap at the
-// viewport edge. At 1x — or when the image is smaller than the
-// viewport on an axis — the translate on that axis is 0.
 export function clampPan(
   t: Point,
   scale: number,
@@ -71,8 +58,6 @@ export function clampPan(
 ): Point {
   const maxX = Math.max(0, (img.w * scale - viewport.w) / 2);
   const maxY = Math.max(0, (img.h * scale - viewport.h) / 2);
-  // `|| 0` normalises -0 (Math.max(-80, -0) is -0) to plain 0 so
-  // the transform never carries a negative zero.
   return {
     x: Math.min(maxX, Math.max(-maxX, t.x)) || 0,
     y: Math.min(maxY, Math.max(-maxY, t.y)) || 0,

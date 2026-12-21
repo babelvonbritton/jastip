@@ -1,11 +1,3 @@
-// Setting screen (old goScreen('settings'), screen-settings): shop
-// profile, dark mode, default kurs, data export, the visual
-// ZIP restore (v0.9.0) and the error log (v0.9.0) and the danger
-// zone — plus the Privacy + Terms pages, which are new in v0.8.0
-// and do not exist in the old app. The backup bar lives on Beranda
-// (and Invoice/Omzet), NOT here. The archive card and the
-// photo-cleanup card from the old screen live on the Arsip screen
-// (v0.11.0); the integrity check is still not ported.
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -29,9 +21,6 @@ const inputCls =
   "min-h-11 w-full rounded-lg border border-line bg-cream px-3 py-2 text-sm text-ink outline-none motion-safe:transition-all motion-safe:duration-150 focus:border-maroon focus:shadow-[0_0_0_3px_rgba(124,45,18,0.15)]";
 const labelCls = "mb-1 block text-xs font-semibold text-ink2";
 
-// A section card. `action` puts one small control on the title
-// row (right-aligned); a section with an action and no children is
-// a single tight row, not a hollow card.
 function Section({
   title,
   icon,
@@ -117,17 +106,11 @@ export default function SettingsView({
   data: OrdersData;
   store: OrdersStore;
   onRefresh: () => Promise<unknown>;
-  // Opens the Arsip screen (owned by the shell, like Sampah): the
-  // old app kept its archive cards in Settings, so this is Arsip's
-  // primary home now that the Beranda module list is gone (v0.12.0).
   onOpenArchive: () => void;
-  // Replays the one-time Beranda tour (v1.3.0) from Pengaturan.
   onReplayTour?: () => void;
 }) {
   const readOnly = useReadOnly();
   const [view, setView] = useState<"main" | "privacy" | "terms">("main");
-  // Update state (v1.0.4): the Settings entry is the persistent
-  // place to update — it stays even after the banner is dismissed.
   const update = useAppUpdate();
   const [counts, setCounts] = useState<{
     orders: number;
@@ -137,15 +120,12 @@ export default function SettingsView({
     trash: number;
     archived: number;
   } | null>(null);
-  // ── Info Toko (dirty-dot + Simpan, like the old app) ──
   const settings = data.meta.settings;
   const [name, setName] = useState(settings.name);
   const [wa, setWa] = useState(settings.wa);
   const [city, setCity] = useState(settings.city);
   const [tag, setTag] = useState(settings.tag);
   const [logo, setLogo] = useState(data.meta.logoData || "");
-  // Confirm before removing the shop logo from the profile (it only
-  // takes effect when the profile is saved).
   const [logoConfirm, setLogoConfirm] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -157,7 +137,6 @@ export default function SettingsView({
     tag !== settings.tag ||
     logo !== (data.meta.logoData || "");
 
-  // ── Kurs Default (auto-save, debounced) ──
   const [kj, setKj] = useState(String(settings.kursJual));
   const [kb, setKb] = useState(String(settings.kursBeli));
   const [savedKurs, setSavedKurs] = useState({
@@ -168,10 +147,8 @@ export default function SettingsView({
   const kbNum = Number(kb);
   const kursValid = Number.isFinite(kjNum) && Number.isFinite(kbNum) && kjNum > 0 && kbNum > 0;
 
-  // ── Mode Gelap ──
   const [dark, setDark] = useState(settings.darkMode);
 
-  // ── Halaman Awal (v1.3.0) ──
   const [halamanAwal, setHalamanAwal] = useState<"toko" | "beranda">(
     settings.halamanAwal === "beranda" ? "beranda" : "toko",
   );
@@ -186,14 +163,10 @@ export default function SettingsView({
     await onRefresh();
   }
 
-  // ── Export ──
   const [csvExporting, setCsvExporting] = useState(false);
   const [zipExporting, setZipExporting] = useState(false);
-  // Bumps whenever a restore attempt may have written to the error
-  // log, so the Log Error section reloads without leaving Settings.
   const [logNonce, setLogNonce] = useState(0);
 
-  // ── Zona bahaya ──
   const [dangerStep, setDangerStep] = useState<null | "first" | "second">(null);
   const [wiping, setWiping] = useState(false);
 
@@ -207,12 +180,9 @@ export default function SettingsView({
 
   useEffect(() => {
     void loadStats();
-    // Once on mount: the counts are a snapshot, refreshed after a wipe.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Kurs auto-save: the old app saves on every keystroke; the rebuild
-  // waits 300ms so a half-typed value never becomes the new default.
   useEffect(() => {
     if (!kursValid) return;
     if (kjNum === savedKurs.jual && kbNum === savedKurs.beli) return;
@@ -277,9 +247,6 @@ export default function SettingsView({
     }
   }
 
-  // The same real legacy ZIP export as the Beranda backup bar
-  // (Rein's 2026-12-03 14:26 WIB clarification): the button sits
-  // above Export CSV in this section.
   async function exportZip() {
     if (zipExporting) return;
     setZipExporting(true);
@@ -343,7 +310,6 @@ export default function SettingsView({
       </header>
 
       <div className="pt-4">
-        {/* Quick stats, from the full Dexie counts. */}
         <div className="mb-4 grid grid-cols-4 gap-2">
           {statItems.map((s) => (
             <div
@@ -620,10 +586,6 @@ export default function SettingsView({
           </div>
         </Section>
 
-        {/* Arsip (old Settings archive cards, v18.16.9 L2024-2090):
-            the old app kept archiving in Settings, so this section is
-            Arsip's primary home — it opens the Arsip screen, where the
-            archive-old + photo-cleanup cards live. */}
         <Section title="Arsip" icon="archive">
           <p className="text-sm leading-relaxed text-ink2">
             Pesanan terarsip tidak muncul di daftar aktif. Invoice, profit, dan

@@ -14,8 +14,6 @@ const labelCls = "mb-1 block text-xs font-semibold text-ink2";
 const primaryBtn =
   "min-h-11 w-full rounded-full bg-maroon px-4 py-2.5 text-sm font-semibold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:bg-maroon-dark";
 
-// Add/edit buyer modal (old buyer modal, L2584): Nama Lengkap
-// (required, live duplicate check), Kota, WhatsApp, Catatan.
 export default function BuyerModal({
   form,
   buyers,
@@ -53,8 +51,6 @@ export default function BuyerModal({
     setDupError(false);
   }, [form]);
 
-  // Live duplicate check (old checkDuplicateBuyer): case-insensitive
-  // name match, excluding the edited buyer.
   function isDuplicate(value: string): boolean {
     const q = value.trim().toLowerCase();
     if (!q) return false;

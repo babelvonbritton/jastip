@@ -1,10 +1,3 @@
-// File format for the Customer/Produk export-import feature (v1.6.0):
-// one ZIP holding <kind>.json + <kind>.csv (product photos as separate
-// files under images/, referenced by filename, never base64 in JSON),
-// and the matching import readers for that ZIP, a bare JSON envelope,
-// or a bare CSV. Parsing validates the whole file before anything is
-// applied, and every rejection carries a safe diagnostic detail.
-
 import JSZip from "jszip";
 import type { BuyerChangeLogEntry } from "../orders/types";
 
@@ -36,8 +29,6 @@ export interface ProductRecord {
   image: string;
 }
 
-// One parsed import file: validated records plus, for produk, the
-// photo bytes keyed by the filename each record references.
 export interface ParsedTransferFile {
   kind: TransferKind;
   source: "zip" | "json" | "csv";
@@ -45,9 +36,6 @@ export interface ParsedTransferFile {
   images: Map<string, string>;
 }
 
-// A diagnosable import/export rejection: the Indonesian message is
-// shown to the user, the detail is the safe context that lands in the
-// error log and the Salin detail copy (never record contents).
 export class TransferError extends Error {
   readonly detail: string;
   constructor(message: string, detail: string) {
@@ -105,8 +93,6 @@ export const CUSTOMER_CSV_HEADER =
 export const PRODUK_CSV_HEADER =
   "id,code,name,currency,jpy,idr,hargaBeli,kursBeli,weight,note,kursJual,image";
 
-// CSV twin of the JSON records (no photos; produk keeps only the
-// image filename). BOM-prefixed so Excel opens it as UTF-8.
 export function buildTransferCsv(
   kind: TransferKind,
   records: CustomerRecord[] | ProductRecord[],
@@ -134,9 +120,6 @@ export function buildTransferCsv(
   return "﻿" + rows.join("\r\n") + "\r\n";
 }
 
-// Splits CSV text into rows of cells, honoring quoted commas, quotes
-// and newlines (RFC 4180 shape, the same quoting buildTransferCsv
-// writes).
 export function parseCsvRows(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
@@ -184,8 +167,6 @@ export function parseCsvRows(text: string): string[][] {
   return rows.filter((r) => r.length > 1 || (r[0] ?? "").trim() !== "");
 }
 
-// Decodes a data URL into raw bytes plus its file extension, for
-// writing a product photo into the ZIP as its own file.
 export function dataUrlToBytes(dataUrl: string): { bytes: Uint8Array; ext: string } | null {
   const match = /^data:image\/([a-z0-9.+-]+);base64,(.*)$/s.exec(dataUrl);
   if (!match) return null;
@@ -201,8 +182,6 @@ export function dataUrlToBytes(dataUrl: string): { bytes: Uint8Array; ext: strin
   }
 }
 
-// Encodes raw image bytes back into the data URL shape the images
-// store holds, keyed by the filename's extension.
 export function bytesToDataUrl(bytes: Uint8Array, filename: string): string {
   const ext = filename.split(".").pop()?.toLowerCase() ?? "";
   const mime = IMAGE_MIME[ext];
@@ -220,8 +199,6 @@ export function bytesToDataUrl(bytes: Uint8Array, filename: string): string {
   return `data:${mime};base64,${btoa(binary)}`;
 }
 
-// Safe ZIP entry name for a product photo: the product code when it is
-// filename-friendly, deduplicated against names already taken.
 export function imageFilenameFor(code: string, id: number, ext: string, taken: Set<string>): string {
   const base =
     code.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || `produk-${id}`;
@@ -233,8 +210,6 @@ export function imageFilenameFor(code: string, id: number, ext: string, taken: S
   return name;
 }
 
-// Builds the export ZIP: JSON + CSV at DEFLATE level 9, photos under
-// images/. onCompressProgress reports JSZip's percent for the overlay.
 export async function buildTransferZip(
   kind: TransferKind,
   records: CustomerRecord[] | ProductRecord[],
@@ -295,8 +270,6 @@ function optNumber(raw: Record<string, unknown>, field: string, index: number): 
   return reqNumber(raw, field, index);
 }
 
-// Validates one raw customer record from JSON or CSV into the typed
-// shape; anything off-shape rejects the whole file diagnosably.
 export function validateCustomerRecord(raw: unknown, index: number): CustomerRecord {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     throw badRecord(index, "record", "bukan objek");
@@ -332,8 +305,6 @@ export function validateCustomerRecord(raw: unknown, index: number): CustomerRec
   };
 }
 
-// Validates one raw produk record; the image reference must be a bare
-// filename (photos travel as ZIP entries, never paths or base64).
 export function validateProductRecord(raw: unknown, index: number): ProductRecord {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     throw badRecord(index, "record", "bukan objek");
@@ -345,8 +316,6 @@ export function validateProductRecord(raw: unknown, index: number): ProductRecor
   if (currency !== "jpy" && currency !== "idr") {
     throw badRecord(index, "currency", 'harus "jpy" atau "idr"');
   }
-  // The old single-file app writes the ref with its images/ prefix;
-  // normalize to the bare filename the ZIP reader resolves.
   const image = optString(r, "image", index, 300).trim().replace(/^images\//, "");
   if (image && (image.includes("/") || image.includes("\\") || image.startsWith("data:"))) {
     throw badRecord(index, "image", "harus nama file gambar saja");
@@ -390,8 +359,6 @@ const KIND_LABEL: Record<TransferKind, string> = {
   produk: "produk",
 };
 
-// Parses and validates a JSON envelope, checking it belongs to the
-// menu the user imported from; a wrong-kind file changes nothing.
 export function parseEnvelope(
   text: string,
   menuKind: TransferKind,
@@ -446,8 +413,6 @@ function csvNumber(cell: string, index: number, field: string): number {
   return n;
 }
 
-// Parses a bare CSV export; the header row identifies the kind, so a
-// customer CSV dropped on the Produk menu is refused by name.
 export function parseTransferCsv(
   text: string,
   menuKind: TransferKind,
@@ -460,8 +425,6 @@ export function parseTransferCsv(
     );
   }
   const header = rows[0].map((h) => h.trim()).join(",");
-  // Old single-file exports carry slightly different columns (no
-  // changeLog / image, different order); columns map by name either way.
   const fileKind: TransferKind | null =
     header === CUSTOMER_CSV_HEADER || header === "id,custId,name,city,wa,note,createdDate"
       ? "customer"
@@ -510,9 +473,6 @@ export function parseTransferCsv(
   return validateRecords(menuKind, rawRecords);
 }
 
-// Reads an import file of any accepted shape (export ZIP, bare JSON,
-// bare CSV), auto-picking the JSON inside a ZIP and resolving every
-// referenced product photo before returning.
 export async function parseTransferFile(
   file: Blob,
   menuKind: TransferKind,

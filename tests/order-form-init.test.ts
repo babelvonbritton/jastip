@@ -36,8 +36,6 @@ function order(partial: Partial<Order> = {}): Order {
   };
 }
 
-// Kurs rule: editing an order without touching the kurs fields must
-// preserve its stored kurs, even after the Settings kurs changed.
 describe("initFormState kurs prefill", () => {
   it("prefills the edit form with the order's stored kurs, not the current default", () => {
     const init = initFormState({ mode: "edit", order: order() }, [], { kursBeli: 150 });

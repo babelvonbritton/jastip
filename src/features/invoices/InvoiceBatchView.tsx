@@ -1,9 +1,3 @@
-// Batch view (old #vtab-inv-batch / #invoice-batch-view /
-// renderInvoiceBatchList): invoices grouped by batch with per-batch
-// totals and a Tuntas/Belum Tuntas status. Grouping, sort, status
-// and search rules are the old ones; the money math reuses
-// invoiceTotals, so a batch total can never drift from the
-// per-invoice numbers.
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -44,19 +38,12 @@ export default function InvoiceBatchView({
 }) {
   const [batchStatus, setBatchStatus] = useState<BatchStatus>("all");
   const [pages, setPages] = useState(1);
-  // Open batches, tracked explicitly: the set starts EMPTY so every
-  // batch is closed by default (old app parity — .bp-body is
-  // display:none until the header is tapped). A batch that appears
-  // later (new invoice, filter/search change) starts closed too,
-  // because only explicitly opened keys are in the set.
   const [open, setOpen] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     setPages(1);
   }, [search, batchStatus]);
 
-  // The batch-status filter swaps the list: start at the top
-  // (v1.4.2). Search typing deliberately does not reset.
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [batchStatus]);
@@ -96,7 +83,6 @@ export default function InvoiceBatchView({
         paidRp += t.paid + t.ongkirPaid;
       }
       group.orderCount = orderCount;
-      // A batch with no orders at all is never complete (old rule).
       group.complete =
         orderCount > 0 &&
         group.invs.every((inv) =>
@@ -105,7 +91,6 @@ export default function InvoiceBatchView({
       group.totalRp = totalRp;
       group.paidRp = paidRp;
     }
-    // Sort: month desc, then batch key desc (old rule).
     all.sort((a, b) => {
       if (b.month !== a.month) return b.month.localeCompare(a.month);
       return b.key.localeCompare(a.key);

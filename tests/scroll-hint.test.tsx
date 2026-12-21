@@ -5,10 +5,6 @@ import { ScrollHint } from "@/components/ScrollHint";
 
 afterEach(cleanup);
 
-// The mockup bug this guards: the hide rules covered only the
-// `.strip` container, so the bulk bar's chevron never disappeared.
-// Both strips now render this one component, so its show/hide
-// behaviour is asserted once here and per-strip in the browser.
 describe("ScrollHint", () => {
   it("shows the right chevron at the start and hides the left one", () => {
     const { getByTestId } = render(

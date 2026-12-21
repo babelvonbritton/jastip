@@ -66,8 +66,6 @@ function invoice(partial: Partial<InvoiceRef> & { id: number }): InvoiceRef {
   };
 }
 
-// Two invoices in the default batch: one with a long product name
-// (the v1.0.1 marquee case) and one with a modal discount.
 const orders = [
   order({ id: 7, code: "Chiikawa Clinic Nurse Kabutomushi", buyerName: "Pembeli B", jpy: 1650, kursBeli: 126, invNo: 264 }),
   order({ id: 8, code: "PRD-002", name: "Produk B", buyerName: "Pembeli A", jpy: 1000, kursBeli: 100, invNo: 252, diskonModal: 10, qty: 2 }),
@@ -114,15 +112,9 @@ describe("BatchPrintPaper semua kolom (v1.4.0)", () => {
     expect((paper as HTMLElement).style.width).toBe("712px");
     expect((paper as HTMLElement).style.padding).toBe("30px 32px 34px");
     expect(paper.className).toContain("paper-light");
-    // No interactive elements and no horizontal scrollers: the old
-    // capture clipped the tables at the visible edge and baked the
-    // fade + ">" in.
     expect(within(paper).queryByRole("button")).toBeNull();
     expect(container.querySelector(".overflow-x-auto")).toBeNull();
     expect(container.textContent).not.toContain("›");
-    // Every invoice table has all five columns at the SAME fixed
-    // widths, so columns align across sections and a long name
-    // wraps inside Kode instead of shifting its neighbours.
     const tables = container.querySelectorAll("table");
     expect(tables.length).toBe(2);
     for (const t of tables) {
@@ -136,8 +128,6 @@ describe("BatchPrintPaper semua kolom (v1.4.0)", () => {
     }
     // The long name is fully present (wrapping cell, never cut).
     expect(container.textContent).toContain("Chiikawa Clinic Nurse Kabutomushi");
-    // Money flows through the same math as the on-screen rows:
-    // ¥1650 @130 = Rp214.500, modal 1650×126 = Rp207.900.
     expect(container.textContent).toContain("Rp214.500");
     expect(container.textContent).toContain("Rp207.900");
     expect(container.textContent).toContain("#INV264 – Pembeli B");
@@ -177,8 +167,6 @@ describe("BatchPrintPaper 3 kolom (v1.4.0)", () => {
     const imgs = container.querySelectorAll("img");
     expect(imgs.length).toBe(1);
     expect(imgs[0].getAttribute("src")).toBe(photo);
-    // Code is the primary label, product name small underneath,
-    // quantity marked.
     expect(container.textContent).toContain("PRD-002");
     expect(container.textContent).toContain("Produk B");
     expect(container.textContent).toContain("×2");
@@ -213,8 +201,6 @@ describe("BatchPrintPaper 3 kolom (v1.4.0)", () => {
     );
     const page = container.querySelector("[data-print-page]") as HTMLElement;
     expect(page.className).toContain("paper-light");
-    // Continuation page: no title/subtitle, but the invoice and
-    // column heads repeat above the rows.
     expect(container.textContent).not.toContain("2 invoice");
     expect(container.textContent).toContain("#INV252 – Pembeli A");
     expect(container.textContent).toContain("Harga Beli (¥)");

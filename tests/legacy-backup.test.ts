@@ -61,8 +61,6 @@ function fixture(): LegacyBackupData {
   };
 }
 
-// Reads the compression method of every central-directory entry in a ZIP.
-// DEFLATE is method 8; the archive never stores backup.json uncompressed.
 function centralDirectoryMethods(bytes: Uint8Array): number[] {
   const methods: number[] = [];
   for (let i = 0; i + 12 < bytes.length; i += 1) {

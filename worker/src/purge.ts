@@ -14,11 +14,7 @@ async function count(sql: Sql, text: string, params: unknown[]): Promise<number>
   return Number(rows[0]?.n ?? 0);
 }
 
-// App-level retention, independent of Neon's restore window: trash
-// payload 7 days, tombstone stub 90 days, conflict copies 30 days,
-// expired sessions, mutation dedupe records 30 days, audit log
-// 7 days and newest 500 entries, whichever hits first; the
-// oldest entries beyond the cap are the ones purged.
+// Runs the retention purge: trash, tombstones, conflicts, sessions, dedupe, audit.
 export async function runPurge(sql: Sql, now: Date): Promise<PurgeResult> {
   const iso = (msAgo: number) => new Date(now.getTime() - msAgo).toISOString();
   const day = 24 * 3600_000;

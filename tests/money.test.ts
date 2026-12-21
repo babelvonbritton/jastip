@@ -161,8 +161,6 @@ describe("orderTotals", () => {
   });
 
   it("keeps an order's totals when the Settings kurs changes if it has its own kurs", () => {
-    // Stored kursJualCustom 120 + kursBeli 100: the totals must be
-    // identical at the old defaults (100/90) and the new ones (160/150).
     const o = order({ jpy: 1000, kursJualCustom: 120, kursBeli: 100 });
     const before = orderTotals(o, 100, 90);
     const after = orderTotals(o, 160, 150);
@@ -173,10 +171,6 @@ describe("orderTotals", () => {
   });
 
   it("prices a not-yet-saved draft at the passed default (formation)", () => {
-    // No stored kurs (kursJualCustom 0, kursBeli 0) is a draft being
-    // formed: the passed kj/kb is the formation default. The store
-    // stamps the kurs on save, so a persisted order never reaches
-    // this branch — its stored kurs always wins (see the test above).
     const o = order({ jpy: 1000, kursJualCustom: 0, kursBeli: 0 });
     expect(orderTotals(o, 100, 100).sell).toBe(100000);
     expect(orderTotals(o, 100, 100).modal).toBe(100000);

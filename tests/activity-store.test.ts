@@ -121,7 +121,7 @@ describe("activity log recording", () => {
         text: `entry ${i}`,
       });
     }
-    await store.markBackedUp(); // a write triggers the purge
+    await store.markBackedUp();
     const activity = await store.listActivity();
     expect(activity).toHaveLength(50);
     expect(activity.some((a) => a.text === "lama")).toBe(false);

@@ -1,9 +1,3 @@
-// Feather-style SVG icons copied verbatim from the old Jastip app
-// (v18.16.9 `Icons` object): viewBox 0 0 24 24, fill none, stroke
-// currentColor, stroke-width 2, round caps/joins. Only icons that
-// exist in the old app live here — nothing is invented. Two inline
-// old-app icons (the search-row funnel and calculator) already match
-// the old file where they are used, so they stay inline there.
 import type { ReactNode } from "react";
 
 export type IconName =
@@ -80,8 +74,6 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
     </>
   ),
-  // Shopping-basket placeholder, same glyph as the invoice paper's
-  // local ShopIcon (Feather shopping-bag).
   shop: (
     <>
       <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
@@ -89,8 +81,6 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M16 10a4 4 0 0 1-8 0" />
     </>
   ),
-  // Storefront for the Toko tab (v1.3.0), Feather-style like the
-  // rest of the set.
   store: (
     <>
       <path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7" />
@@ -202,8 +192,6 @@ const PATHS: Record<IconName, ReactNode> = {
       <polyline points="7 3 7 8 15 8" />
     </>
   ),
-  // Feather "archive" (old app's archive button + Settings card icon,
-  // v18.16.9 L1677/L2047): the box, not the floppy-disk "save".
   archive: (
     <>
       <polyline points="21 8 21 21 3 21 3 8" />
@@ -243,7 +231,6 @@ const PATHS: Record<IconName, ReactNode> = {
       <line x1="6" y1="6" x2="18" y2="18" />
     </>
   ),
-  // Old app's Icons.check (v18.16.9 L2966), verbatim Feather polyline.
   check: (
     <>
       <polyline points="20 6 9 17 4 12" />
@@ -303,8 +290,6 @@ const PATHS: Record<IconName, ReactNode> = {
       <line x1="12" y1="17" x2="12.01" y2="17" />
     </>
   ),
-  // Feather "clock" (old app's archive/photo-cleanup stat badge,
-  // v18.16.9 L2050/L2078).
   clock: (
     <>
       <circle cx="12" cy="12" r="10" />
@@ -323,21 +308,11 @@ const PATHS: Record<IconName, ReactNode> = {
       <line x1="5" y1="12" x2="19" y2="12" />
     </>
   ),
-  // Feather minus, added in v0.10.1 for the Lightbox zoom-out
-  // button — same verbatim Feather source as the rest.
   minus: <line x1="5" y1="12" x2="19" y2="12" />,
-  // Old app's custom scale icon (v18.16.9 Icons.balance), used in
-  // the product card meta line — copied verbatim, like the rest.
   balance: <path d="M12 3v18M3 9l9-6 9 6M5 15l7 4 7-4" />,
-  // Feather chevrons, added in v0.4.5 for the scroll affordance —
-  // the old app has no chevron icon, so these are the one exception
-  // to the copied-verbatim rule above. Same Feather style (viewBox
-  // 0 0 24 24, stroke-width 2, round caps/joins) as everything else.
   "chevron-left": <polyline points="15 18 9 12 15 6" />,
   "chevron-right": <polyline points="9 18 15 12 9 6" />,
   "chevron-down": <polyline points="6 9 12 15 18 9" />,
-  // Old app's Icons.moon / .sun / .copy / .info (v18.16.9), copied
-  // verbatim — the dark-mode toggle and the app-info rows use them.
   moon: <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />,
   sun: (
     <>
@@ -379,10 +354,6 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
 };
 
-// One shared icon component so every button draws the same old-app
-// SVG from a single source. Size defaults to the old app's 18px;
-// pass 14 for the small action buttons. Icons are decorative
-// (aria-hidden) — the button's own label carries the meaning.
 export function AppIcon({
   name,
   size = 18,

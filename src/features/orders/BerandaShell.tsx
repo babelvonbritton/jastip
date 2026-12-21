@@ -35,11 +35,6 @@ import PaymentModal from "./PaymentModal";
 import { syncEngine } from "@/lib/sync/engine";
 import { useSyncState } from "@/lib/sync/useSyncState";
 
-// The shell owns the lifted modal state: the add/edit/reorder form
-// and the payment modal, plus the orders data the screens render.
-// Tabs (v1.3.0): Beranda is the dashboard, Toko is the order list
-// (Pesanan/Customer/Produk inside), Setting opens from the Beranda
-// header gear on mobile and stays on the desktop rail.
 export default function BerandaShell() {
   const db = useMemo(() => createJastipDatabase(), []);
   const store = useMemo(() => OrdersStore.create(db), [db]);
@@ -61,26 +56,12 @@ export default function BerandaShell() {
     nonce: number;
   } | null>(null);
   const landingAppliedRef = useRef(false);
-  // Kalkulator is a screen, never a nav tab (old app): it opens over
-  // Beranda and the back button returns. It stays mounted like the
-  // other screens, so its canvas survives tab switches.
   const [calcOpen, setCalcOpen] = useState(false);
-  // Sampah is the same kind of overlay screen (old goScreen('trash')):
-  // opened from any backup bar, closed by its own back button or by
-  // switching tabs.
   const [trashOpen, setTrashOpen] = useState(false);
-  // Arsip is the same kind of overlay screen (v0.11.0), opened from
-  // Settings (v0.12.0) — the Beranda module list that used to open it
-  // is gone, deleted with every module once all of them were done.
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [orderForm, setOrderForm] = useState<OrderFormState | null>(null);
   const [buyerForm, setBuyerForm] = useState<BuyerFormState | null>(null);
-  // Bumped to switch the Beranda screen to the Customer view and
-  // reset its filter + page (after a buyer save, or from the
-  // roadmap "Pembeli" entry).
   const [customersNonce, setCustomersNonce] = useState(0);
-  // Same for the Products view (after a product save, or from the
-  // roadmap "Produk" entry).
   const [productsNonce, setProductsNonce] = useState(0);
   const [productForm, setProductForm] = useState<ProductFormState | null>(null);
   const [paymentOrder, setPaymentOrder] = useState<Order | null>(null);
@@ -89,13 +70,7 @@ export default function BerandaShell() {
     id: number;
     nonce: number;
   } | null>(null);
-  // (The old FAB jump-to-roadmap path is gone: all four FAB actions
-  // open their real modals now, so a tab switch always goes to top.)
 
-  // Reload after every mutation; the payment modal keeps pointing at
-  // the fresh copy of its order so its Sisa updates after each payment.
-  // Returns the fresh snapshot so a caller can re-point its own
-  // modal state (e.g. the ongkir modal, which stays open after a save).
   const refresh = useCallback(async () => {
     const next = await store.load();
     setData(next);
@@ -105,10 +80,6 @@ export default function BerandaShell() {
     return next;
   }, [store]);
 
-  // Global safety net: uncaught errors and unhandled rejections land
-  // in the error log (code UNKNOWN, operation "app.global") so nothing
-  // fails silently. Errors already logged by a guarded store method
-  // carry the reported mark and are skipped here.
   useEffect(() => {
     const onError = (event: ErrorEvent) => {
       if (errorAlreadyReported(event.error)) return;
@@ -130,9 +101,6 @@ export default function BerandaShell() {
     void refresh();
   }, [refresh]);
 
-  // Cloud sync (v1.5.0): engine init reads the persisted switch.
-  // Off (default) makes zero /api calls; on verifies the session
-  // and syncs. Remote changes refresh the screens.
   useEffect(() => {
     syncEngine.onDataChanged = () => {
       void refresh();
@@ -140,10 +108,6 @@ export default function BerandaShell() {
     void syncEngine.init(db);
   }, [db, refresh]);
 
-  // The dark-mode toggle lives in meta.settings: apply it to <html>
-  // whenever the data loads (and keep the first-paint mirror in sync
-  // — see layout.tsx). The Setting screen's toggle calls the same
-  // helper, so the theme never depends on which screen is showing.
   useEffect(() => {
     if (data) applyDarkMode(!!data.meta.settings.darkMode);
   }, [data]);
@@ -152,17 +116,10 @@ export default function BerandaShell() {
     document.documentElement.classList.toggle("read-only-mode", readOnly);
   }, [readOnly]);
 
-  // Switching tabs always starts at the top, like the old goScreen.
-  // Opening or closing an overlay screen scrolls to the top too.
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [activeTab, calcOpen, trashOpen, archiveOpen, activityOpen]);
 
-  // Landing tab + one-time tour, decided once on first data load:
-  // the tour runs on Beranda the first time this version opens;
-  // otherwise the Halaman awal setting picks the landing tab
-  // (Toko unless deliberately switched). Later loads in the same
-  // session never yank the user to another tab.
   useEffect(() => {
     if (!data || landingAppliedRef.current) return;
     landingAppliedRef.current = true;
@@ -235,11 +192,7 @@ export default function BerandaShell() {
   }, [data, paymentOrder, lunasIds]);
 
   return (
-    // Update state (v1.0.4) wraps the whole shell: the banner lives
-    // in the shared BackupBar and the Settings entry in SettingsView.
     <AppUpdateProvider>
-    {/* One marquee plays at a time across all screens (see
-      FadeMarquee): the provider wraps the whole shell. */}
     <MarqueeProvider>
       {readOnly ? (
         <div className="flex justify-center px-4 pt-[calc(env(safe-area-inset-top,0px)+8px)]">
@@ -248,15 +201,6 @@ export default function BerandaShell() {
           </span>
         </div>
       ) : null}
-      {/* All four screens stay mounted and only the active one is
-          shown (display:none, like the old app's .screen elements).
-          Re-mounting on every switch (key={activeTab}) froze the UI
-          for ~200ms inside the click — the "heavy" feel Rein
-          reported — because the whole screen rendered synchronously
-          before the first animated frame. Toggling visibility is a
-          cheap class change; the enter animation replays because the
-          class is re-added when the screen is shown. Filter/search
-          state also survives a switch now. */}
       <div className={activeTab === "beranda" && !calcOpen && !trashOpen && !archiveOpen && !activityOpen ? "animate-screen-enter" : "hidden"}>
         {data ? (
           <DashboardScreen
@@ -459,8 +403,6 @@ export default function BerandaShell() {
             await refresh();
             if (isNew) {
               setInvoicePreviewRequest({ id: invoiceId, nonce: Date.now() });
-              // The preview-confirm overlay lives in InvoicesScreen,
-              // so show that screen for the new invoice's preview.
               setActiveTab("invoice");
             }
           }}

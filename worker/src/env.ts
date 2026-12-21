@@ -12,9 +12,7 @@ export interface Env {
   ID_BLOCK_SIZE?: string;
 }
 
-// Sync stays fully dormant until the flag is on and every required
-// secret/var is present, so a deploy before Neon/OAuth are ready
-// cannot disturb the live website.
+// True only when sync is enabled and every required secret/var is present.
 export function syncEnabled(env: Env): boolean {
   return (
     env.SYNC_ENABLED === "true" &&

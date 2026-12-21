@@ -1,19 +1,3 @@
-// The batch print papers (v1.4.0, superseding the v1.0.2 JPG-only
-// paper): the off-screen documents captured for JPG and PDF export
-// from Omzet Per Batch, in the two column modes Rein approved —
-// "all" (the full 5-column table, no images) and "3col" (Gambar |
-// Nama Produk | Harga Beli (¥), from the old app's 18.18 export).
-// The live card body cannot be captured — its tables sit inside
-// overflow-x-auto scrollers with ScrollHint overlays — so these
-// papers render the batch statically at full width and are captured
-// off-screen instead. Hex tokens only, so html2canvas renders them
-// (no default-palette oklch utilities), and always the light
-// format, like the invoice paper, deterministic in either theme.
-// Blocks carry data attributes so the PDF flow can measure heights
-// and paginate whole rows (src/lib/omzet/print-pages.ts); the page
-// paper renders one planned page with the same blocks, so JPG and
-// PDF designs match by construction.
-
 import type { RefObject } from "react";
 import { AppIcon } from "@/components/icons";
 import { itemModal, itemModalYen, itemSell, rp, yen } from "@/lib/orders/money";
@@ -29,10 +13,6 @@ import {
   type PrintSectionHeights,
 } from "@/lib/omzet/print-pages";
 
-// Batch export filename (old convention batch-{key}.{ext}): the key
-// is sanitized to filesystem-safe ASCII — the default 🛒 batch used
-// to come out as `batch-🛒.jpg`, which Android's download manager
-// mangled to `batch-___1.jpg`. An empty result falls back to "umum".
 export function batchFileName(bk: string, ext: "jpg" | "pdf" | "csv"): string {
   const clean = bk
     .replace(/\s+/g, "_")
@@ -48,8 +28,6 @@ export interface BatchPrintSection {
   orders: Order[];
 }
 
-// The invoices that actually print: an invoice with no resolvable
-// orders contributes no section (same skip as the on-screen card).
 export function batchPrintSections(
   bd: BatchAggregate,
   ordersById: Map<number, Order>,
@@ -74,8 +52,6 @@ interface PaperProps {
   images?: Map<number, string>;
 }
 
-// The on-screen Chip's look in fixed hex (light paper only), so the
-// capture is deterministic in either theme.
 function PaperChip({
   label,
   value,
@@ -237,8 +213,6 @@ function Col3Row({
     <tr className="border-b border-[#e7e0d4] last:border-b-0">
       <td className="px-2.5 py-2 align-middle">
         {image ? (
-          // Plain img on purpose: the paper is captured by
-          // html2canvas, next/image optimization does not apply.
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={image}
@@ -275,11 +249,6 @@ function Col3Row({
   );
 }
 
-// One invoice section (or one page's slice of it): the invoice head
-// plus its table. Column widths are fixed px under table-layout
-// fixed, identical in every section, so columns align across
-// sections and a long name wraps down inside its own column
-// instead of shifting its neighbours (Rein's correction).
 function SectionBlock({
   props,
   section,
@@ -356,9 +325,6 @@ const paperStyle = {
   padding: `${PRINT_PAD_TOP}px ${PRINT_PAD_SIDE}px ${PRINT_PAD_BOTTOM}px`,
 } as const;
 
-// The full single paper: captured whole for JPG, and measured for
-// PDF pagination. Laid out but off-screen (same as the invoice
-// print paper): html2canvas captures it directly.
 export function BatchPrintPaper({
   paperRef,
   ...props
@@ -394,8 +360,6 @@ export function BatchPrintPaper({
   );
 }
 
-// One planned PDF page, rendered with the same blocks as the full
-// paper so the two designs cannot drift apart.
 export function BatchPrintPage({
   plan,
   ...props
@@ -432,11 +396,6 @@ export interface BatchPrintHeights {
   totalHeight: number;
 }
 
-// Read the block heights the paginator packs: title, chips, each
-// section's invoice head / table head / row heights, total footer.
-// Gaps live inside the measured blocks (padding), so offsetHeight
-// is the whole charge; the between-section gap is charged by the
-// paginator itself.
 export function measureBatchPrint(paper: HTMLElement): BatchPrintHeights {
   const heightOf = (selector: string) =>
     paper.querySelector<HTMLElement>(selector)?.offsetHeight ?? 0;
@@ -458,9 +417,6 @@ export function measureBatchPrint(paper: HTMLElement): BatchPrintHeights {
   };
 }
 
-// Product photos are data URLs, but a just-mounted img may not be
-// decoded yet when html2canvas reads it — wait for every image in
-// the paper before capturing.
 export async function waitForPaperImages(root: HTMLElement): Promise<void> {
   const imgs = [...root.querySelectorAll("img")];
   await Promise.all(

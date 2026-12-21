@@ -12,8 +12,6 @@ import type { OrdersData, OrdersStore } from "@/lib/orders/store";
 
 afterEach(cleanup);
 
-// Both screens observe a sentinel for infinite scroll; jsdom has no
-// IntersectionObserver, so stub it — the tabs render regardless.
 class IoStub {
   observe() {}
   unobserve() {}
@@ -98,7 +96,6 @@ describe("Beranda main view tabs", () => {
     expect(mainTabs.map((t) => t.textContent)).toEqual(["Pesanan", "Customer", "Produk"]);
     for (const tab of mainTabs) expect(tab.querySelector("svg")).not.toBeNull();
 
-    // The old app has no icons on the status subtabs or the pay filter.
     for (const tab of within(screen.getByLabelText("Filter status")).getAllByRole("tab")) {
       expect(tab.querySelector("svg")).toBeNull();
     }
@@ -110,8 +107,6 @@ describe("Beranda main view tabs", () => {
 
 describe("Invoice card buttons", () => {
   it("Ubah Status and Bayar Ongkir render their old-app icons", () => {
-    // The anchor invoice has no ongkir, so this card uses an invoice with
-    // ongkir set — otherwise the Bayar Ongkir button never renders.
     const inv = {
       id: 1,
       invNo: 201,
@@ -192,8 +187,6 @@ describe("Invoice card buttons", () => {
 
 describe("Invoice list Salin button", () => {
   it("renders the old mail icon once the Belum Lunas summary appears", () => {
-    // The anchor invoice is overpaid, so its summary never shows — this
-    // unpaid invoice (same order, no payments) makes it appear.
     const unpaidData: OrdersData = {
       ...data,
       orders: [
@@ -268,8 +261,6 @@ describe("Invoice list Salin button", () => {
 
 describe("Omzet view tabs", () => {
   it("each renders its old-app icon; the ops toggle too, profit subtabs stay text-only", () => {
-    // ProfitView renders its subtabs only when at least one invoice
-    // exists, so the Omzet data carries one invoice + order.
     const omzetData: OrdersData = {
       ...data,
       orders: [

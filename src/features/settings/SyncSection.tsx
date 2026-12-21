@@ -1,9 +1,5 @@
 "use client";
 
-// Sinkronisasi cloud section (v1.5.0), per the approved mockup:
-// opt-in switch off by default, login state, active state with
-// queue/conflict badge, account management + audit for super
-// admins, conflict review with per-field diff.
 
 import { useCallback, useEffect, useState } from "react";
 import Modal from "@/components/Modal";
@@ -41,8 +37,6 @@ export function roleLabel(role: SyncRole | string): string {
   return "Hanya lihat";
 }
 
-// Short name for chips: the editable chip name first, then the
-// Google profile name, else the email local part.
 export function chipName(
   name: string | null,
   email?: string,
@@ -294,9 +288,6 @@ export default function SyncSection({
   );
 }
 
-
-// Neon Free plan limits, labeled as such in the card; the used
-// figures always come measured from GET /api/usage.
 const DB_LIMIT_BYTES = 1024 * 1024 * 1024;
 const IMAGE_LIMIT_BYTES = 5 * 1024 * 1024 * 1024;
 
@@ -356,11 +347,6 @@ function UsageBar({
   );
 }
 
-// Real Neon usage card, rendered only while connected (switch on
-// and logged in). Figures are fetched fresh on mount and after each
-// sync; a failed fetch shows the error with a copyable diagnostic
-// and marks any older figures with their fetch time, never passing
-// them off as current.
 export function CloudUsageCard({
   refreshKey,
 }: {
@@ -458,9 +444,6 @@ export function CloudUsageCard({
   );
 }
 
-// Account list, add-by-email, role change, revoke (confirmation),
-// and the audit trail. Super admins only; seeded super admins are
-// locked in the list.
 function AccountManagement() {
   const [accounts, setAccounts] = useState<AccountWire[] | null>(null);
   const [audit, setAudit] = useState<AuditWire[]>([]);
@@ -507,8 +490,6 @@ function AccountManagement() {
       .includes(q);
   });
 
-  // One audit row: inline stays chip-name only; Lihat semua adds
-  // the actor (and target) email as a muted secondary line.
   function auditRow(entry: AuditWire, showEmail = false) {
     const emails = showEmail
       ? [entry.actor_email, entry.target_email].filter(
@@ -640,8 +621,7 @@ function AccountManagement() {
         ) : (
           <>
             <p className="mt-1 text-xs leading-relaxed text-muted">
-              {audit.length} catatan (maksimal 500 catatan atau 7 hari terakhir)
-              {audit.length > 5 ? ", menampilkan 5 terbaru" : ""}.
+              {audit.length} catatan.
             </p>
             {audit.slice(0, 5).map((entry) => auditRow(entry))}
             <div className="mt-3 flex flex-wrap gap-2">
@@ -673,16 +653,13 @@ function AccountManagement() {
         onClose={() => setAuditAllOpen(false)}
         title="Catatan akses"
       >
-        <p className="text-xs leading-relaxed text-muted">
-          Maksimal 500 catatan atau 7 hari terakhir, mana yang tercapai lebih dulu. Yang terlama terhapus otomatis.
-        </p>
         <input
           type="search"
           value={auditQuery}
           onChange={(e) => setAuditQuery(e.target.value)}
           placeholder="Cari nama atau aktivitas..."
           aria-label="Cari catatan akses"
-          className="mt-3 min-h-11 w-full rounded-xl border border-line bg-white px-3.5 text-sm text-ink outline-none focus:border-maroon"
+          className="min-h-11 w-full rounded-xl border border-line bg-white px-3.5 text-sm text-ink outline-none focus:border-maroon"
         />
         {filteredAudit.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted">

@@ -23,8 +23,7 @@ async function fetchJwks(fetchImpl: typeof fetch, now: Date): Promise<JsonWebKey
   return body.keys;
 }
 
-// Verifies a Google ID token end to end: RS256 signature against
-// Google's JWKS, issuer, audience, expiry, and verified email.
+// Verifies a Google ID token: RS256/JWKS, issuer, audience, expiry, verified email.
 export async function verifyIdToken(
   idToken: string,
   clientId: string,
@@ -94,8 +93,7 @@ export async function googleAuthUrl(opts: {
   return `https://accounts.google.com/o/oauth2/v2/auth?${params}`;
 }
 
-// Exchanges an authorization code for tokens; only the ID token is
-// used, Google tokens are never stored.
+// Exchanges an authorization code; only the ID token is used, never stored.
 export async function exchangeCode(opts: {
   code: string;
   clientId: string;

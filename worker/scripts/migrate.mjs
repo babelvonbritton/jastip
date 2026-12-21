@@ -1,8 +1,4 @@
-// Versioned migration runner (Ergane-style): applies pending
-// migrations/*.sql in filename order, each in its own transaction,
-// recording applied names in schema_migrations. Run by Rein with
-// DATABASE_URL (direct, not pooled) in his own shell environment;
-// the connection string never enters git or chat.
+// Applies pending migrations/*.sql in order; DATABASE_URL (direct) from the shell env.
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";

@@ -2,10 +2,6 @@
 
 import { useId, useRef, useState } from "react";
 
-// A custom time picker: hour and minute lists in a top-layer
-// popover, with a hidden input carrying the value for the form.
-// Minutes step by five; hours run 00-23. No native time input is
-// used anywhere in the app.
 
 const MINUTES = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, "0"));
 const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
@@ -32,8 +28,6 @@ export default function TimePicker({
   const panelId = useId();
   const popoverRef = useRef<HTMLDivElement>(null);
   const [value, setValue] = useState(defaultValue);
-  // The default value can change after a save, when the page hands
-  // back fresh values: follow it instead of keeping the first one.
   const [prevDefaultValue, setPrevDefaultValue] = useState(defaultValue);
   if (defaultValue !== prevDefaultValue) {
     setPrevDefaultValue(defaultValue);

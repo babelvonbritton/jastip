@@ -9,8 +9,6 @@ type Status =
   | { kind: "ready"; lastBackupAt: string | null }
   | { kind: "error" };
 
-// Sticky backup bar content: the last backup timestamp, or the honest
-// "never backed up" state on a fresh database.
 export default function BackupStatus() {
   const [status, setStatus] = useState<Status>({ kind: "loading" });
 

@@ -1,7 +1,3 @@
-// Row-aware batch print pagination (v1.4.0): whole rows packed into
-// A4 pages from measured heights — a row never splits, invoice and
-// column heads repeat on continuation pages, the total footer rides
-// the last page or gets its own.
 import { describe, expect, it } from "vitest";
 import {
   PAGE_HEIGHT_PX,
@@ -87,9 +83,6 @@ describe("paginateBatchPrint", () => {
     });
     expect(pages.length).toBe(2);
     expect(pages[0].segments).toEqual([{ sectionIndex: 0, rowStart: 0, rowEnd: 2 }]);
-    // Continuation pages carry no title/chips (so they hold more
-    // rows); the segment repeats the section so its invoice +
-    // column heads render again.
     expect(pages[1].includeTitle).toBe(false);
     expect(pages[1].includeChips).toBe(false);
     expect(pages[1].segments).toEqual([{ sectionIndex: 0, rowStart: 2, rowEnd: 5 }]);
@@ -125,7 +118,7 @@ describe("paginateBatchPrint", () => {
       sections: [section([40])],
       totalHeight: 0,
       sectionGap: 12,
-      budget: 200, // 170 title+chips, head+row needs 84
+      budget: 200,
     });
     expect(pages.length).toBe(2);
     expect(pages[0].segments).toEqual([]);
@@ -140,7 +133,7 @@ describe("paginateBatchPrint", () => {
       sections: [section([40])],
       totalHeight: 40,
       sectionGap: 12,
-      budget: 50 + 44 + 40, // rows fit exactly, total does not
+      budget: 50 + 44 + 40,
     });
     expect(pages.length).toBe(2);
     expect(pages[0].includeTotal).toBe(false);

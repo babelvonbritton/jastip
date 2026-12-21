@@ -1,6 +1,3 @@
-// App title (v0.12.1): the site title is "ByShu - JP" everywhere it
-// surfaces — browser tab (metadata), PWA install name (manifest name
-// + short_name), iOS home-screen title — never the old name.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";

@@ -6,61 +6,18 @@ import { useSyncState } from "@/lib/sync/useSyncState";
 
 export type TabId = "beranda" | "toko" | "invoice" | "omzet" | "setting";
 
-// Bottom navigation: a compact floating glass pill (max 342px,
-// centered, radius 24px) with 4 tabs (Beranda, Toko, Invoice,
-// Omzet — Setting moved to the dashboard header gear in v1.3.0,
-// kept only on the desktop rail) in compact slots around a wider
-// center slot for the "+"
-// FAB that opens the quick-add menu. Since v1.2.0 the active tab
-// is marked unibody-style: the chip springs up in place with an
-// amber pulse ring while the glass pill itself swells a smooth
-// dome around it — one continuous outline. Switching tabs melts
-// the old dome down while the new one swells up; the top edge is
-// drawn as the upper envelope of both domes so overlapping domes
-// fuse instead of kinking. The dome geometry is recomputed per
-// animation frame into the --bs custom property; globals.css
-// applies it as border-shape + clip-path (clip-path because Chrome
-// does not clip backdrop-filter or box-shadow to border-shape —
-// without it the glass blur spills out as a rectangle). Browsers
-// without border-shape keep the plain glass pill with the risen
-// chip and pulse. The FAB slide and menu slide+fade use the
-// .fab/.fab-menu classes in globals.css. Kalkulator is a screen in
-// the old app, not a nav tab.
-// On desktop (≥1024px, v1.0.9) the same component restyles into a
-// fixed left rail (globals.css): logo, FAB on top, then the 4 tabs;
-// the menu opens to the right of the FAB and the rail never shrinks.
-// The dome shadow layer is mobile-only (hidden on the rail).
-// Tabs are buttons switching the shell's active screen — the old app
-// shows one screen at a time, never a long scrolling page.
-// When the FAB menu opens (Part C, v0.7.0), the pill shrinks toward
-// the FAB and hides — same 0.25s ease as the menu appearing, so both
-// run simultaneously; the shadow layer shrinks with it and the FAB
-// stays visible as the close control.
-// The FAB also rises (-30px, .fab-open) and its "+" icon alone
-// rotates 45° into a symmetric "×" (v0.8.0, .fab svg rule) — the
-// rise and the rotation compose because they live on different
-// elements; neither overwrites the other.
-// Outside taps close via the full-screen .fab-backdrop button,
-// Escape via the keydown listener below, picking an action via
-// handleOption. All icons come from the shared old-app set
-// (src/components/icons.tsx).
 const tabs: { id: TabId; label: string; icon: IconName }[] = [
   { id: "beranda", label: "Beranda", icon: "home" },
   { id: "toko", label: "Toko", icon: "store" },
   { id: "invoice", label: "Invoice", icon: "invoice" },
   { id: "omzet", label: "Omzet", icon: "chart" },
 ];
-// Desktop rail only: on mobile Setting opens from the Beranda
-// header gear, so this item is hidden below 1024px (globals.css).
 const settingTab: { id: TabId; label: string; icon: IconName } = {
   id: "setting",
   label: "Setting",
   icon: "cog",
 };
 
-// Same four quick-add actions as the old app's FAB menu. All four
-// open their real modals now (via onAddOrder / onAddInvoice /
-// onAddBuyer / onAddProduct); "Tambah Produk" landed in v0.7.0.
 const fabOptions: { label: string; action: "add-order" | "add-product" | "add-invoice" | "add-buyer"; icon: IconName }[] = [
   { label: "Tambah Pesanan", action: "add-order", icon: "package" },
   { label: "Tambah Produk", action: "add-product", icon: "cart" },
@@ -68,11 +25,6 @@ const fabOptions: { label: string; action: "add-order" | "add-product" | "add-in
   { label: "Tambah Pembeli", action: "add-buyer", icon: "user" },
 ];
 
-// Unibody dome geometry: the nav box is 76px tall, the pill body
-// occupies the lower 60px (top edge at y=16) and the dome swells
-// 16px into the headroom. Corner radius is constant in every state
-// so the pill corners never change shape; the compact slots plus
-// end padding keep the dome finished before the corner curve.
 const DOME_TOP = 16;
 const DOME_H = 16;
 const DOME_HALF = 40;
@@ -88,9 +40,6 @@ function mq(query: string): boolean {
 
 type Bump = { cx: number; h: number };
 
-// Dome height above the pill top edge at x: a raised-cosine profile
-// softened at the crest, taking whichever bump is higher so two
-// overlapping domes merge into one smooth envelope during the melt.
 function profileAt(bumps: Bump[], x: number): number {
   let h = 0;
   for (const b of bumps) {
@@ -155,8 +104,6 @@ export default function BottomNav({
   onAddInvoice?: () => void;
   onAddBuyer?: () => void;
   onAddProduct?: () => void;
-  // Shop logo data URL from Settings (meta.logoData, "" when none);
-  // the rail shows it on desktop, else the basket placeholder.
   logoData?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -192,9 +139,6 @@ export default function BottomNav({
       const st = domeRef.current;
       const btn = nav.querySelector<HTMLElement>(".nav-item.active");
       if (!btn) return;
-      // Setting is rail-only; on mobile its button is hidden and
-      // has no slot, so the dome subsides flat instead of swelling
-      // around a zero-width point.
       if (btn.offsetWidth === 0) {
         st.cx = nav.offsetWidth / 2;
         renderDome([{ cx: st.cx, h: 0 }]);
@@ -282,16 +226,11 @@ export default function BottomNav({
         className={`fab-backdrop${open ? " open" : ""}`}
         tabIndex={-1}
       />
-      {/* Rail logo (desktop only — hidden below 1024px by CSS):
-          the shop logo when set, else the same shopping-basket
-          placeholder as the invoice paper. Display only. */}
       <span className="rail-logo" data-testid="rail-logo" aria-hidden="true">
         {logoData ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={logoData} alt="" className="h-full w-full object-cover" />
         ) : (
-          // Color comes from .rail-logo in CSS (maroon in light mode,
-          // the light terracotta token in dark mode).
           <AppIcon name="shop" size={26} />
         )}
       </span>

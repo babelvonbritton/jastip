@@ -14,10 +14,7 @@ interface DeltaRow {
   data: Record<string, unknown>;
 }
 
-// Delta pull across records and conflicts on one shared sequence, so
-// a single cursor covers data changes, new conflict copies, and
-// conflict resolutions alike. Attribution travels as a short display
-// name for UI chips, never as an email address.
+// Delta pull across records and conflicts on one shared sequence cursor.
 export async function pullDelta(sql: Sql, since: number, limit: number): Promise<PullPage> {
   const state = await sql.query<{ epoch: number }>("SELECT epoch FROM sync_state WHERE id = 1");
   const rows = await sql.query<DeltaRow>(

@@ -3,16 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import Modal from "./Modal";
 
-// Floating-modal picker mirroring the old app's csel (v18.8.0+): the
-// trigger shows the current value; tapping it opens a CENTERED
-// floating modal "like the date picker" — compact rows, selected row
-// highlighted + ✓, list capped at 55vh — never the native select,
-// whose Android popup renders giant rows. The modal is a top-layer
-// <dialog> (via Modal), so no section card can clip it; backdrop
-// click + Escape close it. Search appears ONLY where the old app has
-// it (the buyer picker) — these pickers pass searchable=false.
-// A hidden input carries the value for form integration, like the
-// other pickers.
 export interface ModalPickerOption {
   value: string;
   label: string;
@@ -31,7 +21,6 @@ export default function ModalPicker({
   disabled = false,
 }: {
   id?: string;
-  // Modal title = the field's label (old cselToggle), e.g. "Status".
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -52,16 +41,12 @@ export default function ModalPicker({
     ? options.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase()))
     : options;
 
-  // Auto-focus the search input when the modal opens (old cselToggle
-  // waits 60ms before focusing, same as here).
   useEffect(() => {
     if (!open || !searchable) return;
     const timer = window.setTimeout(() => searchRef.current?.focus(), 60);
     return () => window.clearTimeout(timer);
   }, [open, searchable]);
 
-  // The option list always opens at the top (v1.4.2), never at the
-  // scroll position the previous open left behind.
   useEffect(() => {
     if (open && listRef.current) listRef.current.scrollTop = 0;
   }, [open]);

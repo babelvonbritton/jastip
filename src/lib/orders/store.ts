@@ -1,9 +1,3 @@
-// Business logic for the Beranda slice: loading (with the old app's
-// trim-to-recent rules), saveOrder, payments, delete-to-trash,
-// bulk status, and legacy ZIP export. Pure orchestration over the
-// repositories — no DOM, no React — so it is unit-testable with
-// fake-indexeddb.
-
 import type { JastipDatabase } from "../db/index";
 import {
   DexieBuyerRepository,
@@ -118,17 +112,12 @@ export interface TransferExportResult {
   sizeBytes: number;
 }
 
-// One import conflict as the UI shows it: identity key, card title,
-// and the differing fields (mine vs file).
 export interface ImportConflictView {
   key: string;
   title: string;
   diffs: FieldDiff[];
 }
 
-// A validated import file awaiting the user's decisions; nothing in
-// the database has changed yet. records/images ride along so apply
-// needs no second file read.
 export interface ImportPreview {
   kind: TransferKind;
   fileName: string;
@@ -159,18 +148,12 @@ export interface OrdersData {
   trashCount: number;
 }
 
-// One photo-cleanup target from scanOldPhotos: the order id, whether
-// its own photo exists, and the payment ids whose proofs exist.
 export interface OldPhotoTarget {
   orderId: number;
   hasOwnPhoto: boolean;
   proofPayIds: number[];
 }
 
-// Result of scanOldPhotos (old _scanOldPhotos): the targets plus the
-// counts shown in the confirm dialog. The scan result is what
-// cleanupOldPhotos executes, so the confirmed numbers are exactly
-// the executed numbers.
 export interface OldPhotoScan {
   targets: OldPhotoTarget[];
   orderPhotoCount: number;
@@ -178,9 +161,6 @@ export interface OldPhotoScan {
   cutoff: string;
 }
 
-// Invoice form input (old modal-new-invoice fields). manualPrice is
-// already converted to IDR by the form (¥ x kursJual when the ¥
-// switch is active); null means "no harga khusus".
 export interface SaveInvoiceInput {
   buyerId: number;
   orderIds: number[];
@@ -224,7 +204,6 @@ export interface SaveOrderInput {
   productId: number | null;
 }
 
-// Buyer form input (old buyer modal fields).
 export interface SaveBuyerInput {
   editId: number | null;
   name: string;
@@ -237,10 +216,6 @@ export type SaveBuyerResult =
   | { ok: true; buyer: Buyer }
   | { ok: false; reason: "duplicate" | "empty" | "not-found" };
 
-// Product form input (old product modal fields). jpy/idr arrive
-// already split by the modal (splitProductPrice); imgB64 is a new
-// photo data URL (undefined = unchanged), imgDeleted marks the
-// existing photo for removal.
 export interface SaveProductInput {
   editId: number | null;
   code: string;
@@ -259,7 +234,6 @@ export type SaveProductResult =
   | { ok: true; product: Product }
   | { ok: false; reason: "empty" | "not-found" };
 
-// Change-log field labels, in the old app's order.
 const BUYER_CHANGE_FIELDS: { key: "name" | "city" | "wa" | "note"; label: string }[] = [
   { key: "name", label: "Nama" },
   { key: "city", label: "Kota" },
@@ -282,18 +256,10 @@ function custIdFor(id: number, d = new Date()): string {
   return `CUST-${ds}-${String(id).padStart(3, "0")}`;
 }
 
-// A user-facing validation failure (empty name, duplicate buyer):
-// the UI toasts its message, and it is NOT a system error, so the
-// error log never records one. Anything else a store method throws
-// is a system failure and gets logged with its code.
 export class UserError extends Error {
   readonly userFacing = true;
 }
 
-// Marks an error already recorded by an inner guard, so a nested
-// guard (e.g. the ZIP build inside the export) does not log the
-// same failure twice under two codes. The global window handlers
-// check the same mark before logging an uncaught error.
 const REPORTED = Symbol("jastip-error-reported");
 
 export function errorAlreadyReported(err: unknown): boolean {
@@ -301,9 +267,6 @@ export function errorAlreadyReported(err: unknown): boolean {
 }
 
 export class OrdersStore {
-  // Set by create() so multi-table writes (import apply) can run in
-  // one Dexie transaction; repository-only construction still works,
-  // just without the transaction wrapper.
   private db?: JastipDatabase;
 
   constructor(
@@ -336,10 +299,6 @@ export class OrdersStore {
     return store;
   }
 
-  // Single write path for order mutations (v1.3.2): stamps
-  // updatedAt so the list can sort latest-updated first. Migration
-  // backfills and backup import deliberately bypass this and call
-  // the repository directly, preserving the recorded timestamps.
   private async putOrder(order: Order): Promise<void> {
     order.updatedAt = new Date().toISOString();
     await this.ordersRepo.put(order);
@@ -351,22 +310,12 @@ export class OrdersStore {
     await this.ordersRepo.putMany(orders);
   }
 
-  // Read-only enforcement, store layer: every shop-data mutation
-  // refuses while the account is Hanya Lihat, whatever UI path
-  // reached it. Export/print/preferences stay open.
   private assertWritable(): void {
     if (syncEngine.isReadOnly()) {
       throw new UserError("Mode hanya lihat: perubahan tidak diizinkan.");
     }
   }
 
-  // Runs fn, logging any non-validation failure with its code and
-  // operation before rethrowing. The caller still sees the original
-  // error; the log write itself never throws.
-  // Runs fn with the blocking progress overlay live: any failure
-  // leaves the overlay on the error state (with Tutup) instead of
-  // stuck on a running step. The inner method owns show/update and
-  // its own finish/hide on success; this only covers the failure.
   private async withProgress<T>(fn: () => Promise<T>): Promise<T> {
     try {
       return await fn();
@@ -391,10 +340,6 @@ export class OrdersStore {
         !(err && typeof err === "object" && REPORTED in err)
       ) {
         (err as Record<symbol, boolean>)[REPORTED] = true;
-        // Awaited on purpose: the entry must be durable before the
-        // failure propagates, or a UI refresh racing the write (e.g.
-        // the Log Error section reloading after a failed restore)
-        // would show an empty log for a failure that did happen.
         const detail = (err as { detail?: unknown } | null)?.detail;
         await reportErrorToLog(
           this.errorsRepo,
@@ -408,9 +353,6 @@ export class OrdersStore {
     }
   }
 
-  // Records a failure from outside the guarded methods (global
-  // window error / unhandledrejection handlers, restore UI). The
-  // DB-open code mapping from the old app lives in codes.ts.
   reportError(code: ErrorCode, operation: string, error?: unknown): void {
     void reportErrorToLog(this.errorsRepo, code, operation, error);
   }
@@ -427,8 +369,6 @@ export class OrdersStore {
     return this.errorsRepo.clear();
   }
 
-  // Activity diary write (v1.3.0): never throws — a failing diary
-  // must not break the shop operation it describes.
   private async logActivity(
     kind: ActivityKind,
     text: string,
@@ -444,7 +384,6 @@ export class OrdersStore {
         refId,
       });
     } catch {
-      // The diary itself failed; the operation already succeeded.
     }
   }
 
@@ -452,16 +391,11 @@ export class OrdersStore {
     return this.activityRepo.list();
   }
 
-  // Load with the old app's rules: trim the in-memory orders to the
-  // recent window (invoices are never trimmed). A fresh database
-  // starts empty — there is no starter data.
-  // A load failure is logged (db.load) with the DB-open code mapping.
   async load(): Promise<OrdersData> {
     return this.guarded(loadErrorCode, "db.load", () => this.loadInner());
   }
 
   private async loadInner(): Promise<OrdersData> {
-    // App-open retention purge for the activity diary (7 days / 50).
     await this.activityRepo.purge().catch(() => undefined);
     const [orders, buyers, products, invoices, folders, meta, trashCount, activity] = await Promise.all([
       this.ordersRepo.listAll(),
@@ -473,10 +407,6 @@ export class OrdersStore {
       this.trashRepo.count(),
       this.activityRepo.list(),
     ]);
-    // Kurs freeze (v1.0.1): stamp the current Settings kurs onto any
-    // order that lacks a stored one, once, and persist it — after this
-    // no order follows a later Settings change. Runs on the full
-    // table, not the trimmed in-memory list.
     const frozen = freezeOrdersKurs(
       orders,
       meta.settings.kursJual || 130,
@@ -495,7 +425,6 @@ export class OrdersStore {
     };
   }
 
-  // Full, untrimmed data for backup export (the old loadAllOrders()).
   async loadFull(): Promise<OrdersData> {
     const [orders, buyers, products, invoices, folders, meta, trashCount, activity] = await Promise.all([
       this.ordersRepo.listAll(),
@@ -507,8 +436,6 @@ export class OrdersStore {
       this.trashRepo.count(),
       this.activityRepo.list(),
     ]);
-    // Same one-time kurs freeze as load(): an export must carry the
-    // frozen kurs, even when loadFull runs without a prior load().
     const frozen = freezeOrdersKurs(
       orders,
       meta.settings.kursJual || 130,
@@ -522,8 +449,6 @@ export class OrdersStore {
     return this.imagesRepo.get(orderId);
   }
 
-  // Product photo for the order-form autocomplete preview (key
-  // 'prod-<id>', same split as the old Storage.getImage).
   async getProductImage(productId: number): Promise<string> {
     return this.imagesRepo.get(`prod-${productId}`);
   }
@@ -532,8 +457,6 @@ export class OrdersStore {
     return this.imagesRepo.get(proofKey(orderId, payId));
   }
 
-  // Orders for a trashed invoice's detail peek (the snapshot only
-  // carries orderIds; the orders themselves still exist, unlinked).
   async getOrdersByIds(ids: number[]): Promise<Order[]> {
     const out: Order[] = [];
     for (const id of ids) {
@@ -543,17 +466,10 @@ export class OrdersStore {
     return out;
   }
 
-  // Shop settings (kurs defaults) for the trash detail peek's price
-  // math — the snapshots carry kursJualCustom, not the global kurs.
   async getSettings(): Promise<AppSettings> {
     return (await this.metaRepo.getMeta()).settings;
   }
 
-  // The old OrderManager.saveOrder(), ported verbatim in behavior:
-  // buyer-name validation, price/extra-fee currency conversion, hargaBeli
-  // resolution, invNo reconciliation, product/buyer auto-create, Dibayar
-  // handling, photo deletion. Returns warnings (e.g. invoice not found)
-  // for the UI to toast.
   async saveOrder(input: SaveOrderInput): Promise<{ order: Order; warnings: string[] }> {
     this.assertWritable();
     return this.guarded("O01", "order.save", () => this.saveOrderInner(input));
@@ -571,10 +487,6 @@ export class OrdersStore {
       this.metaRepo.getMeta(),
     ]);
     const kj = meta.settings.kursJual || 130;
-    // Kurs freeze (v1.0.1): the kurs an order is saved with is final.
-    // A new order with an empty kurs field takes the current Settings
-    // default; an edit with an empty field keeps the order's previous
-    // stored kurs — it must never silently pick up a changed default.
     const prev = input.editId != null ? orders.find((x) => x.id === input.editId) : undefined;
     const prevKursJual = prev?.kursJualCustom ?? 0;
     const kjCustom =
@@ -595,11 +507,6 @@ export class OrdersStore {
     const extraFeeJpyVal = input.extraFeeCurrency === "idr" ? (kjEff > 0 ? Math.round(input.extraFeeInput / kjEff) : 0) : input.extraFeeInput;
     const extraFeeIdrVal = input.extraFeeCurrency === "idr" ? input.extraFeeInput : 0;
 
-    // Harga beli: explicit input wins (¥ x kurs beli, or Rp as-is). With
-    // no input, a product linked by id AND code yields 0 — the old code
-    // only falls back to the catalog-by-code hargaBeli when nothing is
-    // linked. (The suggestion picker normally pre-fills the input, so
-    // the explicit path wins in practice.)
     let hargaBeli = 0;
     if (input.hargaBeliInput) {
       hargaBeli = input.hargaBeliCurrency === "jpy" ? Math.round(input.hargaBeliInput * kb) : input.hargaBeliInput;
@@ -752,8 +659,6 @@ export class OrdersStore {
       }
     }
 
-    // Dibayar: new orders get an initial payment; edits add the
-    // difference as a new payment when the total grew.
     if (input.editId == null) {
       if (input.dibayar > 0) {
         order.payments = [
@@ -840,9 +745,6 @@ export class OrdersStore {
     return { order, warnings };
   }
 
-  // Add a payment (the old PaymentManager flow): REFUND is stored
-  // negative; the proof photo goes to the images store under its
-  // 'pay-<orderId>-<payId>' key and only hasProof flags the record.
   async addPayment(
     orderId: number,
     input: AddPaymentInput,
@@ -891,9 +793,6 @@ export class OrdersStore {
     return order;
   }
 
-  // Immutable ledger reversal (old deletePayment): the original entry
-  // is marked REVERSED and a REVERSAL entry with the flipped amount is
-  // appended, so paid = sum(amount) stays correct.
   async reversePayment(orderId: number, payId: number): Promise<Order> {
     this.assertWritable();
     return this.guarded("P02", "payment.reverse", () => this.reversePaymentInner(orderId, payId));
@@ -929,9 +828,6 @@ export class OrdersStore {
     return order;
   }
 
-  // Delete to trash (old deleteOrder): the order record moves to the
-  // trash store with a 7-day expiry; its photo and payment proofs stay
-  // in the images store until permanent purge.
   async deleteToTrash(ids: number[]): Promise<void> {
     this.assertWritable();
     return this.guarded("O02", "order.delete", () => this.deleteToTrashInner(ids));
@@ -970,15 +866,6 @@ export class OrdersStore {
     }
   }
 
-  // Save a buyer (old BuyerManager.saveBuyer): duplicate check first
-  // (case-insensitive, excluding the edited id), name required. A new
-  // buyer gets id = nextBuyerId++ and custId 'CUST-YYYYMMDD-NNN'. An
-  // edit keeps id/custId/createdDate, appends a changeLog entry per
-  // changed field (Nama / Kota / WhatsApp / Catatan), and propagates a
-  // name change to orders & invoices (match by buyerId OR old name;
-  // repairs a missing buyerId). All writes go through the full Dexie
-  // data, not the trimmed in-memory list, so historical orders
-  // outside the 6-month window sync too.
   async saveBuyer(input: SaveBuyerInput): Promise<SaveBuyerResult> {
     this.assertWritable();
     return this.guarded("B01", "buyer.save", () => this.saveBuyerInner(input));
@@ -1060,10 +947,6 @@ export class OrdersStore {
     return { ok: true, buyer: next };
   }
 
-  // Active orders for a buyer (old deleteBuyer): buyer match (buyerId
-  // OR name fallback when buyerId is null) AND status not DELIVERED /
-  // CANCELED. Counted from the full Dexie data, not the trimmed list,
-  // so the delete warning never misses an old active order.
   async countActiveOrdersForBuyer(buyerId: number): Promise<number> {
     const [orders, buyers] = await Promise.all([
       this.ordersRepo.listAll(),
@@ -1077,10 +960,6 @@ export class OrdersStore {
     }).length;
   }
 
-  // Delete a buyer to trash (old deleteBuyer + TrashManager.trash):
-  // the buyer record moves to the trash store with a 7-day expiry;
-  // its orders are NOT deleted. No fly-to-trash animation in the
-  // rebuild (toast only, like the order delete flow).
   async deleteBuyerToTrash(id: number): Promise<void> {
     this.assertWritable();
     return this.guarded("B02", "buyer.delete", () => this.deleteBuyerToTrashInner(id));
@@ -1106,13 +985,6 @@ export class OrdersStore {
     await this.logActivity("delete", `Customer ${shortName(buyer.name)} dihapus`, "buyer", id);
   }
 
-  // Save a product (old ProductManager.saveProduct): code required.
-  // There is NO name field in the old modal — name is set to the code
-  // on every save, so editing a product whose name differs from its
-  // code overwrites its name with the code. Ported as-is. A new product gets id = nextProductId++; an
-  // edit keeps id and kursBeli (the order-derived buy rate, not a
-  // modal field) and the lean record (img stays ''). The photo lives
-  // in the images store under 'prod-<id>'.
   async saveProduct(input: SaveProductInput): Promise<SaveProductResult> {
     this.assertWritable();
     return this.guarded("UNKNOWN", "product.save", () => this.saveProductInner(input));
@@ -1183,18 +1055,11 @@ export class OrdersStore {
     return { ok: true, product: base };
   }
 
-  // Orders using a product (old deleteProduct warning count).
-  // Counted from the full Dexie data, not the trimmed list, so the
-  // delete warning never misses an old order.
   async countOrdersForProduct(productId: number): Promise<number> {
     const orders = await this.ordersRepo.listAll();
     return orders.filter((o) => o.productId === productId && !o.archived).length;
   }
 
-  // Delete a product to trash (old deleteProduct + TrashManager.trash):
-  // the product record moves to the trash store with a 7-day expiry,
-  // img stripped from the trashed copy; its photo stays in the images
-  // store until permanent purge. Its orders are NOT deleted.
   async deleteProductToTrash(id: number): Promise<void> {
     this.assertWritable();
     return this.guarded("UNKNOWN", "product.delete", () => this.deleteProductToTrashInner(id));
@@ -1220,9 +1085,6 @@ export class OrdersStore {
     await this.logActivity("delete", `Produk ${shortName(product.code)} dihapus`, "product", id);
   }
 
-  // Bulk status (old _applyStatus): only orders whose status actually
-  // changes get a statusLog entry ('Bulk update') and a write; frozen
-  // invoice snapshots follow the new status.
   async applyBulkStatus(ids: number[], newStatus: OrderStatus): Promise<{ changed: number }> {
     this.assertWritable();
     return this.guarded("O01", "order.bulkStatus", () => this.applyBulkStatusInner(ids, newStatus));
@@ -1265,15 +1127,6 @@ export class OrdersStore {
     return { changed };
   }
 
-  // ── Arsip (v0.11.0) ──────────────────────────────────────────
-  // Flag-based, unlike the old app's freeze-and-delete: an archived
-  // order stays in the orders table (invoice totals, profit and
-  // Mutasi keep it), hidden from the active list, and "Batalkan
-  // Arsip" brings it back. Photos survive archiving — only the
-  // separate photo cleanup deletes them, like the old app.
-
-  // Archived orders, newest-archived first (mirrors the trash list's
-  // deletedAt-desc order).
   async listArchivedOrders(): Promise<Order[]> {
     const archived = await this.ordersRepo.listArchived();
     return archived.sort(
@@ -1283,9 +1136,6 @@ export class OrdersStore {
     );
   }
 
-  // Archive the selected orders (old archiveSelectedOrders, flag
-  // version: no invoice freeze, no photo delete — both would make
-  // the archive irreversible).
   async archiveOrders(ids: number[]): Promise<{ archived: number }> {
     this.assertWritable();
     return this.guarded("ARCHIVE", "order.archive", () =>
@@ -1343,20 +1193,12 @@ export class OrdersStore {
     return { restored };
   }
 
-  // How many orders are old enough to archive (old
-  // updateArchiveCount, which used an IDB date-index count because
-  // the old state was a partial load — the rebuild reads the full
-  // table, so the count comes from the same list the archive runs).
   async countArchivable(): Promise<{ count: number; cutoff: string }> {
     const cutoff = archiveCutoff();
     const orders = await this.ordersRepo.listAll();
     return { count: archivableOrders(orders, cutoff).length, cutoff };
   }
 
-  // Archive every order older than 1 year (old archiveOldOrders,
-  // flag version: one bulkPut — the overlay exists because the
-  // operation still blocks the UI while it runs, and the old app
-  // showed the same staged overlay for it).
   async archiveOldOrders(): Promise<{ archived: number; cutoff: string }> {
     this.assertWritable();
     return this.guarded("ARCHIVE", "order.archiveOld", () =>
@@ -1393,10 +1235,6 @@ export class OrdersStore {
     return { archived: targets.length, cutoff };
   }
 
-  // Photo-cleanup scan (old _scanOldPhotos): order photos + payment
-  // proofs on orders older than 6 months. Read-only; the returned
-  // scan is what cleanupOldPhotos executes, so the confirmed numbers
-  // are exactly the executed numbers.
   async scanOldPhotos(): Promise<OldPhotoScan> {
     return this.guarded("S02", "photo.scan", () => this.scanOldPhotosInner());
   }
@@ -1421,10 +1259,6 @@ export class OrdersStore {
     return { targets, orderPhotoCount, proofPhotoCount, cutoff };
   }
 
-  // Execute a photo-cleanup scan (old cleanupOldPhotos): delete the
-  // images and reset hasProof on the affected payments, so the UI
-  // stops offering proof thumbnails. Order and payment records
-  // themselves are untouched.
   async cleanupOldPhotos(scan: OldPhotoScan): Promise<{ orderPhotos: number; proofs: number }> {
     this.assertWritable();
     return this.guarded("CLEANUP", "photo.cleanup", () =>
@@ -1448,9 +1282,6 @@ export class OrdersStore {
       const t = scan.targets[i];
       const order = await this.ordersRepo.get(t.orderId);
       if (!order) continue;
-      // The order record only changes when a proof flag flips (the
-      // order photo lives in the images store; the record stores
-      // img '' already) — save only then, like the old app.
       let changed = false;
       if (t.hasOwnPhoto) {
         await this.imagesRepo.delete(t.orderId);
@@ -1482,17 +1313,10 @@ export class OrdersStore {
     return { orderPhotos, proofs };
   }
 
-  // nextInvNo — the old rule: latest invNo + 1 from the actual data,
-  // never a counter, so numbers can never duplicate.
   nextInvNo(invoices: InvoiceRef[]): number {
     return invoices.length ? Math.max(...invoices.map((x) => x.invNo || 0)) + 1 : 1;
   }
 
-  // Create an invoice (old createInvoice): the buyer must exist, at
-  // least one order must be picked. Selected orders are tagged with
-  // the new invNo (batch marker cleared) and detached from any other
-  // invoice that still holds them, so an order belongs to exactly one
-  // invoice. Returns the saved invoice.
   async createInvoice(input: SaveInvoiceInput): Promise<InvoiceRef> {
     this.assertWritable();
     return this.guarded("I01", "invoice.create", () => this.createInvoiceInner(input));
@@ -1561,11 +1385,6 @@ export class OrdersStore {
     return inv;
   }
 
-  // Update an invoice (old updateInvoice): orders unchecked from the
-  // invoice go back to "tanpa invoice" with the default 🛒 batch
-  // marker; newly checked ones are tagged and detached elsewhere.
-  // The old kursJual is dropped — an invoice always follows the
-  // per-order custom kurs or the general setting.
   async updateInvoice(id: number, input: SaveInvoiceInput): Promise<InvoiceRef> {
     this.assertWritable();
     return this.guarded("I03", "invoice.update", () => this.updateInvoiceInner(id, input));
@@ -1650,9 +1469,6 @@ export class OrdersStore {
     return inv;
   }
 
-  // Delete an invoice to trash (old deleteInvoice): its orders are
-  // unlinked (invNo cleared, 🛒 batch marker) and remembered in the
-  // trash entry so a restore can re-link the ones still un-invoiced.
   async deleteInvoiceToTrash(id: number): Promise<void> {
     this.assertWritable();
     return this.guarded("I02", "invoice.delete", () => this.deleteInvoiceToTrashInner(id));
@@ -1691,12 +1507,6 @@ export class OrdersStore {
     await this.logActivity("delete", `Invoice #INV${inv.invNo} dihapus`, "invoice", id);
   }
 
-  // ── Sampah (old TrashManager) ───────────────────────────────
-  // List, restore, permanent delete, empty, and the 7-day
-  // auto-purge (old purgeExpired — called on boot and when the
-  // trash screen opens). Restore mirrors the old restore() per
-  // kind, including re-linking orders unlinked by an invoice
-  // delete and re-filing invoices unfiled by a folder delete.
 
   async listTrash(): Promise<LegacyTrashEntry[]> {
     const entries = await this.trashRepo.listAll();
@@ -1718,8 +1528,6 @@ export class OrdersStore {
     return expired.length;
   }
 
-  // Restore one trashed item. Returns false when the live record
-  // already exists (nothing restored) or the entry is unknown.
   async restoreTrash(id: string): Promise<boolean> {
     this.assertWritable();
     return this.guarded("S01", "trash.restore", () => this.restoreTrashInner(id));
@@ -1747,9 +1555,6 @@ export class OrdersStore {
     const meta = (item.meta ?? {}) as Record<string, unknown>;
     if (kind === "order") {
       const order = normalizeOrder(data as unknown as LegacyOrder);
-      // Kurs freeze (v1.0.1): a trashed order from before the freeze
-      // may lack a stored kurs; stamp the current Settings kurs on
-      // restore so it never follows a later change.
       const meta = await this.metaRepo.getMeta();
       const restored = freezeOrderKurs(
         order,
@@ -1856,7 +1661,6 @@ export class OrdersStore {
         await this.imagesRepo.delete(`prod-${d.id}`);
       }
     } catch {
-      // Image cleanup is best-effort; the trash entry still goes.
     }
     await this.trashRepo.delete(id);
   }
@@ -1870,10 +1674,6 @@ export class OrdersStore {
     });
   }
 
-  // ── Invoice folders (old FolderManager) ─────────────────────
-  // A folder only groups invoices visually; it never touches
-  // money math. One invoice lives in at most one folder
-  // (folderId null = at root).
 
   async createFolder(name: string): Promise<InvoiceFolder> {
     this.assertWritable();
@@ -1914,9 +1714,6 @@ export class OrdersStore {
     });
   }
 
-  // Delete a folder to trash (old deleteFolder): its invoices go
-  // back to root first, and their ids are remembered in the trash
-  // entry so a restore can re-file the ones still at root.
   async deleteFolderToTrash(id: number): Promise<void> {
     this.assertWritable();
     return this.guarded("I02", "folder.delete", async () => {
@@ -1963,13 +1760,6 @@ export class OrdersStore {
     });
   }
 
-  // ── Gabung invoice (old MergeManager.executeMerge) ──────────
-  // Target receives the source's orderIds, ongkir, diskon, note and
-  // ongkir payments (ids renumbered); the source is marked
-  // merged:true and hidden from the list; the source's orders are
-  // tagged to the target's invoice number. Validation failures are
-  // UserErrors (toast, not logged); a mid-write failure is MERGE.
-  // Undo (old merge snapshot) is NOT ported — see STAGE_LOG.
   async mergeInvoices(targetId: number, sourceId: number): Promise<InvoiceRef> {
     this.assertWritable();
     return this.guarded("MERGE", "invoice.merge", () =>
@@ -2043,11 +1833,6 @@ export class OrdersStore {
     return newTarget;
   }
 
-  // ── Pindah Batch (old InvoiceManager.executeBatchMove) ──────
-  // Only the batch and/or month fields change — orderIds, ongkir,
-  // diskon, payments and everything else are untouched. An empty
-  // field means "don't change it". Merged invoices are skipped; a
-  // write failure is BATCHMOVE (old catalog L3476).
   async moveInvoicesBatch(ids: number[], newBatch: string, newMonth: string): Promise<number> {
     this.assertWritable();
     return this.guarded("BATCHMOVE", "invoice.batchMove", async () => {
@@ -2075,15 +1860,6 @@ export class OrdersStore {
     });
   }
 
-  // ── Simpan sebagai Invoice Baru / split (old saveAsSplitInvoice)
-  // ──
-  // Split an edited default-batch (🛒) invoice: the still-checked
-  // orders become a NEW invoice with the form's batch/month/
-  // ongkir/diskon/manual-price/note; the old invoice keeps only
-  // the unchecked orders, its ongkir/diskon/manual-price restored
-  // to the values from before the form opened, and its batch stays
-  // 🛒. An old invoice left empty is deleted permanently (not to
-  // trash — like the old app).
   async splitInvoice(input: {
     invoiceId: number;
     buyerId: number;
@@ -2215,8 +1991,6 @@ export class OrdersStore {
     return newInv;
   }
 
-  // Bayar Ongkir (old addOngkirPayment): appends a COMPLETED ongkir
-  // payment, dated today. Returns the updated invoice.
   async addOngkirPayment(invId: number, amount: number, note: string): Promise<InvoiceRef> {
     this.assertWritable();
     return this.guarded("P01", "invoice.ongkirPayment", () => this.addOngkirPaymentInner(invId, amount, note));
@@ -2256,7 +2030,6 @@ export class OrdersStore {
     return inv;
   }
 
-  // Remove one ongkir payment (old deleteOngkirPayment).
   async deleteOngkirPayment(invId: number, payId: number): Promise<InvoiceRef> {
     this.assertWritable();
     return this.guarded("P02", "invoice.ongkirPayment.delete", () => this.deleteOngkirPaymentInner(invId, payId));
@@ -2278,9 +2051,6 @@ export class OrdersStore {
     return inv;
   }
 
-  // Legacy ZIP export over the FULL data (untrimmed), with images
-  // inlined from the images store — the same payload the old exportZIP
-  // builds. noImages produces the _TanpaFoto variant.
   async exportZip(noImages = false): Promise<{ blob: Blob; filename: string }> {
     return this.guarded("D01", "backup.export", () =>
       this.withProgress(() => this.exportZipInner(noImages)),
@@ -2288,7 +2058,6 @@ export class OrdersStore {
   }
 
   private async exportZipInner(noImages = false): Promise<{ blob: Blob; filename: string }> {
-    // Old export stages (v18.16.9 L12656-57): 5/15/35/52/65/92/100.
     showProgress({
       title: "Mengekspor Backup...",
       step: "Menyiapkan data backup",
@@ -2326,11 +2095,6 @@ export class OrdersStore {
       meta: data.meta,
       settings: data.meta.settings,
     };
-    // The ZIP build itself gets its own code (D06): the outer D01
-    // guard skips it, because the inner guard already marked the
-    // error as reported. The compress phase (52 → 92) rides JSZip's
-    // metadata callback; the overlay hides once the blob is ready
-    // and the caller triggers the download.
     const result = await this.guarded("D06", "backup.zip.build", () =>
       buildLegacyBackup(payload, {
         noImages,
@@ -2355,10 +2119,6 @@ export class OrdersStore {
     return now;
   }
 
-  // OpsManager.saveOpsEntry: one ops record (per month or per batch)
-  // is written into meta on every change, like the old app's
-  // Storage.saveMeta() after each keystroke. The screen keeps its own
-  // local copy for display, so no refresh is needed after a save.
   async saveOps(mode: "month" | "batch", key: string, ops: OpsEntry): Promise<void> {
     this.assertWritable();
     const meta = await this.metaRepo.getMeta();
@@ -2368,8 +2128,6 @@ export class OrdersStore {
     await this.metaRepo.putMeta(meta);
   }
 
-  // OpsManager.setOpsMode: the Per Bulan / Per Batch toggle survives
-  // a reload because it is stored in meta, like the old _opsMode.
   async saveOpsMode(mode: string): Promise<void> {
     this.assertWritable();
     const meta = await this.metaRepo.getMeta();
@@ -2378,12 +2136,6 @@ export class OrdersStore {
     await this.metaRepo.putMeta(meta);
   }
 
-  // ── Setting slice ──────────────────────────────────────────────
-  // The old Storage.saveMeta() after each settings change, split into
-  // one merge per concern so a caller never overwrites the rest.
-
-  // Merge a settings patch into meta.settings (profile, kurs, dark
-  // mode) and return the saved settings.
   async saveSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
     const shopKeys = Object.keys(patch).filter(
       (k) => !(PREF_KEYS as readonly string[]).includes(k) && k !== "lastBackup",
@@ -2415,8 +2167,6 @@ export class OrdersStore {
     return meta.settings;
   }
 
-  // Store the shop logo (already compressed by the caller, 400px /
-  // 0.9 like the old app); the invoice paper reads meta.logoData.
   async saveLogo(dataUrl: string): Promise<void> {
     this.assertWritable();
     return this.guarded("T01", "settings.saveLogo", () => this.saveLogoInner(dataUrl));
@@ -2429,8 +2179,6 @@ export class OrdersStore {
     await this.metaRepo.putMeta(meta);
   }
 
-  // Full counts for the Setting quick-stats row (orders here are the
-  // untrimmed Dexie counts; the Beranda list itself trims to 6 months).
   async counts(): Promise<{
     orders: number;
     invoices: number;
@@ -2454,8 +2202,6 @@ export class OrdersStore {
     };
   }
 
-  // The old DataManager.exportCSV: the 20-column full export (see
-  // buildFullCsv), downloaded with a BOM like the old Blob.
   async exportCsv(): Promise<{ blob: Blob; filename: string }> {
     return this.guarded("D02", "backup.exportCsv", () =>
       this.withProgress(() => this.exportCsvInner()),
@@ -2485,12 +2231,6 @@ export class OrdersStore {
     };
   }
 
-  // ── Customer/Produk export-import (v1.6.0) ─────────────────────
-  // Export is read-only work (Hanya Lihat may export); import is a
-  // mutation and refuses read-only accounts at this layer too.
-  // Failures hide the progress overlay and rethrow so the UI can
-  // show the diagnosable error card with Salin detail; guarded()
-  // has already logged code + operation + safe detail by then.
 
   private async withTransferProgress<T>(fn: () => Promise<T>): Promise<T> {
     try {
@@ -2510,9 +2250,6 @@ export class OrdersStore {
     }
   }
 
-  // Runs fn inside one Dexie transaction over the named tables when
-  // the store was built with a database, so an import apply is
-  // all-or-nothing; repository writes join the ambient transaction.
   private async inTransaction<T>(tables: string[], fn: () => Promise<T>): Promise<T> {
     if (!this.db) return fn();
     return this.db.transaction(
@@ -2522,8 +2259,6 @@ export class OrdersStore {
     );
   }
 
-  // Exports every customer or produk as one ZIP (JSON + CSV, produk
-  // photos as files under images/). The caller downloads the blob.
   async exportTransfer(kind: TransferKind): Promise<TransferExportResult> {
     const code = kind === "customer" ? "EXPORT_CUSTOMER" : "EXPORT_PRODUK";
     return this.guarded(code, `export.${kind}`, () =>
@@ -2620,8 +2355,6 @@ export class OrdersStore {
     return { blob, filename, count: records.length, failed, sizeBytes: blob.size };
   }
 
-  // Resolves each incoming produk record's photo to a data URL (ZIP),
-  // an explicit no-photo (JSON), or unknown (CSV carries no photos).
   private incomingProductImages(preview: {
     source: ParsedTransferFile["source"];
     records: CustomerRecord[] | ProductRecord[];
@@ -2633,8 +2366,6 @@ export class OrdersStore {
     });
   }
 
-  // Local produk photos keyed by product id (images store first,
-  // legacy inline img second), for conflict photo comparison.
   private async productImageMap(products: Product[]): Promise<Map<number, string>> {
     const map = new Map<number, string>();
     for (const p of products) {
@@ -2643,8 +2374,6 @@ export class OrdersStore {
     return map;
   }
 
-  // Reads and validates an import file and plans the merge against
-  // local data. Nothing changes until applyImport.
   async previewImport(kind: TransferKind, file: File): Promise<ImportPreview> {
     const code = kind === "customer" ? "IMPORT_CUSTOMER" : "IMPORT_PRODUK";
     return this.guarded(code, `import.${kind}`, () =>
@@ -2718,10 +2447,6 @@ export class OrdersStore {
     };
   }
 
-  // Applies a previewed import with the user's per-conflict choices
-  // (default: keep mine). Re-plans against current data first, then
-  // writes everything in one transaction through the repositories,
-  // so sync outbox hooks and the activity log capture the changes.
   async applyImport(
     preview: ImportPreview,
     choices: Record<string, ImportChoice>,
@@ -2759,9 +2484,6 @@ export class OrdersStore {
     return summary;
   }
 
-  // Customer apply: new records get fresh local ids (custId kept),
-  // file-chosen conflicts overwrite in place and propagate a name
-  // change to orders and invoices like saveBuyer does.
   private async applyCustomerImport(
     preview: ImportPreview,
     choices: Record<string, ImportChoice>,
@@ -2843,9 +2565,6 @@ export class OrdersStore {
     };
   }
 
-  // Produk apply: new records get fresh local ids (code kept),
-  // file-chosen conflicts overwrite in place; a CSV import carries
-  // no photos, so existing photos survive it untouched.
   private async applyProductImport(
     preview: ImportPreview,
     choices: Record<string, ImportChoice>,
@@ -2911,11 +2630,6 @@ export class OrdersStore {
     };
   }
 
-  // The old DataManager._doDeleteAll, after the double confirmation:
-  // PERMANENT (not to trash) — every order, invoice, buyer, product,
-  // folder, photo and trash entry is cleared and the id counters reset
-  // to 1. Settings, kurs, logo and ops survive in meta, so the next
-  // load starts empty again.
   async clearAllData(): Promise<void> {
     this.assertWritable();
     await this.guarded("S01", "data.wipe", () => this.clearAllDataInner());
@@ -2942,11 +2656,6 @@ export class OrdersStore {
     await this.metaRepo.putMeta(meta);
   }
 
-  // ── Visual ZIP restore (v0.9.0) ───────────────────────────────
-  // The old ImportManager.previewJSON / _mergeIntoState /
-  // replaceFromBackup, over the Dexie repositories. The UI parses
-  // the file first (previewRestore), shows the summary, and only
-  // then calls merge or replace with the parsed data.
 
   async previewRestore(file: File): Promise<{ summary: BackupSummary; data: LegacyBackupData }> {
     return this.guarded("D03", "restore.preview", () =>
@@ -2997,8 +2706,6 @@ export class OrdersStore {
     const pendingImages: { key: string | number; imgData: string }[] = [];
     const pendingProofs: { orderId: number; payId: number; imgData: string }[] = [];
 
-    // 1. Buyers — dedupe by custId (name fallback); a duplicate
-    // remaps to the existing buyer, a new one gets a fresh id.
     updateProgress({ step: "Menggabungkan pembeli...", percent: 20 });
     const buyerIdMap = new Map<number | string, number>();
     const newBuyers: Buyer[] = [];
@@ -3019,9 +2726,6 @@ export class OrdersStore {
       added.buyers++;
     }
 
-    // 2. Orders — idempotent: an id that already exists is skipped,
-    // current data is never overwritten. New orders get a fresh id
-    // with buyerId remapped; photos move to the images store.
     const orderIdMap = new Map<number | string, number>();
     const newOrders: Order[] = [];
     const liveOrderIds = new Set(orders.map((o) => o.id));
@@ -3066,8 +2770,6 @@ export class OrdersStore {
       if (imgData) pendingImages.push({ key: o.id, imgData });
     }
 
-    // 3. Products — dedupe by code+name; a duplicate remaps, and a
-    // backup photo restores onto a duplicate that has none.
     updateProgress({ step: "Menggabungkan produk...", percent: 50 });
     const productIdMap = new Map<number | string, number>();
     const newProducts: Product[] = [];
@@ -3099,8 +2801,6 @@ export class OrdersStore {
       }
     }
 
-    // 4. Invoices — skip when the number already exists; otherwise a
-    // fresh id with orderIds / buyerId remapped to local ids.
     const invoiceIdMap = new Map<number | string, number>();
     const newInvoices: InvoiceRef[] = [];
     for (const raw of legacyArray(data.invoices)) {
@@ -3113,9 +2813,6 @@ export class OrdersStore {
       }
       inv.id = meta.nextInvId++;
       invoiceIdMap.set(raw.id as number | string, inv.id);
-      // Merge ignores folders (v0.10.0): a merged-in invoice lands
-      // at root, so it can never hide inside a folder that does
-      // not exist locally.
       inv.folderId = null;
       inv.orderIds = (inv.orderIds ?? []).map((oid) =>
         orderIdMap.has(oid) ? orderIdMap.get(oid)! : oid,
@@ -3130,9 +2827,6 @@ export class OrdersStore {
       added.invoices++;
     }
 
-    // A merged order whose invNo belongs to an invoice that already
-    // exists joins that invoice's orderIds — otherwise it would show
-    // as invoiced but never appear in the invoice paper.
     const modifiedInvoices = new Map<number, InvoiceRef>();
     for (const o of newOrders) {
       if (o.invNo == null) continue;
@@ -3142,8 +2836,6 @@ export class OrdersStore {
       modifiedInvoices.set(inv.id, inv);
     }
 
-    // 5. Settings & logo only when the shop has no name yet (old
-    // rule); the current profile is never overwritten by a merge.
     const backupSettings = (data.settings ?? {}) as Record<string, unknown>;
     if (backupSettings && !meta.settings.name) {
       meta.settings = { ...meta.settings, ...(backupSettings as Partial<AppSettings>) };
@@ -3153,9 +2845,6 @@ export class OrdersStore {
       meta.logoData = backupMeta.logoData;
     }
 
-    // 6. Trash — a live twin wins, an existing trash id is skipped;
-    // counters stay ahead of restored trash ids so they are never reused.
-    // The live check includes the records just merged above.
     const liveByKind: Record<string, { id: number }[]> = {
       order: [...orders, ...newOrders],
       invoice: [...invoices, ...newInvoices],
@@ -3229,9 +2918,6 @@ export class OrdersStore {
       added.trash++;
     }
 
-    // Kurs freeze (v1.0.1): imported orders keep their backup kurs
-    // when present; ones without a stored kurs take the current
-    // Settings kurs at import time and never follow a later change.
     const frozenMerge = freezeOrdersKurs(
       newOrders,
       meta.settings.kursJual || 130,
@@ -3269,9 +2955,6 @@ export class OrdersStore {
     return result;
   }
 
-  // Replace clears everything first (settings, kurs and logo survive,
-  // like the danger zone), then imports the backup with its original
-  // ids — the database is empty, so nothing collides.
   private async restoreReplaceInner(data: LegacyBackupData): Promise<RestoreResult> {
     showProgress({
       title: "Mengimpor Data...",
@@ -3335,8 +3018,6 @@ export class OrdersStore {
       added.invoices++;
     }
 
-    // Folders come back with their original ids (replace only —
-    // merge ignores them, see restoreMergeInner).
     const folders: InvoiceFolder[] = [];
     for (const raw of legacyArray(data.folders)) {
       const f = normalizeFolder(raw as Record<string, unknown>);
@@ -3374,8 +3055,6 @@ export class OrdersStore {
       added.trash++;
     }
 
-    // Counters: the backup's saved counters, or max id + 1 — never
-    // below the imported ids, so a new record never reuses one.
     const backupMeta = (data.meta ?? {}) as Record<string, unknown>;
     const savedNext = (key: string): number => {
       const fromMeta = Number(backupMeta[key]);
@@ -3394,9 +3073,6 @@ export class OrdersStore {
     meta.nextProductId = Math.max(savedNext("nextProductId"), maxId(products) + 1);
     meta.nextFolderId = Math.max(savedNext("nextFolderId"), maxId(folders) + 1);
 
-    // Kurs freeze (v1.0.1): same rule as merge — an imported order
-    // without a stored kurs takes the current Settings kurs at import
-    // time (settings survive the wipe) and never follows a later change.
     const frozenReplace = freezeOrdersKurs(
       orders,
       meta.settings.kursJual || 130,
@@ -3427,4 +3103,3 @@ export class OrdersStore {
     };
   }
 }
-

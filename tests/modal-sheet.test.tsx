@@ -5,12 +5,6 @@ import Modal from "@/components/Modal";
 
 afterEach(cleanup);
 
-// Desktop dialogs are centered floating boxes, never bottom sheets
-// (v1.0.10). The sheet variant carries the modal-sheet marker so
-// the desktop media query in globals.css can release its bottom
-// pin at >=1024px; the centered variant, Lightbox and progress
-// overlay center on their own. The actual centering is covered by
-// the Playwright smoke (1280px centered, 390px bottom-anchored).
 
 describe("Modal sheet variant (v1.0.10)", () => {
   it("sheet variant carries the modal-sheet marker", () => {

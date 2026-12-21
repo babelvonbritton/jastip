@@ -1,7 +1,3 @@
-// Durable error log (v0.9.0, Olaseena's pattern): every failure the
-// app reports lands in IndexedDB with a code, the operation that
-// failed, and the error's name only — never item or note text. 7-day
-// retention, 250-entry cap, auto-purge on write. Newest first.
 "use client";
 
 import { useEffect, useState } from "react";
@@ -34,9 +30,6 @@ export default function ErrorLogSection({
   refreshKey = 0,
 }: {
   store: OrdersStore;
-  /** Bumps whenever an action on this screen may have logged (e.g. a
-      restore attempt): the list reloads so a fresh failure shows up
-      without leaving Settings. */
   refreshKey?: number;
 }) {
   const [entries, setEntries] = useState<ErrorLogEntry[] | null>(null);

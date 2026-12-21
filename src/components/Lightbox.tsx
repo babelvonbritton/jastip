@@ -13,29 +13,6 @@ import {
   type Point,
 } from "@/lib/lightbox";
 
-// A full-screen photo viewer shared by the order card, the product
-// card and the Mutasi proof — the three used to own a <dialog>
-// lightbox each, then a fixed div. The fixed div broke: the bottom
-// nav sits at z-index 400 (FAB 500, toasts 600), so it painted
-// ABOVE the lightbox and swallowed taps on the −/+ zoom controls
-// (measured 2026-12-03: a .nav-item intercepted the click). A
-// native <dialog> with showModal() lives in the top layer, above
-// the nav, the FAB and any open Modal — the trash-detail thumb
-// opens while its detail Modal is open, and the later-opened
-// dialog paints on top. The old top-left bug does not apply here:
-// the dialog is sized explicitly (fixed inset-0, 100vw/100dvh,
-// max-*-none, margin 0), so it never needs the UA's margin:auto
-// centering that Tailwind preflight kills; the flexbox inside it
-// does the centring. Its ::backdrop stays transparent (globals.css)
-// because the dialog itself carries the bg-black/85 dimming.
-//
-// Gestures: wheel / trackpad-pinch zooms around the cursor, two
-// finger pinch zooms around the midpoint, double-tap toggles 1x ↔
-// 2.5x at the tap point, drag pans while zoomed (at 1x a drag does
-// nothing, so it never fights page scroll), +/− buttons step the
-// zoom for keyboard and switch-control users. Tap on the backdrop
-// (outside the image), ×, or Esc closes. Zoom/pan reset on close
-// and on image change.
 export default function Lightbox({
   src,
   alt,
@@ -55,9 +32,6 @@ export default function Lightbox({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  // True while a programmatic close is in flight: the dialog's
-  // `close` event then must not re-notify the parent (it already
-  // knows — it flipped `open` to false).
   const closingIntent = useRef(false);
   const naturalRef = useRef({ w: 0, h: 0 });
   const imgSizeRef = useRef({ w: 0, h: 0 });
@@ -87,12 +61,6 @@ export default function Lightbox({
     );
   }, []);
 
-  // showModal() puts the dialog in the top layer (above the nav,
-  // the FAB and any open Modal); close() takes it out. The dialog
-  // stays mounted while closed so showModal/close can be driven
-  // from the `open` prop — unmounting an open dialog is not relied
-  // on. Esc arrives as the dialog's `cancel` event, not a window
-  // keydown; body scroll locks while open.
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -147,8 +115,6 @@ export default function Lightbox({
     return () => window.removeEventListener("resize", recomputeSize);
   }, [open, recomputeSize]);
 
-  // Wheel zoom around the cursor (non-passive: trackpad pinch
-  // gestures must preventDefault or the page zooms instead).
   useEffect(() => {
     const stage = stageRef.current;
     if (!open || !stage) return;
@@ -199,13 +165,9 @@ export default function Lightbox({
   }
 
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
-    // Pointer capture keeps the drag on the stage even if the
-    // finger slides off it; jsdom has none, and a stale pointer
-    // throws — both are safe to ignore.
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
-      /* no pointer capture */
     }
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.current.size === 2) {
@@ -297,8 +259,6 @@ export default function Lightbox({
     setDragging(false);
   }
 
-  // The dialog stays mounted while closed (src set, open false)
-  // so showModal()/close() can be driven from the `open` prop.
   if (!src) return null;
 
   const ctrlBtn =
@@ -308,14 +268,6 @@ export default function Lightbox({
       ref={dialogRef}
       aria-label={alt}
       data-testid="lightbox"
-      // Clicks inside the viewer must never leak to the page behind
-      // it: the dialog is rendered inside the photo's card, and the
-      // product card's <article> opens the edit modal on click — a
-      // tap on ×, +/− or the backdrop used to bubble up through the
-      // dialog to the article and open Edit Produk behind the
-      // lightbox (caught by the v0.10.1 smoke). The viewer's own
-      // handlers sit on descendants and fire first, so stopping
-      // the click here only shields the ancestors.
       onClick={(e) => e.stopPropagation()}
       className="lightbox-dialog fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-black/85 p-0"
     >

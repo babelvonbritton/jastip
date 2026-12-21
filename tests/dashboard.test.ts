@@ -92,10 +92,10 @@ describe("computeDashboard", () => {
   it("counts attention cards like their filtered lists", () => {
     // Batch 14 (order 2 unfinished) + Batch Umum (order 1).
     expect(stats.batchBelumTuntas).toBe(2);
-    expect(stats.tanpaInvoice).toBe(2); // orders 1 and 4, archived hidden
-    expect(stats.belumLunasCount).toBe(3); // orders 1, 3 and 4 unpaid
+    expect(stats.tanpaInvoice).toBe(2);
+    expect(stats.belumLunasCount).toBe(3);
     expect(stats.belumLunasAmount).toBe(390000);
-    expect(stats.invoiceBelumLunas).toBe(1); // order 3 unpaid on the invoice
+    expect(stats.invoiceBelumLunas).toBe(1);
   });
 
   it("counts the ten pipeline stages, archived excluded", () => {
@@ -121,13 +121,13 @@ describe("computeDashboard", () => {
     expect(batch14).toMatchObject({ total: 2, delivered: 1, unfinished: 1 });
     const umum = stats.batches.find((b) => b.key === "🛒");
     expect(umum?.name).toBe("🛒 Batch Umum");
-    expect(umum?.total).toBe(1); // canceled order excluded
+    expect(umum?.total).toBe(1);
   });
 
   it("sums current-month omzet and profit from invoices", () => {
     expect(stats.monthLabel).toBe("Desember");
     expect(stats.monthOmzet).toBe(260000);
-    expect(stats.monthProfit).toBe(10000); // 2 x (130000 - 125000)
+    expect(stats.monthProfit).toBe(10000);
   });
 
   it("lists the three latest active orders", () => {

@@ -1,9 +1,3 @@
-// Activity log (v1.3.0): one brief Indonesian line per shop change,
-// shown on the Beranda dashboard. Device-local diary, deliberately
-// excluded from the backup ZIP so restoring an old backup never
-// resurrects a stale log and the ZIP format stays unchanged.
-// Retention: newest 7 days AND at most 50 entries, purged on every
-// write and on app open.
 import type { JastipDatabase } from "./db/index";
 
 export type ActivityKind = "money" | "status" | "new" | "edit" | "delete" | "data";
@@ -11,7 +5,7 @@ export type ActivityRefType = "order" | "invoice" | "buyer" | "product" | "batch
 
 export interface ActivityEntry {
   id?: number;
-  at: string; // ISO timestamp
+  at: string;
   kind: ActivityKind;
   text: string;
   refType?: ActivityRefType;
@@ -21,17 +15,12 @@ export interface ActivityEntry {
 export const ACTIVITY_RETENTION_DAYS = 7;
 export const ACTIVITY_MAX_ENTRIES = 50;
 
-// Long product/customer names are shortened at compose time so the
-// before-and-after numbers in the same line always survive.
 export function shortName(name: string, max = 28): string {
   const clean = (name || "").trim();
   if (clean.length <= max) return clean;
   return clean.slice(0, max - 1).trimEnd() + "…";
 }
 
-// Pure retention rule: drop entries older than the window, then
-// keep only the newest ACTIVITY_MAX_ENTRIES. Input newest-first or
-// any order; output newest-first.
 export function pruneActivity(
   entries: ActivityEntry[],
   now = new Date(),
@@ -43,8 +32,6 @@ export function pruneActivity(
     .slice(0, ACTIVITY_MAX_ENTRIES);
 }
 
-// Relative Indonesian time for dashboard rows: "baru saja",
-// "5 menit lalu", "2 jam lalu", "Kemarin", "2 hari lalu".
 export function relativeTimeId(at: string, now = new Date()): string {
   const then = new Date(at);
   const ms = now.getTime() - then.getTime();

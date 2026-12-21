@@ -1,10 +1,3 @@
-// Calculator math (old OrderCalculator, v18.16.9): standard
-// precedence, fund summary, per-order nominals via orderTotals.
-// All values below are minimal inline fixtures — no demo data.
-// The anchor orders: ¥1000 (kurs beli 100) and ¥500 (kurs beli 100),
-// kurs jual 130 → totals Rp130.000 and Rp65.000; the first is
-// overpaid (paid Rp150.000, due Rp0 clamped like the old details()).
-
 import { describe, expect, it } from "vitest";
 import {
   calcExpression,
@@ -59,8 +52,6 @@ function order(partial: Partial<Order> & { id: number }): Order {
   };
 }
 
-// Inline anchor orders: ¥1000 → Rp130.000 (paid Rp150.000, overpaid),
-// ¥500 → Rp65.000 (paid Rp20.000, due Rp45.000).
 const oA = order({
   id: 7,
   code: "PRD-001",
@@ -175,8 +166,6 @@ describe("calcOrderAmounts (inline anchor orders)", () => {
   });
 
   it("uses the remaining due in due mode, clamped at zero", () => {
-    // oA is paid Rp150.000 against a Rp130.000 total, so due is Rp0
-    // — never negative, like the old details().
     expect(calcOrderAmounts(oA, KJ, KB, false, "due")).toMatchObject({
       total: 130000,
       paid: 150000,

@@ -1,8 +1,5 @@
 "use client";
 
-// ¥/Rp segmented switch (old price-sw buttons in the order + product
-// modals): the active currency is a solid maroon chip, the idle one
-// muted on cream.
 export default function CurrencySwitch({
   value,
   onChange,

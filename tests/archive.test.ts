@@ -1,7 +1,3 @@
-// Arsip (v0.11.0): flag-based archive — archive/unarchive, archive-old
-// by 1-year cutoff, photo cleanup by 6-month cutoff — against a fresh
-// store built inline via fake-indexeddb (no seed). Money math must not
-// move when an order is archived: the record stays linked to its invoice.
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { JastipDatabase } from "@/lib/db/index";
@@ -19,8 +15,6 @@ let dbName = 0;
 async function freshStore(): Promise<{ store: OrdersStore; db: JastipDatabase }> {
   const db = new JastipDatabase(`jastip-v0110-test-${++dbName}`);
   const store = OrdersStore.create(db);
-  // No store.load(): the store starts empty and every order below is
-  // built inline, so nothing here depends on seed data.
   return { store, db };
 }
 
@@ -182,7 +176,6 @@ describe("OrdersStore.archiveOrders / unarchiveOrders", () => {
     await store.addPayment(o1.id, { amount: 150000, type: "DP", date: "2026-03-22", note: "", method: "Transfer Bank" });
     await store.addPayment(o2.id, { amount: 200000, type: "LUNAS", date: "2026-03-28", note: "", method: "Transfer Bank" });
     const buyer = (await store.loadFull()).buyers[0];
-    // Invoice #INV201 (kurs 100): PRD-001 ¥1000 + PRD-002 ¥2000.
     await db.invoices.put({
       id: 1, invNo: 201, buyerId: buyer.id, buyerName: "Pembeli A", buyerCity: "Kota Uji",
       kursJual: 100, ongkir: 0, ongkir2: 0, ongkir3: 0, manualPrice: null, diskon: 0,
@@ -225,8 +218,6 @@ describe("OrdersStore.archiveOrders / unarchiveOrders", () => {
     const o1 = await makeOrder(store, { code: "PRD-001", status: "OTW ID" });
     const o2 = await makeOrder(store, { code: "PRD-002", status: "DELIVERED" });
     await store.archiveOrders([o1.id]);
-    // Order 1 is OTW ID (would change) but archived; order 2 is
-    // already DELIVERED, so only it can change — to CANCELED.
     const { changed } = await store.applyBulkStatus([o1.id, o2.id], "CANCELED");
     expect(changed).toBe(1);
     const full = await store.loadFull();
@@ -250,8 +241,6 @@ describe("OrdersStore.archiveOrders / unarchiveOrders", () => {
     expect(productOrderCount(full.orders, o1.productId!)).toBe(0);
     expect(await store.countOrdersForProduct(o1.productId!)).toBe(0);
     expect(buyerCounts(full.orders, full.invoices, buyer).orders).toBe(1);
-    // Order 2 is DELIVERED (not active) and order 1 is archived, so
-    // Pembeli A has no active orders left; before the archive it was 1.
     expect(await store.countActiveOrdersForBuyer(buyer.id)).toBe(0);
     expect(o2.productId).not.toBe(o1.productId);
   });
@@ -280,7 +269,7 @@ describe("OrdersStore.archiveOldOrders", () => {
     );
     const { count, cutoff } = await store.countArchivable();
     expect(cutoff).toBe(archiveCutoff());
-    expect(count).toBe(1); // only OLD-1 is older than the cutoff
+    expect(count).toBe(1);
     const { archived } = await store.archiveOldOrders();
     expect(archived).toBe(1);
     const list = await store.listArchivedOrders();

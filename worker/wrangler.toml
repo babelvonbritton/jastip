@@ -3,8 +3,7 @@ main = "src/index.ts"
 compatibility_date = "2026-12-01"
 workers_dev = false
 
-# Route is attached by Rein at deploy time (see DEPLOY_CHECKLIST.md):
-# the ByShu custom domain, path /api/* — the domain name stays out of git.
+# Route attached at deploy time (<domain>/api/*); the domain stays out of git.
 # routes = [{ pattern = "<domain>/api/*", zone_name = "<domain>" }]
 
 [vars]
@@ -16,8 +15,7 @@ AWS_REGION = "ap-southeast-1"
 S3_BUCKET = "uploads"
 ID_BLOCK_SIZE = "1000"
 
-# Secrets (wrangler secret put, never in this file):
-#   DATABASE_URL, GOOGLE_CLIENT_SECRET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
+# Secrets (wrangler secret put, never in this file): DATABASE_URL, GOOGLE_CLIENT_SECRET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
 
 [triggers]
 crons = ["17 19 * * *"]

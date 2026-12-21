@@ -1,7 +1,5 @@
 import type { LegalPage } from "./legal";
 
-// Public legal page (Google OAuth branding links): same content as
-// the in-app Settings view, reachable without opening the app.
 export default function LegalArticle({ page }: { page: LegalPage }) {
   return (
     <main className="min-h-screen bg-paper px-4 py-8">

@@ -10,23 +10,6 @@ import {
 } from "@/lib/progress";
 import { AppIcon } from "@/components/icons";
 
-// Host for the blocking progress overlay (v0.12.0): listens on the
-// progress bus and renders the old app's import card — a centered
-// card over a dimmed, blurred backdrop. A native <dialog> with
-// showModal() lives in the top layer, above the nav, the FAB and any
-// open Modal, so nothing underneath can be tapped while it is up.
-// There is no backdrop dismiss and no Escape: the `cancel` event is
-// prevented, and the only way out is the Tutup button, which only
-// appears once the operation is done or has failed. The dialog
-// itself carries the dimming (bg rgba(0,0,0,.62) + blur(4px), the
-// old #import-overlay values); its ::backdrop stays transparent
-// (globals.css), and the card is a flex-centred child, so the dialog
-// never needs the UA's margin:auto centering that Tailwind
-// preflight kills — the same workaround as the Lightbox.
-// v1.4.0: when the caller passes stages (batch print), a checklist
-// renders under the bar — checked rows done, the running row
-// spinning (or marked failed), the rest pending — and a failure's
-// errorDetail shows in a red box above Tutup.
 export default function ProgressOverlay() {
   const [state, setState] = useState<ProgressState | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -50,8 +33,6 @@ export default function ProgressOverlay() {
     else if (!state && dialog.open) dialog.close();
   }, [state]);
 
-  // No Escape while the overlay is up — the operation underneath
-  // must finish (or fail) before the user can interact again.
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -69,8 +50,6 @@ export default function ProgressOverlay() {
       aria-label={state?.title ?? "Proses berjalan"}
       aria-live="polite"
       data-testid="progress-overlay"
-      // Clicks inside the overlay must never leak to the page behind
-      // it (the same shield as the Lightbox's dialog-level handler).
       onClick={(e) => e.stopPropagation()}
       className="progress-dialog fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-[rgba(0,0,0,0.62)] p-4 backdrop-blur-[4px]"
     >

@@ -1,7 +1,3 @@
-// Pure calculator math, ported from the old OrderCalculator
-// (v18.16.9): standard precedence, fund summary, result formatting.
-// No DB or UI here, so every rule is unit-testable on its own.
-
 export type CalcOperator = "+" | "-" | "*" | "/";
 
 export const CALC_OPERATORS: { value: CalcOperator; symbol: string }[] = [
@@ -11,8 +7,6 @@ export const CALC_OPERATORS: { value: CalcOperator; symbol: string }[] = [
   { value: "/", symbol: "÷" },
 ];
 
-// Old resultFormat: Rp with a − prefix for negatives, up to 2
-// fraction digits (× and ÷ can produce fractions).
 export function formatCalcResult(value: number): string {
   const abs = Math.abs(value);
   const formatted = new Intl.NumberFormat("id-ID", {
@@ -37,8 +31,6 @@ export function calcExpression(values: number[], operators: CalcOperator[]): str
     .join("");
 }
 
-// Standard precedence: fold × and ÷ into terms first, then + and −.
-// Division by zero is an error, like the old app.
 export function evaluateCalc(
   values: number[],
   operators: CalcOperator[],
@@ -66,10 +58,6 @@ export function evaluateCalc(
   return { result };
 }
 
-// The fund summary under the result: the fund the customer handed
-// over, the remaining balance against the plain sum of the selected
-// orders' nominals (not the expression result), and the short-fund
-// alert. Mirrors the old renderFundSummary exactly.
 export interface CalcFundSummary {
   fundLabel: string;
   remainingLabel: string;

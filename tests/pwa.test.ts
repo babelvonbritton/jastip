@@ -1,6 +1,3 @@
-// PWA builders (v0.12.0): the manifest + service worker are
-// generated per build from the configured base path — the same build
-// must work at /jastip now and at a domain root later.
 import { describe, expect, it } from "vitest";
 import { buildManifest, buildServiceWorker, buildVersionManifest } from "@/../scripts/pwa.mjs";
 import { injectBuildAssets } from "@/../scripts/precache.mjs";

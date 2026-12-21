@@ -3,11 +3,6 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// The native <select> is banned (standing rule: custom pickers only —
-// the native control opens Android Chrome's giant modal list). Every
-// dropdown goes through ModalPicker (floating modal) or
-// SearchableSelect (top-layer popover). This test greps the source
-// tree so the native path cannot regress silently.
 function walk(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
     const path = join(dir, entry);

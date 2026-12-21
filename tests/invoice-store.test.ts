@@ -1,9 +1,3 @@
-// Invoice store mutations (old InvoiceManager.createInvoice /
-// updateInvoice / deleteInvoice / addOngkirPayment /
-// deleteOngkirPayment): tagging, exclusivity, unlinking, trash, and
-// ongkir payments — against a real store via fake-indexeddb, with an
-// inline baseline (no starter data).
-
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { JastipDatabase } from "@/lib/db/index";
@@ -44,14 +38,10 @@ function newOrderInput(partial: Partial<SaveOrderInput> = {}): SaveOrderInput {
   };
 }
 
-// Baseline: one buyer (id 1) + two orders (ids 1, 2) + one invoice
-// #INV201 holding both. The invoice row is put directly (its number
-// comes from the data, not the counter), and the orders are tagged to
-// match — the same shape createInvoice produces.
 async function freshStore(): Promise<{ store: OrdersStore; db: JastipDatabase }> {
   const db = new JastipDatabase(`jastip-inv-test-${++dbName}`);
   const store = OrdersStore.create(db);
-  await store.load(); // starts empty
+  await store.load();
   const buyer = await store.saveBuyer({ editId: null, name: "Pembeli A", city: "Kota Uji", wa: "", note: "" });
   if (!buyer.ok) throw new Error("buyer setup failed");
   const first = await store.saveOrder(

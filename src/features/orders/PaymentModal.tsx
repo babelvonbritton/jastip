@@ -27,8 +27,6 @@ const PAY_TYPE_BADGE: Record<string, string> = {
   REVERSAL: "bg-[#f1f5f9] text-[#475569]",
 };
 
-// One history row: the proof thumbnail loads on demand from the
-// images store (key 'pay-<orderId>-<paymentId>').
 function PaymentRow({
   orderId,
   payment,
@@ -123,9 +121,6 @@ export default function PaymentModal({
   const [confirmReverse, setConfirmReverse] = useState<Payment | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Due/paid snapshot is taken when the modal opens (and refreshed
-  // whenever the order updates after a payment lands). kbEff follows
-  // the old card: order.kursBeli || settings.kursBeli || 125.
   useEffect(() => {
     if (!order) return;
     const totals = orderTotals(order, kursJual, order.kursBeli || kursBeli, invoiceLunas);
@@ -140,8 +135,6 @@ export default function PaymentModal({
     if (proofRef.current) proofRef.current.value = "";
   }, [order, kursJual, kursBeli, invoiceLunas]);
 
-  // Auto-fill the amount from the snapshot when the type changes:
-  // DP 50% of due, LUNAS/PELUNASAN 100% of due, REFUND 100% of paid.
   function handleTypeChange(value: string) {
     setPayType(value);
     if (value === "DP" && due > 0) setAmount(String(Math.round(due * 0.5)));

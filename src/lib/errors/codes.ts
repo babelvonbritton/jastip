@@ -1,7 +1,3 @@
-// Error-code catalog: the old app's vocabulary (ErrorHandler.CATALOG),
-// trimmed to the codes the rebuild can actually emit. Each code has
-// the short Indonesian message shown to the user; the log stores the
-// code + operation + error name only, never the message's data.
 export const ERROR_CODES = [
   "S01",
   "S02",
@@ -92,9 +88,6 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   UNKNOWN: "Terjadi kesalahan yang tidak diketahui.",
 };
 
-// Maps a thrown error to the DB-open code, the old app's rule
-// (Storage._initDB): VersionError -> S04, "backing store" -> S05,
-// anything else opening the DB -> S03.
 export function dbOpenCode(error: unknown): ErrorCode {
   const name = (error as { name?: string } | null)?.name ?? "";
   const message = error instanceof Error ? error.message : String(error ?? "");
@@ -103,8 +96,6 @@ export function dbOpenCode(error: unknown): ErrorCode {
   return "S03";
 }
 
-// Maps a load() failure: an open failure gets the DB-open code,
-// anything else (a read failing on a working DB) is S02.
 export function loadErrorCode(error: unknown): ErrorCode {
   const name = (error as { name?: string } | null)?.name ?? "";
   const message = error instanceof Error ? error.message : String(error ?? "");

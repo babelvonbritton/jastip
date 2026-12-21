@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-// Update helpers (v1.0.4): version compare, manifest parse, the
-// open-modal guard. Pure — no React, no network.
 import { describe, expect, it } from "vitest";
 import {
   compareVersions,

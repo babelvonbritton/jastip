@@ -3,12 +3,6 @@
 import { useAppUpdate } from "./AppUpdateProvider";
 import { AppIcon } from "./icons";
 
-// Update banner (v1.0.4): lives in NORMAL document flow directly
-// below the backup bar (BackupBar renders it as a sibling of the
-// sticky bar, never inside it) — the content below shifts down
-// while it shows and returns to its exact position when dismissed.
-// It is not fixed, not an overlay, and never covers the FAB/nav.
-// Solid theme tokens only, so dark mode follows the overrides.
 export default function UpdateBanner() {
   const { availableVersion, notes, dismiss, applyUpdate } = useAppUpdate();
   if (!availableVersion) return null;

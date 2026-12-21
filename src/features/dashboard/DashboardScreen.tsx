@@ -14,13 +14,6 @@ import MomijiField from "./MomijiField";
 import { syncEngine } from "@/lib/sync/engine";
 import { useSyncState } from "@/lib/sync/useSyncState";
 
-
-// Downward scroll cue above the dome navbar (Rein, 2026-12-21):
-// the vertical analogue of the pipeline strip's horizontal fade +
-// chevron. Visible only while more dashboard sits below, fading
-// out as the bottom approaches; the fade layer is click-through
-// and only the arrow itself takes taps, so the navbar underneath
-// is never blocked. Hidden on desktop, where the nav is a rail.
 function DashboardScrollCue({ active }: { active: boolean }) {
   const [opacity, setOpacity] = useState(0);
 
@@ -90,9 +83,6 @@ function DashboardScrollCue({ active }: { active: boolean }) {
   );
 }
 
-// Beranda dashboard (v1.3.0): the shop summary home. Every stat is
-// a shortcut to its filtered data; the momiji field mounts only
-// while this screen is active.
 export default function DashboardScreen({
   data,
   store,

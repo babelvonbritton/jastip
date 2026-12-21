@@ -9,8 +9,6 @@ import { buildFullCsv, FULL_CSV_HEADER } from "@/lib/orders/csv";
 import { applyDarkMode, formatKursDiff } from "@/lib/settings";
 import SettingsView from "@/features/settings/SettingsView";
 
-// All values below are minimal inline fixtures — no demo data. A
-// fresh database starts empty (no starter data).
 
 let dbName = 0;
 
@@ -99,8 +97,6 @@ function buyer(partial: Partial<Buyer> & { id: number }): Buyer {
   };
 }
 
-// Inline CSV fixtures: invoice #INV201 (Batch Uji) with two orders,
-// plus one un-invoiced order.
 const csvBuyers = [
   buyer({ id: 1, name: "Pembeli A", city: "Jakarta", custId: "CUST-UJI-001" }),
   buyer({ id: 2, name: "Pembeli B", city: "Bandung", custId: "CUST-UJI-002" }),
@@ -169,9 +165,6 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-// jsdom has no <dialog>.showModal: stub it (open/close via the
-// attribute, which is what dialog.open reflects) so modal flows can
-// be exercised.
 beforeEach(() => {
   const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
     showModal?: () => void;
@@ -272,9 +265,6 @@ describe("settings store", () => {
     expect(blob.type).toBe("text/csv;charset=utf-8");
     expect(filename).toMatch(/^jastip-export-\d{8}\.csv$/);
     const text = await blob.text();
-    // blob.text() decodes UTF-8 and strips the BOM signature, so the
-    // BOM is verified on the raw bytes instead: EF BB BF, then the
-    // header.
     const bytes = new Uint8Array(await blob.arrayBuffer());
     expect(bytes[0]).toBe(0xef);
     expect(bytes[1]).toBe(0xbb);
@@ -383,11 +373,6 @@ describe("SettingsView", () => {
     await waitFor(() => expect(screen.getByText("Hapus Semua Data?")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
     await waitFor(() => expect(screen.getByText("Hapus Permanen?")).toBeTruthy());
-    // Past BOTH 220ms exit animations: modal 2 must still be OPEN.
-    // (Presence alone proves nothing — a closed <dialog> stays in the
-    // DOM. The open property is the assertion.) Before the Modal fix,
-    // modal 1's stale onClose (fired when its open prop flipped)
-    // reset the step to null and modal 2 closed again.
     await new Promise((r) => setTimeout(r, 600));
     const dlg2 = screen.getByText("Hapus Permanen?").closest("dialog");
     expect(dlg2).not.toBeNull();
@@ -410,8 +395,6 @@ describe("SettingsView", () => {
     await waitFor(() => expect(screen.getByText("Info Toko")).toBeTruthy());
   });
 
-  // Arsip's primary home (v0.12.0): the Settings section opens the
-  // same ArchiveView the buried Beranda module entry used to open.
   it("Arsip section shows the archived count and opens the Arsip screen", async () => {
     const { store } = await freshStore();
     const data = await store.load();
@@ -424,8 +407,6 @@ describe("SettingsView", () => {
     expect(onOpenArchive).toHaveBeenCalledTimes(1);
   });
 
-  // Hapus Logo (v0.12.0): destructive actions need a confirm — the
-  // logo used to be cleared on a single tap with no dialog.
   it("Hapus Logo asks for confirmation before clearing the logo", async () => {
     const { store } = await freshStore();
     await store.saveLogo("data:image/png;base64,AAAA");
@@ -433,15 +414,11 @@ describe("SettingsView", () => {
     render(<SettingsView data={data} store={store} onRefresh={async () => {}} onOpenArchive={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Hapus Logo" }));
     await waitFor(() => expect(screen.getByText("Hapus Logo?")).toBeTruthy());
-    // Cancel keeps the logo: the profile stays clean (Simpan disabled).
-    // (The dialog stays mounted through its 220ms exit animation, so
-    // the assertion is on dialog.open, not on the text disappearing.)
     fireEvent.click(screen.getByRole("button", { name: "Batal" }));
     await new Promise((r) => setTimeout(r, 600));
     const dlg = screen.queryByText("Hapus Logo?")?.closest("dialog");
     expect(dlg == null || (dlg as HTMLDialogElement).open === false).toBe(true);
     expect(screen.getByRole("button", { name: /Simpan/ }).hasAttribute("disabled")).toBe(true);
-    // Confirm marks the profile dirty (Simpan enabled) for the save.
     fireEvent.click(screen.getByRole("button", { name: "Hapus Logo" }));
     await waitFor(() => expect(screen.getByText("Hapus Logo?")).toBeTruthy());
     fireEvent.click(

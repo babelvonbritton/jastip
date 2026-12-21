@@ -1,7 +1,4 @@
 // @vitest-environment jsdom
-// Progress overlay bus + state machine (v0.12.0): the old app's
-// import card — title + step + maroon bar + percent — driven by
-// store operations through window events.
 import { describe, expect, it, vi } from "vitest";
 import {
   PROGRESS_EVENT,

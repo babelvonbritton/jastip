@@ -1,10 +1,3 @@
-// Pembeli helpers (old BuyerManager): list filter, alpha bar,
-// counts, profile totals, change-log dates. All values below are
-// minimal inline fixtures — no demo data. The profile anchor:
-// Pembeli D owns two orders (sell Rp130.000, paid Rp150.000; sell
-// Rp65.000, paid Rp50.000) → totalBelanja Rp195.000,
-// totalDibayar Rp200.000, sisa −Rp5.000.
-
 import { describe, expect, it } from "vitest";
 import {
   alphaLetterOf,

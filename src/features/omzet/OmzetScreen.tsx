@@ -65,11 +65,6 @@ import {
   type ProfitOfInv,
 } from "@/lib/omzet/profit";
 
-// The Omzet screen (old screen-profit): header + backup bar, three
-// views — Profit (4 subtabs), Operasional, Mutasi. All screens stay
-// mounted in the shell (display:none), so this component keeps its
-// view state locally and builds everything from props, never from
-// mount-time fetching.
 
 type OmzetView = "profit" | "ops" | "mutation";
 type ProfitTab = "current" | "batch" | "monthly" | "all";
@@ -77,15 +72,7 @@ type ProfitTab = "current" | "batch" | "monthly" | "all";
 const pillBtn =
   "inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]";
 
-// Old .view-toggle/.vtab and .subtabs/.stab (v18.16.9): transparent
-// text tabs riding a paper track; the active tab is a white card
-// with maroon text and a shadow. The maroon/white oval pills from
-// v0.4.0 are gone here — this is the old look.
 const tabTrackCls = "flex gap-1.5 rounded-[10px] bg-paper p-1";
-// The base tab carries no background or text colour: the active and
-// idle states are exclusive, because Tailwind emits bg-transparent
-// after bg-cream (and text-muted after text-maroon), so a base colour
-// would silently win over the active one.
 const vtabCls =
   "inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-center text-[13px] font-extrabold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]";
 const vtabActiveCls = "bg-cream text-maroon shadow-sm";
@@ -105,14 +92,8 @@ function Card({ children, className }: { children: ReactNode; className?: string
   );
 }
 
-// Old .chip (v18.16.9 L494-504): small-caps label over a bold
-// value, optional sub-line. Plain chips are white; .ct is solid
-// teal, .cp solid maroon, .ca solid amber — all with white text.
-// Chips live in a 2-column grid, never three in a row.
 const chipsGridCls = "grid grid-cols-2 gap-2";
 
-// Shared with the customer profile stat chips (same component,
-// same tones — teal for Total Belanja, amber for a positive Sisa).
 export function Chip({
   label,
   value,
@@ -148,10 +129,6 @@ export function Chip({
   );
 }
 
-// Old .profit-box (v18.16.9 L617-626): the old app's maroon blend
-// is not used here — this is SOLID #431407 (var(--p2)), white text.
-// Rows are .81rem with a dimmed label; the big row has a faint
-// white top border and its value in Georgia serif 1.15rem.
 function ProfitBox({
   rows,
   totalLabel,
@@ -180,36 +157,9 @@ function ProfitBox({
   );
 }
 
-// Old .ptbl (v18.16.9 L942-955): the header is a yellow band —
-// #fef3c7 background, #431407 text, uppercase .61rem w800.
-// The table is horizontally scrollable on mobile: columns are
-// FIXED px widths (table-layout fixed) and never squeeze to the
-// viewport, so no information is ever cut off — the user scrolls
-// instead (Rein's call, 2026-12-03, corrected: auto layout was
-// dropped because the browser distributes leftover width unevenly
-// and breaks column symmetry). A ScrollHint fade + chevron marks
-// the scrollable edge, like the status strip and bulk bar.
-/** Shared 5-column table: table-layout fixed (see globals.css
- *  .ptbl) with per-table FIXED px widths via <colgroup> — one
- *  alignment per column, same for header and every cell, uniform
- *  padding + align-middle. The table width is set explicitly to
- *  the sum of the column widths: width max-content would let the
- *  table grow past the fixed widths when content is longer (the
- *  surplus lands in the overflowing column), and min-w-full would
- *  let the browser stretch columns unevenly — both break the
- *  fixed widths, so neither is used. `moneyFrom` is the 0-based
- *  index where the right-aligned money columns start (Detail:
- *  2 = Jual; Semua: 3 = Profit Kurs — Tgl stays left). The
- *  overflow-x-auto wrapper handles the horizontal scroll,
- *  ScrollHint on the wrapper. */
 function Ptbl({ head, widths, moneyFrom, children }: { head: string[]; widths: number[]; moneyFrom: number; children: ReactNode }) {
   const tblScroll = useScrollEdges();
   const total = widths.reduce((a, b) => a + b, 0);
-  // The hint is a SIBLING of the scroll element, never a child of
-  // it: an absolutely-positioned descendant of a scroller scrolls
-  // with the content, so a hint inside the scroller drifts
-  // mid-table once scrolled (v0.10.1, Omzet Per Batch — the chevron
-  // sat over the ¥/KB column instead of at the right edge).
   return (
     <div className="relative">
       <div ref={tblScroll.scrollRef} className="overflow-x-auto">
@@ -264,9 +214,6 @@ export default function OmzetScreen({
   const settings = meta.settings;
   const kursJual = settings.kursJual || 130;
   const kursBeli = settings.kursBeli || 125;
-  // Batch print columns (v1.4.0): the choice lives here, above the
-  // tab switch that unmounts BatchProfit, and persists in settings
-  // so every batch card shares the last choice across sessions.
   const [printMode, setPrintMode] = useState<BatchPrintMode>(
     settings.batchPrintMode === "3col" ? "3col" : "all",
   );
@@ -276,16 +223,11 @@ export default function OmzetScreen({
   }
   const [view, setView] = useState<OmzetView>("profit");
   const [trashBounce, setTrashBounce] = useState(0);
-  // Switching sub-menu always starts at the top (v1.4.2, like the
-  // main tabs in BerandaShell).
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [view]);
 
   const ordersById = useMemo(() => new Map(orders.map((o) => [o.id, o])), [orders]);
-  // Merged-away invoices are excluded everywhere here, like the
-  // invoice list: their orders now belong to the surviving invoice,
-  // so counting them again would double-count the profit.
   const activeInvoices = useMemo(
     () =>
       invoices.filter((inv) => !(inv as unknown as { merged?: boolean }).merged),
@@ -393,7 +335,6 @@ export default function OmzetScreen({
   );
 }
 
-// ── Profit ───────────────────────────────────────────────────────────
 
 function ProfitView({
   invoices,
@@ -420,7 +361,6 @@ function ProfitView({
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [tab]);
-  // The old view defaults to the newest invoice in db order.
   const [currentInvId, setCurrentInvId] = useState<string>(() =>
     invoices.length ? String(invoices[invoices.length - 1].id) : "",
   );
@@ -517,9 +457,6 @@ function ProfitView({
   );
 }
 
-// "Invoice Ini": pick one invoice, then its chips, breakdown box and
-// per-item table. Profit Kurs per item is sell−modal; the flat
-// Shipping JP-ID shows on its own breakdown row.
 function CurrentProfit({
   invoices,
   ordersById,
@@ -623,12 +560,6 @@ function CurrentProfit({
   );
 }
 
-// "Per Batch": one collapsible card per batch. The body's Profit
-// column is sell+extra−modal (shipping included), unlike "Invoice
-// Ini" where Profit Kurs is sell−modal. The expanded card carries
-// the print choice (v1.4.0): Hasil cetak 3 kolom / Semua kolom,
-// then JPG / PDF / CSV — JPG and PDF follow the choice, CSV stays
-// the full-data export.
 const JPG_STAGES = [
   "Menyiapkan data batch",
   "Merender gambar",
@@ -643,8 +574,6 @@ const PDF_STAGES = [
 ];
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-// Two frames: one for React to mount the off-screen paper, one for
-// layout, before measuring or capturing it.
 const nextFrames = () =>
   new Promise<void>((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
@@ -654,8 +583,6 @@ interface PrintJob {
   bk: string;
   mode: BatchPrintMode;
   images: Map<number, string>;
-  // null while the full paper is mounted (JPG capture / PDF
-  // measuring); the page plans once PDF pagination is decided.
   pages: PrintPagePlan[] | null;
 }
 
@@ -688,19 +615,11 @@ function BatchProfit({
   const gNet = batchKeys.reduce((s, k) => s + byBatch[k].tNet, 0);
   const shown = Math.min(pages * PAGE_SIZE, batchKeys.length);
   const hasMore = shown < batchKeys.length;
-  // The batch being printed: the off-screen paper mounts for it
-  // (BatchPrintPaper), never the live card body — the live body's
-  // tables sit inside overflow-x-auto scrollers with ScrollHint
-  // overlays, so capturing it clips the tables and bakes the fade +
-  // chevron in (v1.0.2).
   const [printJob, setPrintJob] = useState<PrintJob | null>(null);
   const paperRef = useRef<HTMLDivElement>(null);
   const pagesRef = useRef<HTMLDivElement>(null);
   const printingRef = useRef(false);
 
-  // Product photos for the 3-column print, resolved in stage 1:
-  // the order's own photo, then the linked product's, else the
-  // paper renders its placeholder box.
   async function resolveImages(bd: BatchAggregate): Promise<Map<number, string>> {
     const orders = batchPrintSections(bd, ordersById).flatMap((s) => s.orders);
     const entries = await Promise.all(
@@ -714,8 +633,6 @@ function BatchProfit({
     return new Map(entries.filter(([, img]) => img));
   }
 
-  // Success closes the overlay itself after a beat (all stages
-  // checked, "Selesai!" at 100), then the toast lands.
   async function finishPrint(toastMessage: string) {
     finishProgress({ step: "Selesai!" });
     await sleep(550);
@@ -830,8 +747,6 @@ function BatchProfit({
         });
         if (i > 0) pdf.addPage("a4", "portrait");
         const place = pdfImagePlacement(canvas.width, canvas.height);
-        // PNG with FAST compression: uncompressed PNG embeds raw
-        // pixels and bloats a long batch to tens of MB.
         pdf.addImage(
           canvas.toDataURL("image/png"),
           "PNG",
@@ -1102,8 +1017,6 @@ function BatchProfit({
   );
 }
 
-// "Per Bulan": month cards reusing the batch map, so the per-batch
-// breakdown inside each month matches the "Per Batch" tab.
 function MonthlyProfit({
   batchMap,
   pages,
@@ -1261,10 +1174,6 @@ function AllProfit({
   );
 }
 
-// ── Operasional ──────────────────────────────────────────────────────
-
-// OpsManager._opsRowsHtml fields, in the old order: value key, label
-// (with the old row icon), currency key.
 const OPS_FIELDS: {
   id: string;
   label: string;
@@ -1304,19 +1213,12 @@ function OpsView({
   }, [mode]);
   const [batchPages, setBatchPages] = useState(1);
   const [monthPages, setMonthPages] = useState(1);
-  // Local copy of every ops record, keyed by month ("2025-03") or
-  // batch key. Values are always stored as Rp; the ¥/Rp toggle only
-  // changes how a field is displayed, like the old data-cur flag.
   const [opsLocal, setOpsLocal] = useState<Record<string, OpsEntry>>(() => {
     const out: Record<string, OpsEntry> = {};
     for (const [k, v] of Object.entries(meta.ops)) out[k] = normalizeOps(v);
     for (const [k, v] of Object.entries(meta.opsBatch)) out[k] = normalizeOps(v);
     return out;
   });
-  // Persist is debounced per group: rapid keystrokes collapse into
-  // one Dexie write with the latest value (the old app wrote
-  // synchronously to localStorage on every keystroke; Dexie writes
-  // are async and two overlapping writes could clobber each other).
   const saveTimers = useRef(new Map<string, number>());
   useEffect(() => () => {
     for (const t of saveTimers.current.values()) window.clearTimeout(t);
@@ -1449,9 +1351,6 @@ function OpsView({
   );
 }
 
-// One ops group (a month or a batch): 7 cost rows with ¥/Rp toggles,
-// then the summary rows. Typing saves immediately (debounced persist);
-// the summary recomputes from local state on every keystroke.
 function OpsCard({
   title,
   ops,
@@ -1471,9 +1370,6 @@ function OpsCard({
   return (
     <Card className="mutation-form mb-3">
       <div className="mb-2 font-serif text-[15px] font-semibold text-maroon-deep">{title}</div>
-      {/* Old .ops-box (v18.16.9 L998-1003): the old app's navy blend
-          is not used here — this is SOLID #1e293b. The cost rows,
-          the summary and the note all live inside the dark box. */}
       <div className="rounded-xl bg-[#1e293b] px-[1.1rem] py-4 text-white">
         <div>
           {OPS_FIELDS.map((f) => (
@@ -1523,11 +1419,6 @@ function OpsCard({
   );
 }
 
-// One cost row inside the dark ops box: label with the old row
-// icon, a ¥/Rp toggle, and an uncontrolled number input (the old
-// app reads the DOM value on input, so the field never fights the
-// user's keystrokes). The stored value is always Rp; toggling only
-// re-expresses the displayed number at kurs beli.
 function OpsRow({
   label,
   icon,
@@ -1561,8 +1452,6 @@ function OpsRow({
             onClick={() => {
               const raw = parseFloat(inputRef.current?.value || "") || 0;
               const nextCur: OpsCurrency = cur === "jpy" ? "idr" : "jpy";
-              // Re-express the displayed number in the new currency;
-              // the stored Rp value does not change on a toggle.
               const displayNext =
                 nextCur === "jpy"
                   ? raw > 0
@@ -1604,12 +1493,6 @@ function OpsRow({
   );
 }
 
-// ── Mutasi ───────────────────────────────────────────────────────────
-
-// PaymentManager.renderMutationList: the global ledger (every invoice)
-// with range chips, a month navigator, search + direction filters,
-// and a PAGE_SIZE sentinel. Totals follow the active range, not
-// all-time. Proof thumbnails load on demand from the images store.
 function MutationView({
   invoices,
   ordersById,
@@ -1640,8 +1523,6 @@ function MutationView({
     setPages(1);
   }, [rangeMode, monthOffset, filter, debouncedSearch]);
 
-  // Range/filter swaps the list: start at the top (v1.4.2). Month
-  // paging and search typing deliberately do not reset.
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [rangeMode, filter]);
@@ -1676,7 +1557,7 @@ function MutationView({
         return true;
       })
       .slice()
-      .reverse(); // newest first
+      .reverse();
   }, [inRange, filter, debouncedSearch]);
 
   const shown = filtered.slice(0, pages * PAGE_SIZE);
@@ -1701,8 +1582,6 @@ function MutationView({
   }
 
   function navMonth(dir: number) {
-    // Navigating from another mode starts at this month, like the old
-    // navMutationMonth.
     if (rangeMode !== "month") {
       setRangeMode("month");
       setMonthOffset(0);
@@ -1737,8 +1616,6 @@ function MutationView({
     }
   }
 
-  // The "search found nothing in this range" hint: offer to widen to
-  // all time when the query would match outside the range.
   const q = debouncedSearch.trim().toLowerCase();
   const wouldMatchOutside =
     q !== "" &&
@@ -1764,9 +1641,6 @@ function MutationView({
 
   return (
     <div>
-      {/* Old .mrc range chips (v18.16.9 L648-650): bordered pills,
-          the active one solid teal. The month nav is a white card
-          with paper ‹ › buttons. */}
       <div
         className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5"
         role="tablist"
@@ -1826,8 +1700,6 @@ function MutationView({
           aria-label="Cari mutasi"
           className="min-h-11 w-full rounded-lg border-[1.5px] border-line bg-cream px-3 py-2 text-sm text-ink outline-none placeholder:text-muted focus:border-maroon"
         />
-        {/* Old .mf filter chips: same bordered pills as the range
-            chips, but the active one is solid maroon. */}
         <div
           className="no-scrollbar mt-2 flex gap-1.5 overflow-x-auto pb-0.5"
           role="tablist"
@@ -1897,8 +1769,6 @@ function MutationView({
               : e.date || "—";
             const methodStr = e.method || "—";
             return (
-              // Old .mut-item (v18.16.9 L660-676): white card, 34px
-              // direction icon, foot row with a dashed top border.
               <div
                 key={e.id}
                 className={`mb-2 rounded-lg border border-line bg-cream px-3.5 py-2.5 shadow-sm ${

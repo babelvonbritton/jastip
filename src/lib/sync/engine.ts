@@ -1,8 +1,3 @@
-// Cloud-sync engine: opt-in switch (off by default = zero /api
-// calls, zero outbox), Google login via the Worker, snapshot push on
-// first enable, then outbox push + delta pull. Local-first always:
-// the UI never waits on the network, failures only set a message.
-
 import type { JastipDatabase } from "../db/index";
 import { DEFAULT_SETTINGS, type MetaRecord } from "../orders/types";
 import { normalizeMeta } from "../db/repositories";
@@ -49,9 +44,6 @@ const KIND_FOR_TABLE: Record<string, SyncKind> = {
 };
 const PUSH_BATCH = 200;
 const DEBOUNCE_MS = 2000;
-// Repeat background failures collapse to one log entry per window,
-// so an offline phone retrying every few minutes cannot flood the
-// 250-entry error log and evict older, distinct failures.
 const ERROR_LOG_THROTTLE_MS = 10 * 60_000;
 
 type Listener = (state: SyncState) => void;
@@ -95,8 +87,6 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-// True while the shop settings are untouched factory defaults:
-// empty profile, default kurs, no logo, no ops entries.
 export function isFactoryDefaultShop(meta: MetaRecord): boolean {
   const settings = meta.settings as unknown as Record<string, unknown>;
   const defaults = DEFAULT_SETTINGS as unknown as Record<string, unknown>;
@@ -109,10 +99,6 @@ export function isFactoryDefaultShop(meta: MetaRecord): boolean {
   );
 }
 
-// Last-write-wins stamp for the settings record. Factory defaults
-// stamp at the epoch so they lose to any real profile; a legacy
-// customized profile without a stamp counts as edited now, so it
-// still wins over a default pushed earlier.
 export function settingsStamp(meta: MetaRecord): string {
   if (meta.settingsUpdatedAt) return meta.settingsUpdatedAt;
   if (isFactoryDefaultShop(meta)) return new Date(0).toISOString();
@@ -161,12 +147,6 @@ export class SyncEngine {
     for (const listener of this.listeners) listener(this.state);
   }
 
-  // Records one sync failure in the durable error log and keeps it
-  // in state for the copyable diagnostic block. Background retries
-  // of the same failure are throttled, and plain offline background
-  // failures are skipped entirely (expected on a phone, and the
-  // section message already says so); user-initiated failures
-  // always log. Never throws.
   reportFailure(
     code: ErrorCode,
     operation: string,
@@ -219,9 +199,6 @@ export class SyncEngine {
     await this.db!.syncMeta.put({ key, value });
   }
 
-  // Loads persisted switch state. Switch off (the default) means
-  // this makes no network call at all; a login return or error in
-  // the URL is consumed here.
   async init(db: JastipDatabase): Promise<void> {
     this.db = db;
     this.installHooks();
@@ -303,8 +280,6 @@ export class SyncEngine {
     }
   }
 
-  // Confirms the session still exists, then syncs. A dead session
-  // lands on needs-login with the switch left on, per the mockup.
   private async verifySession(): Promise<void> {
     try {
       const me = await this.api.me();
@@ -328,8 +303,6 @@ export class SyncEngine {
     }
   }
 
-  // User flips the switch on: server flag first, then session,
-  // otherwise the login state. Nothing is sent before login.
   async enable(): Promise<void> {
     if (!this.db) return;
     this.setState({ phase: "checking", message: null });
@@ -346,16 +319,12 @@ export class SyncEngine {
     await this.verifySession();
   }
 
-  // Switch off stops sync on this device; session and server data
-  // stay untouched, local data is exactly as before.
   async disable(): Promise<void> {
     this.switchOn = false;
     if (this.db) await this.metaSet("switchOn", false);
     this.setState({ phase: "off", message: null, progress: null });
   }
 
-  // Full-page Google login; the Worker callback returns here with
-  // the session cookie set (or sync_error when rejected).
   login(): void {
     if (typeof window === "undefined") return;
     window.location.href = `/api/auth/login?return_to=${encodeURIComponent("/?sync=return")}`;
@@ -365,8 +334,6 @@ export class SyncEngine {
     try {
       await this.api.logout();
     } catch (err) {
-      // Session may already be gone server-side; local state still
-      // clears, but the failure is logged, never swallowed.
       this.reportFailure("SYNC_AUTH", "sync.logout", err);
     }
     this.switchOn = false;
@@ -394,16 +361,10 @@ export class SyncEngine {
         text,
       });
     } catch (err) {
-      // The diary must never break sync, but its failure is logged.
       this.reportFailure("UNKNOWN", "sync.activity", err, { background: true });
     }
   }
 
-  // Mutation capture via Dexie hooks: one seam instead of touching
-  // every store method. Inert while the switch is off or read-only,
-  // and suppressed while remote data is being applied.
-  // Runs fn after the writing transaction commits; writing the
-  // outbox inside it would fail (table not in transaction scope).
   private defer(fn: () => void, trans?: { on(event: string, cb: () => void): void }): void {
     if (trans && typeof trans.on === "function") trans.on("complete", fn);
     else setTimeout(fn, 0);
@@ -471,16 +432,12 @@ export class SyncEngine {
     );
   }
 
-  // Classifies a meta write: shop settings/ops/logo enqueue the
-  // settings record; preference keys schedule a prefs push.
   private onMetaChanged(
     before: Record<string, unknown>,
     after: Record<string, unknown>,
   ): void {
     if (!this.switchOn || this.suppress > 0) return;
     const beforeSettings = (before.settings ?? {}) as Record<string, unknown>;
-    // Dexie updating-hook mods use dotted paths for nested changes
-    // ("settings.name"), so rebuild the after-settings from them.
     const afterSettings: Record<string, unknown> = {
       ...beforeSettings,
       ...((after.settings as Record<string, unknown>) ?? {}),
@@ -516,9 +473,6 @@ export class SyncEngine {
     return this.switchOn && this.suppress === 0 && !this.isReadOnly();
   }
 
-  // Queues one record change, coalescing with any queued entry for
-  // the same record. A fresh mutation id per queueing keeps push
-  // idempotent without deduping a genuinely newer edit away.
   async enqueue(
     kind: SyncKind,
     id: number,
@@ -534,8 +488,6 @@ export class SyncEngine {
     }
   }
 
-  // The queueing write itself; enqueue wraps it so hook-driven
-  // calls can never fail silently as unhandled rejections.
   private async enqueueInner(
     kind: SyncKind,
     id: number,
@@ -570,8 +522,6 @@ export class SyncEngine {
     this.prefsTimer = setTimeout(() => void this.pushPrefs(), DEBOUNCE_MS);
   }
 
-  // Single-flight sync: repeat triggers join the running pass, and
-  // Web Locks keep two tabs from syncing at once.
   async syncNow(manual = false): Promise<void> {
     if (!this.db || !this.switchOn || !this.state.account) return;
     if (this.syncPromise) return this.syncPromise;
@@ -681,10 +631,6 @@ export class SyncEngine {
     }
   }
 
-  // Pull-before-push on first enable: if the server already holds
-  // a shop profile and this device's is factory default (or older),
-  // adopt the server's and keep it out of the snapshot push, so a
-  // default profile can never overwrite Shu's real one.
   private async adoptServerSettingsIfNewer(): Promise<void> {
     const { record } = await this.api.serverSettings();
     if (!record || record.deleted === true || !record.payload) return;
@@ -714,9 +660,6 @@ export class SyncEngine {
     this.onDataChanged?.();
   }
 
-  // First enable: every local record (and trash tombstone) queues
-  // as a snapshot push. Resumable because the outbox persists and
-  // initialDone only flips after the push drains.
   private async initialSnapshot(): Promise<void> {
     const db = this.db!;
     const entries: SyncOutboxEntry[] = [];
@@ -780,8 +723,6 @@ export class SyncEngine {
     });
   }
 
-  // Pushes the outbox in batches, uploading referenced images
-  // first. Returns how many records the server accepted.
   private async pushOutbox(): Promise<number> {
     const db = this.db!;
     let pushed = 0;
@@ -846,8 +787,6 @@ export class SyncEngine {
     return pushed;
   }
 
-  // Builds one wire item: fresh payload from its table (or the
-  // tombstone snapshot), images replaced by hash references.
   private async buildPushItem(entry: SyncOutboxEntry): Promise<PushItemWire> {
     const db = this.db!;
     const rev = await db.syncRev.get(entry.key);
@@ -877,8 +816,6 @@ export class SyncEngine {
     };
   }
 
-  // Uploads any local images for this record and records their
-  // hashes in the payload; inline data URLs never travel as-is.
   private async attachImageRefs(
     kind: SyncKind,
     id: number,
@@ -915,7 +852,6 @@ export class SyncEngine {
     else delete payload._syncImages;
   }
 
-  // Hash, dedupe-check, and presigned-upload one image.
   private async uploadImage(imageKey: string, dataUrl: string): Promise<string> {
     const blob = dataUrlToBlob(dataUrl);
     const hash = await hashBytes(await blob.arrayBuffer());
@@ -945,7 +881,6 @@ export class SyncEngine {
     return hash;
   }
 
-  // Shared shop settings as the singleton settings record payload.
   private async settingsPayload(): Promise<Record<string, unknown>> {
     const raw = await this.db!.meta.get("meta");
     const meta = normalizeMeta(raw as Record<string, unknown> | undefined);
@@ -963,8 +898,6 @@ export class SyncEngine {
     return payload;
   }
 
-  // Pulls delta pages until caught up. A dirty local record stops
-  // the cursor before its server version, so nothing is skipped.
   private async pullDelta(): Promise<number> {
     const db = this.db!;
     let applied = 0;
@@ -1011,8 +944,6 @@ export class SyncEngine {
     return applied;
   }
 
-  // Applies one pulled record locally (tombstone → trash entry,
-  // live → row + images), suppressed so hooks stay silent.
   private async applyRecord(record: Record<string, unknown>): Promise<void> {
     const db = this.db!;
     const kind = record.kind as SyncKind;
@@ -1059,7 +990,6 @@ export class SyncEngine {
     }
   }
 
-  // Downloads referenced images this device lacks (hash dedupe).
   private async downloadImages(
     kind: SyncKind,
     id: number,
@@ -1101,8 +1031,6 @@ export class SyncEngine {
     await this.metaSet("imageHashes", this.imageHashes);
   }
 
-  // Merges the shared settings record into local meta, keeping
-  // per-user preferences and device-local fields untouched.
   private async applySettingsPayload(
     payload: Record<string, unknown>,
     stamp?: string,
@@ -1146,7 +1074,6 @@ export class SyncEngine {
     );
   }
 
-  // Stores one pulled conflict copy; true when newly unresolved.
   private async applyConflict(
     conflict: Record<string, unknown>,
   ): Promise<boolean> {
@@ -1181,8 +1108,6 @@ export class SyncEngine {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
-  // The current live payload for a conflict's record, for the
-  // per-field diff in the review UI.
   async currentPayload(
     kind: SyncKind,
     id: number,
@@ -1203,7 +1128,6 @@ export class SyncEngine {
     this.onDataChanged?.();
   }
 
-  // Discards held outbox changes locally (read-only downgrade path).
   async discardOutbox(): Promise<void> {
     if (!this.db) return;
     await this.db.outbox.clear();
@@ -1211,8 +1135,6 @@ export class SyncEngine {
     this.setState({ message: null });
   }
 
-  // Another device restored/wiped: the server dataset was replaced,
-  // so local synced data is replaced too instead of resurrecting.
   private async adoptServerEpoch(epoch: number): Promise<void> {
     const db = this.db!;
     this.epoch = epoch;
@@ -1243,8 +1165,6 @@ export class SyncEngine {
     this.onDataChanged?.();
   }
 
-  // Restore-replace / wipe on this device: bump the server epoch so
-  // other devices replace instead of resurrecting, then snapshot.
   async notifyDatasetReplaced(): Promise<void> {
     if (!this.db || !this.switchOn || this.isReadOnly()) return;
     let epoch: number;
@@ -1266,8 +1186,6 @@ export class SyncEngine {
     await this.syncNow();
   }
 
-  // Restore-merge: imported rows are ordinary changes; snapshot
-  // queueing covers rows the hooks may have missed mid-restore.
   async notifyDatasetMerged(): Promise<void> {
     if (!this.db || !this.switchOn || this.isReadOnly()) return;
     try {
@@ -1280,8 +1198,6 @@ export class SyncEngine {
     await this.syncNow();
   }
 
-  // Claims ID blocks and moves local counters into them, so offline
-  // creation on two devices can never collide.
   private async ensureIdBlocks(): Promise<void> {
     const db = this.db!;
     const raw = await db.meta.get("meta");
@@ -1321,8 +1237,6 @@ export class SyncEngine {
     }
   }
 
-  // Invoice record id + number from the claimed blocks while sync
-  // is on; null when off (store keeps its legacy max+1 rule).
   nextInvoiceIds(): { id: number; invNo: number } | null {
     if (!this.switchOn || this.isReadOnly()) return null;
     if (this.invoiceCounters.id === 0 || this.invoiceCounters.no === 0) return null;
@@ -1343,8 +1257,6 @@ export class SyncEngine {
     return ids;
   }
 
-  // Pulls per-account preferences on login/sync and applies them;
-  // first login with none stored pushes the local ones up.
   private async pullPrefs(): Promise<void> {
     const { prefs } = await this.api.getPrefs();
     if (!prefs) {
@@ -1371,7 +1283,6 @@ export class SyncEngine {
     }
   }
 
-  // Pushes local preferences to the account row (debounced).
   async pushPrefs(): Promise<void> {
     if (!this.db || !this.switchOn || !this.state.account) return;
     const raw = await this.db.meta.get("meta");
@@ -1380,9 +1291,6 @@ export class SyncEngine {
     try {
       await this.api.putPrefs(prefs);
     } catch (err) {
-      // Preferences retry on the next change or sync and never
-      // block, but the failure is logged (throttled, offline
-      // background failures skipped).
       this.reportFailure("SYNC_PREFS", "sync.prefs.push", err, { background: true });
     }
   }
@@ -1392,8 +1300,6 @@ export class SyncEngine {
     return this.api;
   }
 
-  // Measured Neon usage; only called while connected, so the
-  // opt-in zero-/api guarantee holds when the switch is off.
   fetchUsage() {
     return this.api.usage();
   }
