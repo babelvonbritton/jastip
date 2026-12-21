@@ -18,10 +18,12 @@ describe("versioned migrations", () => {
     expect(migrations.map((m: { name: string }) => m.name)).toEqual([
       "0001_init.sql",
       "0002_user_prefs.sql",
+      "0003_chip_name.sql",
     ]);
     expect(await applyMigrations(client(db), migrations)).toEqual([
       "0001_init.sql",
       "0002_user_prefs.sql",
+      "0003_chip_name.sql",
     ]);
     expect(await applyMigrations(client(db), migrations)).toEqual([]);
     const rows = await db.query(
@@ -30,6 +32,7 @@ describe("versioned migrations", () => {
     expect(rows.rows).toEqual([
       { name: "0001_init.sql" },
       { name: "0002_user_prefs.sql" },
+      { name: "0003_chip_name.sql" },
     ]);
   });
 

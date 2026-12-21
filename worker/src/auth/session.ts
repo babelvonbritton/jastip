@@ -8,6 +8,7 @@ export interface SessionUser {
   email: string;
   role: Role;
   displayName: string | null;
+  chipName: string | null;
   avatarUrl: string | null;
 }
 
@@ -44,6 +45,7 @@ interface SessionRow {
   email: string;
   role: string;
   display_name: string | null;
+  chip_name: string | null;
   avatar_url: string | null;
   expires_at: string;
   absolute_expires_at: string;
@@ -61,7 +63,7 @@ export async function lookupSession(
   if (!token) return null;
   const hash = await sha256Hex(token);
   const rows = await sql.query<SessionRow>(
-    `SELECT s.email, a.role, a.display_name, a.avatar_url,
+    `SELECT s.email, a.role, COALESCE(a.chip_name, a.display_name) AS display_name, a.chip_name, a.avatar_url,
             s.expires_at, s.absolute_expires_at, s.last_seen_at
        FROM sessions s JOIN accounts a ON a.email = s.email
       WHERE s.token_hash = $1`,
@@ -86,6 +88,7 @@ export async function lookupSession(
     email: row.email,
     role: effectiveRole(env, row.email, row.role),
     displayName: row.display_name,
+    chipName: row.chip_name,
     avatarUrl: row.avatar_url,
   };
 }
