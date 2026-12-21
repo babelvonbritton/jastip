@@ -7,7 +7,9 @@ attached, and even then `SYNC_ENABLED=false` keeps sync dormant.
 ## Running this on Windows / VS Code
 
 Yes — every command below runs in the VS Code integrated terminal on
-Windows. Requirements: Node.js LTS and Git installed. First `git pull`
+Windows. Requirements: Node.js **22 or later** (check `node -v`; the
+migration runner's Neon `Pool` needs Node 22's built-in WebSocket)
+and Git installed. First `git pull`
 so `worker/` exists locally, then `cd worker` and `npm install` once.
 Commands are identical except environment variables: the bash form
 `DATABASE_URL='...' npm run migrate` does not work in PowerShell;
@@ -39,6 +41,8 @@ DATABASE_URL='<direct connection string>' npm run migrate
 ```
 
 PowerShell: `$env:DATABASE_URL='<direct connection string>'; npm run migrate`
+Afterwards clear it from the shell: `$env:DATABASE_URL=$null`
+(Git Bash: `unset DATABASE_URL`).
 
 Applies pending `migrations/*.sql` in order, each in a transaction,
 and records them in `schema_migrations`. Safe to re-run; already
@@ -50,11 +54,18 @@ numbered file, never edit an applied one.
 ```bash
 cd worker
 npx wrangler login
-npx wrangler secret put DATABASE_URL          # pooled connection string
+npx wrangler secret put DATABASE_URL          # value = DATABASE_URL_POOLED
 npx wrangler secret put GOOGLE_CLIENT_SECRET
 npx wrangler secret put AWS_ACCESS_KEY_ID
 npx wrangler secret put AWS_SECRET_ACCESS_KEY
 ```
+
+Exactly these four secrets — there is no `DATABASE_URL_POOLED` secret;
+the pooled string is stored under the name `DATABASE_URL`, and the
+direct string is used only for the migration step above. On the very
+first `secret put`, Wrangler will say the Worker does not exist yet
+and offer to create it to hold the secret — answer yes; the real
+deploy in step 4 replaces that placeholder.
 
 ## 3. Non-secret vars in wrangler.toml
 
