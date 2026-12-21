@@ -78,7 +78,10 @@ export function createApp(deps: Deps): {
   fetch(req: Request): Promise<Response>;
   scheduled(): Promise<PurgeResult>;
 } {
-  const fetchImpl = deps.fetchImpl ?? fetch;
+  // Wrapped, never detached: calling the global fetch unbound throws
+  // TypeError (Illegal invocation) in the Workers runtime.
+  const fetchImpl: typeof fetch =
+    deps.fetchImpl ?? ((input, init) => fetch(input, init));
   const now = () => (deps.now ? deps.now() : new Date());
 
   const routes: { method: string; pattern: RegExp; access: Access; handler: Handler }[] = [];

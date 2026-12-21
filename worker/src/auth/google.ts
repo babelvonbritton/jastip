@@ -114,7 +114,7 @@ export async function exchangeCode(opts: {
       redirect_uri: opts.redirectUri,
       grant_type: "authorization_code",
       code_verifier: opts.codeVerifier,
-    }),
+    }).toString(),
   });
   const body = (await res.json().catch(() => ({}))) as {
     id_token?: string;
