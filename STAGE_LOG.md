@@ -682,6 +682,11 @@ with circle/shadow hidden, zero console errors. Screenshots viewed
 Indonesian wave-nav note; apex HTTPS 200. Shu receives it through
 the user-controlled update banner (Perbarui/Nanti) as usual.
 
+## v1.6.9 — Audit cap 500, email in Lihat semua + export (2026-12-21)
+- Rein: catatan akses cap raised to 500 entries OR 7 days, whichever first; oldest beyond cap purged (Worker daily purge LIMIT 500, GET /api/admin/audit LIMIT 500). Log Error unchanged at 250/7d. Audit UI copy "maksimal 500 catatan atau 7 hari terakhir".
+- Rein revises chip-only rule for two surfaces: actor/target email now shown in the Lihat semua audit modal (muted secondary lines, searchable) and included in the audit export ZIP (aktor_email/target_email in JSON+CSV). Inline 5 in Pengaturan stays chip-name only; no email added anywhere else. Endpoint already returned emails, super-admin gated.
+- Verified: typecheck clean site+worker, site 472/472, worker 44/44 (510 rows purge to newest 500, endpoint emails + non-super 403), root build, Playwright smoke 18/18 at 390px (inline no email, modal email, export ZIP contains emails). Deploy run 50786988491 success (802e983). Worker redeploy required for the 500 cap server-side.
+
 ## v1.6.8 — Dual retention cap 250 entries or 7 days (2026-12-21)
 - Rein's concept: catatan akses and Log Error each keep max 250 entries OR 7 days, whichever hits first, then purge. Log Error local cap 500 -> 250 (prune on write and read unchanged). Worker daily purge deletes audit rows older than 7 days OR beyond the newest 250 (single DELETE, ORDER BY at DESC, id DESC). GET /api/admin/audit LIMIT 200 -> 250 so Lihat semua/export reflect the retained set.
 - UI copy states "maksimal 250 catatan atau 7 hari terakhir" in both sections and view-all modals.
