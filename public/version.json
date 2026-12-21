@@ -1,4 +1,4 @@
 {
-  "version": "1.6.4",
-  "notes": "Mode gelap diperbaiki menyeluruh: teks, tombol, chip, dan badge kini terbaca jelas di semua menu tanpa mengubah tampilan mode terang."
+  "version": "1.6.5",
+  "notes": "Mode hanya lihat kini benar-benar mode lihat: tombol ubah, hapus, pulihkan, dan folder disembunyikan, detail pesanan tidak bisa diedit, dan navbar merata tanpa ruang kosong bekas tombol tambah."
 }
