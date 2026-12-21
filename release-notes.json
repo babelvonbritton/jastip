@@ -16,5 +16,6 @@
   "1.4.0": "Cetak Profit per Batch kini bisa dipilih 3 kolom dengan gambar atau semua kolom, dalam format JPG, PDF, dan CSV, lengkap dengan progress-nya.",
   "1.4.1": "Pola daun di Beranda kini tetap diam saat scroll sampai mentok, tidak lagi bergeser mengikuti bilah alamat browser.",
   "1.4.2": "Form kini selalu dibuka dari field paling atas, dan setiap pindah menu atau sub menu selalu mulai dari atas.",
-  "1.4.3": "Status pesanan baru: Arrived HC, setelah OTW HC. Alur pesanan aktif di Beranda kini menyambung OTW CS ke OTW HC dengan garis putus-putus, lalu OTW HC ke Arrived HC dengan garis penuh."
+  "1.4.3": "Status pesanan baru: Arrived HC, setelah OTW HC. Alur pesanan aktif di Beranda kini menyambung OTW CS ke OTW HC dengan garis putus-putus, lalu OTW HC ke Arrived HC dengan garis penuh.",
+  "1.5.0": "Sinkronisasi cloud kini tersedia di Pengaturan, mati secara default: tidak ada yang berubah sampai kamu menyalakannya sendiri dan masuk dengan Google. Sesudah aktif, data dan preferensi profil tersinkron antar perangkat."
 }

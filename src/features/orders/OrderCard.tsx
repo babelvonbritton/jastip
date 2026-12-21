@@ -254,7 +254,7 @@ export default function OrderCard({
                 </button>
               </>
             ) : (
-              <button
+              <button data-mutation
                 type="button"
                 aria-label="Tambah foto"
                 title="Tambah foto"
@@ -362,11 +362,11 @@ export default function OrderCard({
       </div>
 
       <div className="mt-2 flex flex-wrap gap-1.5">
-        <button type="button" onClick={() => onPay(order)} className={`${btnSm} bg-violet-100 text-violet-800`}>
+        <button data-mutation type="button" onClick={() => onPay(order)} className={`${btnSm} bg-violet-100 text-violet-800`}>
           <AppIcon name="payment" size={14} />
           Bayar
         </button>
-        <button type="button" onClick={() => onEdit(order)} className={`${btnSm} bg-amber-pale text-amber-brand`}>
+        <button data-mutation type="button" onClick={() => onEdit(order)} className={`${btnSm} bg-amber-pale text-amber-brand`}>
           <AppIcon name="edit" size={14} />
           Edit
         </button>
@@ -379,7 +379,7 @@ export default function OrderCard({
             ↻ Ulang
           </button>
         ) : null}
-        <button
+        <button data-mutation
           type="button"
           aria-label="Hapus pesanan"
           onClick={() => setConfirmDelete(true)}
@@ -391,7 +391,7 @@ export default function OrderCard({
           </svg>
         </button>
         {statusFilter === "noinv" ? (
-          <button
+          <button data-mutation
             type="button"
             onClick={onCreateInvoice}
             className={`${btnSm} bg-maroon text-white`}

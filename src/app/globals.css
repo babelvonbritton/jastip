@@ -1009,3 +1009,9 @@ header.tour-raise { z-index: 610 !important; }
 @media (prefers-reduced-motion: reduce) {
   .tap-pulse:active { animation: none; }
 }
+
+/* Read-only sync role: mutation actions disappear; viewing,
+   printing, and exporting stay available. */
+html.read-only-mode [data-mutation] {
+  display: none !important;
+}

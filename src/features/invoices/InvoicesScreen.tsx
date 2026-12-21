@@ -929,7 +929,7 @@ export default function InvoicesScreen({
           >
             Batal
           </button>
-          <button
+          <button data-mutation
             type="button"
             onClick={() => void createFolder()}
             className="min-h-11 rounded-full bg-maroon px-4 py-2 text-sm font-semibold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:bg-maroon-dark"

@@ -32,6 +32,8 @@ import ActivityListView from "@/features/dashboard/ActivityListView";
 import BerandaTour from "@/features/dashboard/BerandaTour";
 import OrderFormModal, { type OrderFormState } from "./OrderFormModal";
 import PaymentModal from "./PaymentModal";
+import { syncEngine } from "@/lib/sync/engine";
+import { useSyncState } from "@/lib/sync/useSyncState";
 
 // The shell owns the lifted modal state: the add/edit/reorder form
 // and the payment modal, plus the orders data the screens render.
@@ -39,7 +41,11 @@ import PaymentModal from "./PaymentModal";
 // (Pesanan/Customer/Produk inside), Setting opens from the Beranda
 // header gear on mobile and stays on the desktop rail.
 export default function BerandaShell() {
-  const store = useMemo(() => OrdersStore.create(createJastipDatabase()), []);
+  const db = useMemo(() => createJastipDatabase(), []);
+  const store = useMemo(() => OrdersStore.create(db), [db]);
+  const syncState = useSyncState();
+  const readOnly =
+    syncState.account?.role === "read_only" && syncState.phase !== "off";
   const [data, setData] = useState<OrdersData | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>("toko");
   const [activityOpen, setActivityOpen] = useState(false);
@@ -124,6 +130,16 @@ export default function BerandaShell() {
     void refresh();
   }, [refresh]);
 
+  // Cloud sync (v1.5.0): engine init reads the persisted switch.
+  // Off (default) makes zero /api calls; on verifies the session
+  // and syncs. Remote changes refresh the screens.
+  useEffect(() => {
+    syncEngine.onDataChanged = () => {
+      void refresh();
+    };
+    void syncEngine.init(db);
+  }, [db, refresh]);
+
   // The dark-mode toggle lives in meta.settings: apply it to <html>
   // whenever the data loads (and keep the first-paint mirror in sync
   // — see layout.tsx). The Setting screen's toggle calls the same
@@ -131,6 +147,10 @@ export default function BerandaShell() {
   useEffect(() => {
     if (data) applyDarkMode(!!data.meta.settings.darkMode);
   }, [data]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("read-only-mode", readOnly);
+  }, [readOnly]);
 
   // Switching tabs always starts at the top, like the old goScreen.
   // Opening or closing an overlay screen scrolls to the top too.
@@ -221,6 +241,13 @@ export default function BerandaShell() {
     {/* One marquee plays at a time across all screens (see
       FadeMarquee): the provider wraps the whole shell. */}
     <MarqueeProvider>
+      {readOnly ? (
+        <div className="pointer-events-none fixed inset-x-0 top-2 z-50 flex justify-center">
+          <span className="rounded-full bg-[#075985] px-3 py-1 text-xs font-bold text-white shadow">
+            Mode hanya lihat
+          </span>
+        </div>
+      ) : null}
       {/* All four screens stay mounted and only the active one is
           shown (display:none, like the old app's .screen elements).
           Re-mounting on every switch (key={activeTab}) froze the UI

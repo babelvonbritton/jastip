@@ -262,7 +262,7 @@ export default function CustomersView({
                   </div>
                 )}
                 <div className="mt-2 flex gap-2" onClick={(e) => e.stopPropagation()}>
-                  <button
+                  <button data-mutation
                     type="button"
                     onClick={() => onQuickAddOrder(b.id)}
                     className={`${btnSm} bg-maroon text-white`}
@@ -270,7 +270,7 @@ export default function CustomersView({
                     <AppIcon name="plus" size={14} />
                     Pesanan
                   </button>
-                  <button
+                  <button data-mutation
                     type="button"
                     onClick={() => onEditBuyer(b)}
                     className={`${btnSm} bg-green-pale text-[#065f46] dark:text-green-brand`}
@@ -278,7 +278,7 @@ export default function CustomersView({
                     <AppIcon name="edit" size={14} />
                     Edit Profil
                   </button>
-                  <button
+                  <button data-mutation
                     type="button"
                     onClick={() => void askDelete(b)}
                     className={`${btnSm} bg-red-50 text-red-600`}

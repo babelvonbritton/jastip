@@ -636,7 +636,7 @@ export default function OrdersScreen({
             className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t-[1.5px] border-line bg-cream px-4 py-2.5 shadow-[0_-2px_12px_rgba(0,0,0,0.08)]"
           >
             <span className="mr-auto shrink-0 text-xs font-bold">{checked.size} dipilih</span>
-            <button
+            <button data-mutation
               type="button"
               onClick={() => onCreateInvoice(selectedOrders.map((o) => o.id))}
               className={`${actionBtn} bg-maroon text-white`}
@@ -648,7 +648,7 @@ export default function OrdersScreen({
               <AppIcon name="archive" size={14} />
               Arsip
             </button>
-            <button type="button" onClick={() => setBulkStatusOpen(true)} className={`${actionBtn} bg-amber-pale text-amber-brand`}>
+            <button data-mutation type="button" onClick={() => setBulkStatusOpen(true)} className={`${actionBtn} bg-amber-pale text-amber-brand`}>
               <AppIcon name="tag" size={14} />
               Status
             </button>
@@ -656,7 +656,7 @@ export default function OrdersScreen({
               <AppIcon name="download" size={14} />
               CSV
             </button>
-            <button type="button" onClick={() => setBulkDeleteOpen(true)} className={`${actionBtn} bg-red-50 text-red-600`}>
+            <button data-mutation type="button" onClick={() => setBulkDeleteOpen(true)} className={`${actionBtn} bg-red-50 text-red-600`}>
               <AppIcon name="trash" size={14} />
               Hapus
             </button>
@@ -764,14 +764,14 @@ export default function OrdersScreen({
           />
         </div>
         <div className="mt-4 flex justify-end gap-2">
-          <button
+          <button data-mutation
             type="button"
             onClick={() => setBulkStatusOpen(false)}
             className="min-h-11 rounded-full bg-paper px-4 py-2 text-sm font-semibold text-ink2 ring-1 ring-line motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
           >
             Batal
           </button>
-          <button
+          <button data-mutation
             type="button"
             onClick={() => void applyBulkStatus()}
             className="min-h-11 rounded-full bg-maroon px-4 py-2 text-sm font-semibold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:bg-maroon-dark"

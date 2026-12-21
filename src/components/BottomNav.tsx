@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppIcon, type IconName } from "./icons";
+import { useSyncState } from "@/lib/sync/useSyncState";
 
 export type TabId = "beranda" | "toko" | "invoice" | "omzet" | "setting";
 
@@ -159,6 +160,8 @@ export default function BottomNav({
   logoData?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const syncState = useSyncState();
+  const readOnly = syncState.account?.role === "read_only" && syncState.phase !== "off";
   const dockRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const domeRef = useRef({ cx: null as number | null, raf: 0 });
@@ -292,6 +295,7 @@ export default function BottomNav({
           <AppIcon name="shop" size={26} />
         )}
       </span>
+      {readOnly ? null : (
       <div className={`fab-menu${open ? " open" : ""}`} role="menu" aria-label="Tambah baru">
         {fabOptions.map((option) => (
           <button
@@ -308,6 +312,8 @@ export default function BottomNav({
           </button>
         ))}
       </div>
+      )}
+      {readOnly ? null : (
       <button
         type="button"
         aria-label="Tambah baru"
@@ -317,6 +323,7 @@ export default function BottomNav({
       >
         <AppIcon name="plus" size={22} />
       </button>
+      )}
       <div ref={dockRef} data-tour="nav" className={`bottom-dock${open ? " menu-open" : ""}`}>
         <div className="nav-shadow" aria-hidden="true" />
         <nav

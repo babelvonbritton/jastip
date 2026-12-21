@@ -38,6 +38,7 @@ export type IconName =
   | "mail"
   | "truck"
   | "refresh"
+  | "cloud"
   | "payment"
   | "gift"
   | "logistics"
@@ -267,6 +268,9 @@ const PATHS: Record<IconName, ReactNode> = {
       <polyline points="1 20 1 14 7 14" />
       <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
     </>
+  ),
+  cloud: (
+    <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z" />
   ),
   payment: (
     <>
