@@ -126,9 +126,17 @@ export function createApp(deps: Deps): {
     if (!code || !state || state !== saved.state || !saved.verifier) {
       return error(400, "bad_oauth_state");
     }
-    let identity;
+    // Stage-tagged failure detail: which step failed plus the safe
+    // error code or name, so the copied report pinpoints the cause.
+    const failDetail = (stage: string, err: unknown): string => {
+      const raw = err instanceof Error ? err.message : "";
+      if (/^[a-z_]+(:[a-z_]+)?$/.test(raw)) return `${stage}:${raw}`;
+      const name = err instanceof Error ? err.name : "Error";
+      return `${stage}:${/^[A-Za-z]+$/.test(name) ? name : "Error"}`;
+    };
+    let idToken: string;
     try {
-      const idToken = await exchangeCode({
+      idToken = await exchangeCode({
         code,
         clientId: ctx.env.GOOGLE_CLIENT_ID ?? "",
         clientSecret: ctx.env.GOOGLE_CLIENT_SECRET ?? "",
@@ -136,11 +144,14 @@ export function createApp(deps: Deps): {
         codeVerifier: saved.verifier,
         fetchImpl: ctx.fetchImpl,
       });
+    } catch (err) {
+      return rejectRedirect(saved.returnTo, "google_auth_failed", failDetail("exchange", err));
+    }
+    let identity;
+    try {
       identity = await verifyIdToken(idToken, ctx.env.GOOGLE_CLIENT_ID ?? "", ctx.fetchImpl, ctx.now);
     } catch (err) {
-      const raw = err instanceof Error ? err.message : "";
-      const detail = /^[a-z_]+(:[a-z_]+)?$/.test(raw) ? raw : "unknown";
-      return rejectRedirect(saved.returnTo, "google_auth_failed", detail);
+      return rejectRedirect(saved.returnTo, "google_auth_failed", failDetail("verify", err));
     }
     const isSuper = superAdminEmails(ctx.env).includes(identity.email);
     const existing = await ctx.sql.query<{ role: string }>(
