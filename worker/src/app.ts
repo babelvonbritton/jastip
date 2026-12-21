@@ -17,6 +17,7 @@ import { pullDelta } from "./sync/pull";
 import { ID_KINDS, allocateIdBlock } from "./sync/ids";
 import { presignS3 } from "./s3";
 import { runPurge, type PurgeResult } from "./purge";
+import { collectUsage } from "./usage";
 
 export interface Deps {
   env: Env;
@@ -216,6 +217,11 @@ export function createApp(deps: Deps): {
       updated_at: rows[0]?.updated_at ?? null,
     });
   });
+
+  // Real Neon usage for the settings card; any authenticated role.
+  route("GET", "/api/usage", "user", async (ctx) =>
+    json(await collectUsage(ctx.sql, ctx.now)),
+  );
 
   route("PUT", "/api/prefs", "user", async (ctx) => {
     const body = await readJson(ctx.req);

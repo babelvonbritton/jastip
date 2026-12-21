@@ -1391,6 +1391,12 @@ export class SyncEngine {
   adminApi(): SyncApi {
     return this.api;
   }
+
+  // Measured Neon usage; only called while connected, so the
+  // opt-in zero-/api guarantee holds when the switch is off.
+  fetchUsage() {
+    return this.api.usage();
+  }
 }
 
 function accountFromMe(me: {

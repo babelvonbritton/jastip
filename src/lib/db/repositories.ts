@@ -490,9 +490,6 @@ export interface ImageRepository {
   put(key: string | number, dataUrl: string): Promise<void>;
   delete(key: string | number): Promise<void>;
   clear(): Promise<void>;
-  // Total stored bytes, counting each base64 value at 0.75 byte per
-  // char (the old Storage.getStorageInfo estimate).
-  totalBytes(): Promise<number>;
 }
 
 export function proofKey(orderId: number, payId: number): string {
@@ -518,11 +515,4 @@ export class DexieImageRepository implements ImageRepository {
     await this.db.images.clear();
   }
 
-  async totalBytes(): Promise<number> {
-    const values = await this.db.images.toArray();
-    return values.reduce(
-      (sum, v) => sum + (typeof v === "string" ? Math.ceil(v.length * 0.75) : 0),
-      0,
-    );
-  }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import BackupBar from "@/components/BackupBar";
 import { AppIcon } from "@/components/icons";
 import { ScrollHint, useScrollEdges } from "@/components/ScrollHint";
@@ -13,6 +13,82 @@ import { activityDotClass } from "./ActivityListView";
 import MomijiField from "./MomijiField";
 import { syncEngine } from "@/lib/sync/engine";
 import { useSyncState } from "@/lib/sync/useSyncState";
+
+
+// Downward scroll cue above the dome navbar (Rein, 2026-12-21):
+// the vertical analogue of the pipeline strip's horizontal fade +
+// chevron. Visible only while more dashboard sits below, fading
+// out as the bottom approaches; the fade layer is click-through
+// and only the arrow itself takes taps, so the navbar underneath
+// is never blocked. Hidden on desktop, where the nav is a rail.
+function DashboardScrollCue({ active }: { active: boolean }) {
+  const [opacity, setOpacity] = useState(0);
+
+  useEffect(() => {
+    if (!active) {
+      setOpacity(0);
+      return;
+    }
+    const update = () => {
+      const doc = document.documentElement;
+      const remaining =
+        doc.scrollHeight - window.innerHeight - window.scrollY;
+      setOpacity(remaining <= 24 ? 0 : Math.min(1, remaining / 160));
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    const ro =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(update)
+        : null;
+    ro?.observe(document.body);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+      ro?.disconnect();
+    };
+  }, [active]);
+
+  if (!active || opacity <= 0) return null;
+
+  return (
+    <div
+      aria-hidden={opacity < 0.05}
+      className="pointer-events-none fixed inset-x-0 z-[390] flex justify-center lg:hidden"
+      style={{
+        bottom: "calc(env(safe-area-inset-bottom, 0px) + 92px)",
+        opacity,
+      }}
+    >
+      <div
+        aria-hidden="true"
+        className="absolute inset-x-0 -bottom-10 h-24"
+        style={{
+          background:
+            "linear-gradient(to bottom, transparent, var(--color-paper) 78%)",
+        }}
+      />
+      <button
+        type="button"
+        data-testid="dashboard-scroll-cue"
+        aria-label="Gulir ke bawah, masih ada isi Beranda"
+        className="pointer-events-auto relative flex h-9 w-9 items-center justify-center rounded-full bg-maroon text-white shadow-lg motion-safe:animate-scroll-cue-bob motion-safe:transition-transform motion-safe:active:scale-95"
+        onClick={() =>
+          window.scrollBy({
+            top: Math.round(window.innerHeight * 0.8),
+            behavior: window.matchMedia("(prefers-reduced-motion: reduce)")
+              .matches
+              ? "auto"
+              : "smooth",
+          })
+        }
+      >
+        <AppIcon name="chevron-down" size={18} />
+      </button>
+    </div>
+  );
+}
 
 // Beranda dashboard (v1.3.0): the shop summary home. Every stat is
 // a shortcut to its filtered data; the momiji field mounts only
@@ -118,6 +194,7 @@ export default function DashboardScreen({
   return (
     <section id="beranda" aria-labelledby="judul-beranda" className="relative">
       {active ? <MomijiField /> : null}
+      <DashboardScrollCue active={active} />
       <div className="relative z-10">
         <header className="sticky top-0 z-40 -mx-4 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur-sm">
           <div className="flex items-center gap-3">

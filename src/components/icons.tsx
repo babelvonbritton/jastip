@@ -50,6 +50,7 @@ export type IconName =
   | "balance"
   | "chevron-left"
   | "chevron-right"
+  | "chevron-down"
   | "moon"
   | "sun"
   | "copy"
@@ -334,6 +335,7 @@ const PATHS: Record<IconName, ReactNode> = {
   // 0 0 24 24, stroke-width 2, round caps/joins) as everything else.
   "chevron-left": <polyline points="15 18 9 12 15 6" />,
   "chevron-right": <polyline points="9 18 15 12 9 6" />,
+  "chevron-down": <polyline points="6 9 12 15 18 9" />,
   // Old app's Icons.moon / .sun / .copy / .info (v18.16.9), copied
   // verbatim — the dark-mode toggle and the app-info rows use them.
   moon: <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />,

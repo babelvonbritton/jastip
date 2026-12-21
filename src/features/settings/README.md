@@ -36,8 +36,10 @@ Status: diport di v0.8.0.
   Simpan (disabled sampai ada perubahan) + flash "Tersimpan" (2 dtk).
   Profil dipakai kertas invoice (`InvoicePreview` membaca
   `meta.settings` + `meta.logoData`).
-- Kapasitas Penyimpanan: estimasi lama (JSON data + images store ×
-  0.75 byte/char base64) vs limit 250 MB; bar merah di atas 80%.
+- Kapasitas Cloud (v1.6.1): hanya tampil saat sinkronisasi cloud
+  tersambung; angka asli dari `GET /api/usage` (database Neon vs
+  1 GB, foto vs 5 GB paket Neon Free). Mati/logout = kartu tidak ada,
+  nol panggilan /api.
 - Kurs Default: Kurs Jual + Kurs Beli Default, auto-save (debounce
   300ms — aplikasi lama menyimpan tiap keystroke; debounce supaya
   nilai setengah ketik tidak sempat jadi default baru), Selisih Kurs

@@ -1,5 +1,5 @@
 // Setting screen (old goScreen('settings'), screen-settings): shop
-// profile, dark mode, storage, default kurs, data export, the visual
+// profile, dark mode, default kurs, data export, the visual
 // ZIP restore (v0.9.0) and the error log (v0.9.0) and the danger
 // zone — plus the Privacy + Terms pages, which are new in v0.8.0
 // and do not exist in the old app. The backup bar lives on Beranda
@@ -135,14 +135,6 @@ export default function SettingsView({
     trash: number;
     archived: number;
   } | null>(null);
-  const [storage, setStorage] = useState<{
-    usedMB: number;
-    dataMB: number;
-    imgMB: number;
-    percent: number;
-    limitMB: number;
-  } | null>(null);
-
   // ── Info Toko (dirty-dot + Simpan, like the old app) ──
   const settings = data.meta.settings;
   const [name, setName] = useState(settings.name);
@@ -204,13 +196,11 @@ export default function SettingsView({
   const [wiping, setWiping] = useState(false);
 
   async function loadStats() {
-    const [c, s, archived] = await Promise.all([
+    const [c, archived] = await Promise.all([
       store.counts(),
-      store.getStorageInfo(),
       store.listArchivedOrders(),
     ]);
     setCounts({ ...c, archived: archived.length });
-    setStorage(s);
   }
 
   useEffect(() => {
@@ -545,42 +535,6 @@ export default function SettingsView({
           <p className="mt-3 text-xs leading-5 text-muted">
             Nama, WhatsApp, kota, dan logo dipakai di kertas invoice.
           </p>
-        </Section>
-
-        <Section title="Kapasitas Penyimpanan" icon="package">
-          {storage ? (
-            <>
-              <div
-                className="h-2.5 w-full overflow-hidden rounded-full bg-line"
-                role="progressbar"
-                aria-valuenow={Math.round(storage.percent)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label="Kapasitas penyimpanan terpakai"
-              >
-                <div
-                  className="h-full rounded-full bg-maroon motion-safe:transition-all motion-safe:duration-300"
-                  style={{
-                    width: `${storage.percent}%`,
-                    backgroundColor: storage.percent > 80 ? "#ef4444" : undefined,
-                  }}
-                />
-              </div>
-              <p className="mt-2 text-sm text-ink2">
-                Terpakai {storage.usedMB.toFixed(2)} MB dari {storage.limitMB} MB ·{" "}
-                {storage.percent.toFixed(1)}%
-              </p>
-              <p className="mt-1 text-xs leading-5 text-muted">
-                Data: {storage.dataMB.toFixed(2)} MB · Foto: {storage.imgMB.toFixed(2)}{" "}
-                MB
-              </p>
-              <p className="mt-1 text-xs leading-5 text-muted">
-                Limit: {storage.limitMB} MB
-              </p>
-            </>
-          ) : (
-            <p className="text-sm text-muted">Mengukur...</p>
-          )}
         </Section>
 
         <Section title="Kurs Default" icon="currency">

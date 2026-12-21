@@ -106,6 +106,18 @@ export interface AccountWire {
   last_login_at: string | null;
 }
 
+// Measured Neon usage from GET /api/usage; null byte figures mean
+// the server could not measure them and the UI omits the row.
+export interface UsageWire {
+  db_bytes: number | null;
+  image_bytes: number | null;
+  image_count: number;
+  image_unknown_bytes: number;
+  records: { kind: string; live: number; tombstone: number }[];
+  conflicts: { total: number; unresolved: number };
+  fetched_at: string;
+}
+
 export interface AuditWire {
   id: number;
   at: string;
@@ -216,6 +228,7 @@ export function createSyncApi(
     removeAccount: (email: string) =>
       request<{ ok: boolean }>(fetchImpl, "DELETE", "/api/admin/accounts", { email }),
     audit: () => request<{ audit: AuditWire[] }>(fetchImpl, "GET", "/api/admin/audit"),
+    usage: () => request<UsageWire>(fetchImpl, "GET", "/api/usage"),
   };
 }
 
