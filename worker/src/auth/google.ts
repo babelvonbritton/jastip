@@ -116,8 +116,17 @@ export async function exchangeCode(opts: {
       code_verifier: opts.codeVerifier,
     }),
   });
-  if (!res.ok) throw new Error("token_exchange_failed");
-  const body = (await res.json()) as { id_token?: string };
+  const body = (await res.json().catch(() => ({}))) as {
+    id_token?: string;
+    error?: string;
+  };
+  if (!res.ok) {
+    const googleError =
+      typeof body.error === "string" && /^[a-z_]+$/.test(body.error)
+        ? body.error
+        : "unknown";
+    throw new Error(`token_exchange_failed:${googleError}`);
+  }
   if (!body.id_token) throw new Error("no_id_token");
   return body.id_token;
 }

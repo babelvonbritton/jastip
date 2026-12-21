@@ -58,12 +58,17 @@ async function audit(
 
 // Sends a rejected login back into the app; the sync switch reads
 // the reason and renders the matching message with the switch off.
-function rejectRedirect(returnTo: string | undefined, reason: string): Response {
+function rejectRedirect(
+  returnTo: string | undefined,
+  reason: string,
+  detail?: string,
+): Response {
   const base = returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//") ? returnTo : "/";
   const sep = base.includes("?") ? "&" : "?";
+  const extra = detail ? `&sync_detail=${encodeURIComponent(detail)}` : "";
   return new Response(null, {
     status: 302,
-    headers: { location: `${base}${sep}sync_error=${reason}` },
+    headers: { location: `${base}${sep}sync_error=${reason}${extra}` },
   });
 }
 
@@ -132,8 +137,10 @@ export function createApp(deps: Deps): {
         fetchImpl: ctx.fetchImpl,
       });
       identity = await verifyIdToken(idToken, ctx.env.GOOGLE_CLIENT_ID ?? "", ctx.fetchImpl, ctx.now);
-    } catch {
-      return rejectRedirect(saved.returnTo, "google_auth_failed");
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : "";
+      const detail = /^[a-z_]+(:[a-z_]+)?$/.test(raw) ? raw : "unknown";
+      return rejectRedirect(saved.returnTo, "google_auth_failed", detail);
     }
     const isSuper = superAdminEmails(ctx.env).includes(identity.email);
     const existing = await ctx.sql.query<{ role: string }>(

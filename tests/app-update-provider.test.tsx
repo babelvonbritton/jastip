@@ -87,7 +87,7 @@ describe("AppUpdateProvider", () => {
   });
 
   it("stays up-to-date when the manifest matches the running version", async () => {
-    vi.stubGlobal("fetch", mockManifest({ version: "1.5.1", notes: "" }));
+    vi.stubGlobal("fetch", mockManifest({ version: "1.5.2", notes: "" }));
     render(
       <AppUpdateProvider>
         <Harness />

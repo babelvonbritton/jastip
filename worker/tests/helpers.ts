@@ -122,6 +122,12 @@ export async function makeHarness(envOverrides: Partial<Env> = {}): Promise<Harn
     if (url.includes("oauth2.googleapis.com/token")) {
       const params = new URLSearchParams(String(init?.body ?? ""));
       const email = params.get("code") ?? "";
+      if (email.startsWith("fail:")) {
+        return Response.json(
+          { error: email.slice(5) },
+          { status: 400 },
+        );
+      }
       return Response.json({ id_token: await signIdToken(email, currentNow) });
     }
     throw new Error(`unexpected fetch ${url}`);
