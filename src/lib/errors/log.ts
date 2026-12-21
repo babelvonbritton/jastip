@@ -3,8 +3,8 @@
 // operation that failed, and the error's NAME only. The message is
 // never stored — it can contain item or note text — and neither is
 // any user data: the log holds codes + operation names + timestamps,
-// nothing personal. 7-day retention, 500-entry cap, auto-purge on
-// every write.
+// nothing personal. 7-day retention and a 250-entry cap, whichever hits
+// first, auto-purge on every write and read.
 import type { JastipDatabase } from "../db/index";
 import type { ErrorCode } from "./codes";
 
@@ -26,7 +26,7 @@ export interface ErrorLogEntry {
 }
 
 export const ERROR_LOG_RETENTION_DAYS = 7;
-export const ERROR_LOG_MAX_ENTRIES = 500;
+export const ERROR_LOG_MAX_ENTRIES = 250;
 
 export interface ErrorLogRepository {
   list(): Promise<ErrorLogEntry[]>;

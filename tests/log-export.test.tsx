@@ -78,7 +78,7 @@ describe("error log section", () => {
     } as unknown as OrdersStore;
     render(<ErrorLogSection store={store} />);
     await waitFor(() =>
-      expect(screen.getByText(/8 catatan 7 hari terakhir/)).toBeTruthy(),
+      expect(screen.getByText(/8 catatan \(maksimal 250 catatan atau 7 hari terakhir\)/)).toBeTruthy(),
     );
     // 5 inline + all 8 inside the closed Lihat semua dialog.
     expect(screen.getAllByText(/sync\.push\./)).toHaveLength(13);

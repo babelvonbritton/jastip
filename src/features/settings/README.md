@@ -69,7 +69,7 @@ Status: diport di v0.8.0.
   "© {tahun} Alzam A. Hak cipta dilindungi." Baris "Dibuat oleh
   Rein Arzenia" DIHAPUS di v0.9.0 (Rein).
 - Log Error (v0.9.0): log error tahan lama di IndexedDB (retensi
-  7 hari, maks 500, auto-purge tiap tulis) — kode + operasi + nama
+  7 hari, maks 250, auto-purge tiap tulis) — kode + operasi + nama
   error saja, tanpa teks personal. `src/lib/errors/` +
   `ErrorLogSection.tsx`.
 
