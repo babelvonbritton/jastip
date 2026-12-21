@@ -4,7 +4,7 @@ import { item, makeHarness, jsonOf } from "./helpers";
 describe("account management", () => {
   it("role change takes effect on the next request", async () => {
     const h = await makeHarness();
-    const admin = await h.seedSession("rein@example.com", "super_admin");
+    const admin = await h.seedSession("support@example.com", "super_admin");
     const helper = await h.seedSession("helper@example.com", "full_access");
     expect((await h.push(helper, "device-h", 1, [item()])).status).toBe(200);
     const patch = await h.call("PATCH", "/api/admin/accounts", {
@@ -19,7 +19,7 @@ describe("account management", () => {
 
   it("removing an account revokes its sessions immediately", async () => {
     const h = await makeHarness();
-    const admin = await h.seedSession("rein@example.com", "super_admin");
+    const admin = await h.seedSession("support@example.com", "super_admin");
     const helper = await h.seedSession("helper@example.com", "full_access");
     expect((await h.call("GET", "/api/auth/me", { cookie: helper })).status).toBe(200);
     const del = await h.call("DELETE", "/api/admin/accounts", {
@@ -32,23 +32,23 @@ describe("account management", () => {
 
   it("super admins seeded by env cannot be demoted or removed", async () => {
     const h = await makeHarness();
-    const admin = await h.seedSession("rein@example.com", "super_admin");
-    await h.seedSession("shu@example.com", "super_admin");
+    const admin = await h.seedSession("support@example.com", "super_admin");
+    await h.seedSession("owner@example.com", "super_admin");
     const patch = await h.call("PATCH", "/api/admin/accounts", {
       cookie: admin,
-      body: { email: "shu@example.com", role: "read_only" },
+      body: { email: "owner@example.com", role: "read_only" },
     });
     expect(patch.status).toBe(409);
     const del = await h.call("DELETE", "/api/admin/accounts", {
       cookie: admin,
-      body: { email: "shu@example.com" },
+      body: { email: "owner@example.com" },
     });
     expect(del.status).toBe(409);
   });
 
   it("non-super-admins cannot manage accounts; changes are audited", async () => {
     const h = await makeHarness();
-    const admin = await h.seedSession("rein@example.com", "super_admin");
+    const admin = await h.seedSession("support@example.com", "super_admin");
     const helper = await h.seedSession("helper@example.com", "full_access");
     const forbidden = await h.call("GET", "/api/admin/accounts", { cookie: helper });
     expect(forbidden.status).toBe(403);
@@ -66,7 +66,7 @@ describe("account management", () => {
 describe("purge retention", () => {
   it("purges trash payload at 7d, stub at 90d, conflicts at 30d, keeps the rest", async () => {
     const h = await makeHarness();
-    const a = await h.seedSession("shu@example.com", "super_admin");
+    const a = await h.seedSession("owner@example.com", "super_admin");
     await h.push(a, "device-a", 1, [
       item({ id: 1, updated_at: "2026-12-21T01:00:00.000Z", deleted: true, payload: { id: 1 } }),
       item({ id: 2, updated_at: "2026-12-21T01:00:00.000Z", payload: { id: 2 } }),
@@ -149,8 +149,8 @@ describe("purge retention", () => {
 describe("attribution display names", () => {
   it("audit API carries name chips, preferring the Google profile name", async () => {
     const h = await makeHarness();
-    const admin = await h.seedSession("rein@example.com", "super_admin");
-    await h.sql.query("UPDATE accounts SET display_name = 'Rein K.' WHERE email = 'rein@example.com'");
+    const admin = await h.seedSession("support@example.com", "super_admin");
+    await h.sql.query("UPDATE accounts SET display_name = 'Teknisi K.' WHERE email = 'support@example.com'");
     await h.call("POST", "/api/admin/accounts", {
       cookie: admin,
       body: { email: "helper@example.com", role: "read_only" },
@@ -158,8 +158,8 @@ describe("attribution display names", () => {
     const res = await h.call("GET", "/api/admin/audit", { cookie: admin });
     expect(res.status).toBe(200);
     const audit = (await jsonOf(res)).audit as Record<string, unknown>[];
-    expect(audit[0].actor_name).toBe("Rein K.");
-    expect(audit[0].actor_email).toBe("rein@example.com");
+    expect(audit[0].actor_name).toBe("Teknisi K.");
+    expect(audit[0].actor_email).toBe("support@example.com");
     expect(audit[0].target_name).toBe("helper");
     expect(audit[0].target_email).toBe("helper@example.com");
     const helper = await h.seedSession("helper@example.com", "read_only");
@@ -170,24 +170,24 @@ describe("attribution display names", () => {
 describe("editable chip names", () => {
   it("chip override wins in me, accounts, and audit; clearing restores fallback", async () => {
     const h = await makeHarness();
-    const shu = await h.seedSession("shu@example.com", "super_admin");
+    const owner = await h.seedSession("owner@example.com", "super_admin");
     const patch = await h.call("PATCH", "/api/admin/accounts", {
-      cookie: shu,
-      body: { email: "shu@example.com", chip_name: "Admin" },
+      cookie: owner,
+      body: { email: "owner@example.com", chip_name: "Admin" },
     });
     expect(patch.status).toBe(200);
-    const me = await jsonOf(await h.call("GET", "/api/auth/me", { cookie: shu }));
+    const me = await jsonOf(await h.call("GET", "/api/auth/me", { cookie: owner }));
     expect(me.chip_name).toBe("Admin");
     expect(me.display_name).toBe("Admin");
     const list = await jsonOf(
-      await h.call("GET", "/api/admin/accounts", { cookie: shu }),
+      await h.call("GET", "/api/admin/accounts", { cookie: owner }),
     );
     const row = list.accounts.find(
-      (a: Record<string, unknown>) => a.email === "shu@example.com",
+      (a: Record<string, unknown>) => a.email === "owner@example.com",
     );
     expect(row.chip_name).toBe("Admin");
     const audit = await jsonOf(
-      await h.call("GET", "/api/admin/audit", { cookie: shu }),
+      await h.call("GET", "/api/admin/audit", { cookie: owner }),
     );
     const chipEntry = audit.audit.find(
       (e: Record<string, unknown>) => e.action === "account_chip",
@@ -196,11 +196,11 @@ describe("editable chip names", () => {
     expect(chipEntry.target_name).toBe("Admin");
 
     await h.call("PATCH", "/api/admin/accounts", {
-      cookie: shu,
-      body: { email: "shu@example.com", chip_name: "" },
+      cookie: owner,
+      body: { email: "owner@example.com", chip_name: "" },
     });
     const cleared = await jsonOf(
-      await h.call("GET", "/api/auth/me", { cookie: shu }),
+      await h.call("GET", "/api/auth/me", { cookie: owner }),
     );
     expect(cleared.chip_name).toBeNull();
     expect(cleared.display_name).toBeNull();
@@ -218,11 +218,11 @@ describe("editable chip names", () => {
 
   it("seeded super admin appears in the list before first login", async () => {
     const h = await makeHarness();
-    const shu = await h.seedSession("shu@example.com", "super_admin");
+    const owner = await h.seedSession("owner@example.com", "super_admin");
     const list = await jsonOf(
-      await h.call("GET", "/api/admin/accounts", { cookie: shu }),
+      await h.call("GET", "/api/admin/accounts", { cookie: owner }),
     );
     const emails = list.accounts.map((a: Record<string, unknown>) => a.email);
-    expect(emails).toContain("rein@example.com");
+    expect(emails).toContain("support@example.com");
   });
 });

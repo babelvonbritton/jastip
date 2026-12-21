@@ -4,7 +4,7 @@ import { item, makeHarness, jsonOf } from "./helpers";
 describe("usage", () => {
   it("reports measured figures for any authenticated role", async () => {
     const h = await makeHarness();
-    const admin = await h.seedSession("shu@example.com", "super_admin");
+    const admin = await h.seedSession("owner@example.com", "super_admin");
     await h.push(admin, "device-a", 1, [
       item({ id: 1 }),
       item({ id: 2, kind: "buyer", payload: { id: 2, name: "B" } }),
@@ -42,7 +42,7 @@ describe("usage", () => {
 
   it("never poses a partial image sum as the total", async () => {
     const h = await makeHarness();
-    const admin = await h.seedSession("shu@example.com", "super_admin");
+    const admin = await h.seedSession("owner@example.com", "super_admin");
     await h.call("POST", "/api/images/presign", {
       cookie: admin,
       body: { hash: "b".repeat(64) },

@@ -1,7 +1,7 @@
 {
   "1.0.4": "Pembaruan kini dipilih sendiri: banner & tombol Perbarui di Setting.",
   "1.0.5": "Batch di menu Invoice kini tertutup semua secara default; buka satu per satu sesuai kebutuhan.",
-  "1.0.6": "Lisensi berubah menjadi proprietary dengan izin pemakaian untuk Shu.",
+  "1.0.6": "Lisensi berubah menjadi proprietary dengan izin pemakaian untuk pemilik toko.",
   "1.0.7": "Nama pelanggan & produk pada data demo diganti; README menampilkan screenshot fitur.",
   "1.0.8": "Data demo dihapus dari aplikasi; instalasi baru mulai kosong.",
   "1.0.9": "Navigasi pindah ke samping kiri di desktop.",
@@ -32,5 +32,6 @@
   "1.6.7": "Catatan akses dan Log Error kini menampilkan 5 terbaru dengan Lihat semua, pencarian, dan Export ZIP (JSON + CSV); keduanya retensi 7 hari. Kartu Kapasitas Cloud lebih ringkas tanpa rincian jumlah record.",
   "1.6.8": "Catatan akses dan Log Error kini dibatasi maksimal 250 catatan atau 7 hari terakhir, mana yang tercapai lebih dulu.",
   "1.6.9": "Catatan akses kini menyimpan maksimal 500 catatan atau 7 hari terakhir, yang terlama terhapus otomatis. Email akun tampil di Lihat semua catatan akses dan ikut dalam berkas export-nya.",
-  "1.6.10": "Pengaturan lebih ringkas: keterangan mekanisme catatan akses dihilangkan."
+  "1.6.10": "Pengaturan lebih ringkas: keterangan mekanisme catatan akses dihilangkan.",
+  "1.6.11": "Bagian Log Error di Pengaturan lebih ringkas."
 }

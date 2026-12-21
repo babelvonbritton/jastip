@@ -168,7 +168,7 @@ describe("restore replace (store)", () => {
   it("clears current data, imports original ids, keeps settings", async () => {
     const { store, db } = await freshStore();
     await buildLocal(db);
-    await store.saveSettings({ name: "By Shu" });
+    await store.saveSettings({ name: "Toko Contoh" });
 
     const result = await store.restoreReplace(makeBackup());
     expect(result.mode).toBe("replace");
@@ -180,7 +180,7 @@ describe("restore replace (store)", () => {
     expect(after.invoices).toHaveLength(2);
     expect(after.buyers.map((b) => b.name).sort()).toEqual(["Pembeli A", "Pembeli B"]);
     // Settings survive the wipe, like the danger zone.
-    expect(after.meta.settings.name).toBe("By Shu");
+    expect(after.meta.settings.name).toBe("Toko Contoh");
     const again = await store.loadFull();
     expect(again.orders).toHaveLength(2);
   });

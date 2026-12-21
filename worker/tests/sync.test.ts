@@ -4,8 +4,8 @@ import { item, makeHarness, jsonOf } from "./helpers";
 describe("push/pull", () => {
   it("round-trips a record between two devices", async () => {
     const h = await makeHarness();
-    const a = await h.seedSession("shu@example.com", "super_admin");
-    const b = await h.seedSession("rein@example.com", "super_admin");
+    const a = await h.seedSession("owner@example.com", "super_admin");
+    const b = await h.seedSession("support@example.com", "super_admin");
     const push = await h.push(a, "device-a", 1, [item()]);
     expect(push.status).toBe(200);
     const body = await jsonOf(push);
@@ -24,7 +24,7 @@ describe("push/pull", () => {
 
   it("dedupes an idempotent re-push by client_mutation_id", async () => {
     const h = await makeHarness();
-    const a = await h.seedSession("shu@example.com", "super_admin");
+    const a = await h.seedSession("owner@example.com", "super_admin");
     const it1 = item();
     await h.push(a, "device-a", 1, [it1]);
     const retry = await h.push(a, "device-a", 1, [it1]);
@@ -47,7 +47,7 @@ describe("push/pull", () => {
 
   it("rejects a stale-epoch push with 409", async () => {
     const h = await makeHarness();
-    const a = await h.seedSession("shu@example.com", "super_admin");
+    const a = await h.seedSession("owner@example.com", "super_admin");
     const bump = await h.call("POST", "/api/sync/epoch", { cookie: a, body: {} });
     expect((await jsonOf(bump)).epoch).toBe(2);
     const stale = await h.push(a, "device-a", 1, [item()]);
@@ -61,8 +61,8 @@ describe("push/pull", () => {
 describe("conflicts", () => {
   it("keeps the loser as a conflict copy on concurrent edits", async () => {
     const h = await makeHarness();
-    const a = await h.seedSession("shu@example.com", "super_admin");
-    const b = await h.seedSession("rein@example.com", "super_admin");
+    const a = await h.seedSession("owner@example.com", "super_admin");
+    const b = await h.seedSession("support@example.com", "super_admin");
     await h.push(a, "device-a", 1, [item({ updated_at: "2026-12-21T01:00:00.000Z" })]);
     const editA = item({
       base_rev: 1,
@@ -85,16 +85,16 @@ describe("conflicts", () => {
     const conflicts = pulled.conflicts as Record<string, unknown>[];
     expect(conflicts).toHaveLength(1);
     expect((conflicts[0].losing_payload as Record<string, unknown>).code).toBe("FROM-A");
-    expect(conflicts[0].loser_name).toBe("shu");
+    expect(conflicts[0].loser_name).toBe("owner");
     expect(conflicts[0].loser_email).toBeUndefined();
-    expect(records[0].updated_by_name).toBe("rein");
+    expect(records[0].updated_by_name).toBe("support");
     expect(records[0].updated_by).toBeUndefined();
   });
 
   it("newer updatedAt wins even when it arrives first", async () => {
     const h = await makeHarness();
-    const a = await h.seedSession("shu@example.com", "super_admin");
-    const b = await h.seedSession("rein@example.com", "super_admin");
+    const a = await h.seedSession("owner@example.com", "super_admin");
+    const b = await h.seedSession("support@example.com", "super_admin");
     await h.push(a, "device-a", 1, [item({ updated_at: "2026-12-21T01:00:00.000Z" })]);
     await h.push(b, "device-b", 1, [
       item({ base_rev: 1, updated_at: "2026-12-21T05:00:00.000Z", payload: { id: 1, code: "NEWER" } }),
@@ -113,8 +113,8 @@ describe("conflicts", () => {
 
   it("clamps a far-future client clock", async () => {
     const h = await makeHarness();
-    const a = await h.seedSession("shu@example.com", "super_admin");
-    const b = await h.seedSession("rein@example.com", "super_admin");
+    const a = await h.seedSession("owner@example.com", "super_admin");
+    const b = await h.seedSession("support@example.com", "super_admin");
     await h.push(a, "device-a", 1, [item({ updated_at: "2026-12-21T01:00:00.000Z" })]);
     await h.push(a, "device-a", 1, [
       item({ base_rev: 1, updated_at: "2030-01-01T00:00:00.000Z", payload: { id: 1, code: "FUTURE" } }),
@@ -127,8 +127,8 @@ describe("conflicts", () => {
 
   it("delete-vs-edit conflict copy can be applied to resurrect", async () => {
     const h = await makeHarness();
-    const a = await h.seedSession("shu@example.com", "super_admin");
-    const b = await h.seedSession("rein@example.com", "super_admin");
+    const a = await h.seedSession("owner@example.com", "super_admin");
+    const b = await h.seedSession("support@example.com", "super_admin");
     await h.push(a, "device-a", 1, [item({ updated_at: "2026-12-21T01:00:00.000Z" })]);
     await h.push(b, "device-b", 1, [
       item({ base_rev: 1, updated_at: "2026-12-21T03:00:00.000Z", deleted: true, payload: { id: 1, code: "AAA" } }),
@@ -154,7 +154,7 @@ describe("conflicts", () => {
 
   it("read-only can view conflicts but not resolve them", async () => {
     const h = await makeHarness();
-    const a = await h.seedSession("shu@example.com", "super_admin");
+    const a = await h.seedSession("owner@example.com", "super_admin");
     const ro = await h.seedSession("helper@example.com", "read_only");
     await h.push(a, "device-a", 1, [item({ updated_at: "2026-12-21T01:00:00.000Z" })]);
     await h.push(a, "device-a", 1, [
@@ -175,8 +175,8 @@ describe("conflicts", () => {
 describe("id blocks", () => {
   it("allocates non-overlapping blocks and stays above pushed ids", async () => {
     const h = await makeHarness();
-    const a = await h.seedSession("shu@example.com", "super_admin");
-    const b = await h.seedSession("rein@example.com", "super_admin");
+    const a = await h.seedSession("owner@example.com", "super_admin");
+    const b = await h.seedSession("support@example.com", "super_admin");
     await h.push(a, "device-a", 1, [item({ id: 5000, payload: { id: 5000 } })]);
     const alloc = async (cookie: string, device: string) =>
       jsonOf(
@@ -202,7 +202,7 @@ describe("id blocks", () => {
 describe("images", () => {
   it("presigns upload once, dedupes by hash, read-only gets download only", async () => {
     const h = await makeHarness();
-    const a = await h.seedSession("shu@example.com", "super_admin");
+    const a = await h.seedSession("owner@example.com", "super_admin");
     const ro = await h.seedSession("helper@example.com", "read_only");
     const hash = "a".repeat(64);
     const first = await jsonOf(await h.call("POST", "/api/images/presign", { cookie: a, body: { hash, bytes: 123 } })
@@ -227,7 +227,7 @@ describe("images", () => {
 describe("server settings check", () => {
   it("returns null before any profile exists, then the record", async () => {
     const h = await makeHarness();
-    const a = await h.seedSession("shu@example.com", "super_admin");
+    const a = await h.seedSession("owner@example.com", "super_admin");
     const before = await jsonOf(
       await h.call("GET", "/api/sync/settings", { cookie: a }),
     );

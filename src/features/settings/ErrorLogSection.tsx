@@ -153,11 +153,7 @@ export default function ErrorLogSection({
       ) : (
         <>
           <p className="mb-2 text-sm text-ink2">
-            {entries.length} catatan (maksimal 250 catatan atau 7 hari terakhir)
-            {entries.length > SHOWN_ENTRIES
-              ? `, menampilkan ${SHOWN_ENTRIES} terbaru`
-              : ""}
-            .
+            {entries.length} catatan.
           </p>
           <ul className="divide-y divide-line">{shown.map(row)}</ul>
           <div className="mt-3 flex flex-wrap gap-2">
@@ -192,9 +188,6 @@ export default function ErrorLogSection({
       )}
 
       <Modal open={allOpen} onClose={() => setAllOpen(false)} title="Log Error">
-        <p className="text-xs leading-relaxed text-muted">
-          Maksimal 250 catatan atau 7 hari terakhir, mana yang tercapai lebih dulu. Selebihnya terhapus otomatis.
-        </p>
         <input
           type="search"
           value={query}

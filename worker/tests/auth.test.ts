@@ -27,11 +27,11 @@ describe("config flag", () => {
 describe("google oauth + allowlist", () => {
   it("logs in a super admin and serves /api/auth/me", async () => {
     const h = await makeHarness();
-    const cookie = await h.login("shu@example.com");
+    const cookie = await h.login("owner@example.com");
     const me = await h.call("GET", "/api/auth/me", { cookie });
     expect(me.status).toBe(200);
     const body = await jsonOf(me);
-    expect(body.email).toBe("shu@example.com");
+    expect(body.email).toBe("owner@example.com");
     expect(body.role).toBe("super_admin");
   });
 
@@ -68,7 +68,7 @@ describe("google oauth + allowlist", () => {
 
   it("lets a pre-added account log in with its assigned role", async () => {
     const h = await makeHarness();
-    const admin = await h.login("rein@example.com");
+    const admin = await h.login("support@example.com");
     const add = await h.call("POST", "/api/admin/accounts", {
       cookie: admin,
       body: { email: "helper@example.com", role: "read_only" },
@@ -81,7 +81,7 @@ describe("google oauth + allowlist", () => {
 
   it("requires the CSRF header on mutations", async () => {
     const h = await makeHarness();
-    const cookie = await h.login("shu@example.com");
+    const cookie = await h.login("owner@example.com");
     const res = await h.call("POST", "/api/auth/logout", { cookie, csrf: false });
     expect(res.status).toBe(403);
   });
@@ -90,7 +90,7 @@ describe("google oauth + allowlist", () => {
 describe("sessions", () => {
   it("revokes immediately on logout", async () => {
     const h = await makeHarness();
-    const cookie = await h.login("shu@example.com");
+    const cookie = await h.login("owner@example.com");
     expect((await h.call("GET", "/api/auth/me", { cookie })).status).toBe(200);
     await h.call("POST", "/api/auth/logout", { cookie });
     expect((await h.call("GET", "/api/auth/me", { cookie })).status).toBe(401);
@@ -98,14 +98,14 @@ describe("sessions", () => {
 
   it("expires after the sliding window and caps at the absolute limit", async () => {
     const h = await makeHarness();
-    const cookie = await h.login("shu@example.com");
+    const cookie = await h.login("owner@example.com");
     h.setNow(new Date("2027-01-25T00:00:00.000Z"));
     expect((await h.call("GET", "/api/auth/me", { cookie })).status).toBe(401);
   });
 
   it("slides expiry while active but never past 90 days", async () => {
     const h = await makeHarness();
-    const cookie = await h.login("shu@example.com");
+    const cookie = await h.login("owner@example.com");
     for (const day of ["2027-01-10", "2027-02-05", "2027-03-01", "2027-03-20"]) {
       h.setNow(new Date(`${day}T00:00:00.000Z`));
       expect((await h.call("GET", "/api/auth/me", { cookie })).status).toBe(200);
@@ -118,7 +118,7 @@ describe("sessions", () => {
 describe("user prefs", () => {
   it("round-trips own prefs and starts empty", async () => {
     const h = await makeHarness();
-    const cookie = await h.login("shu@example.com");
+    const cookie = await h.login("owner@example.com");
     const empty = await jsonOf(await h.call("GET", "/api/prefs", { cookie }));
     expect(empty.prefs).toBeNull();
     const put = await h.call("PUT", "/api/prefs", {
@@ -132,7 +132,7 @@ describe("user prefs", () => {
 
   it("lets read-only write own prefs but never another account's", async () => {
     const h = await makeHarness();
-    const admin = await h.login("rein@example.com");
+    const admin = await h.login("support@example.com");
     await h.call("POST", "/api/admin/accounts", {
       cookie: admin,
       body: { email: "helper@example.com", role: "read_only" },
@@ -140,7 +140,7 @@ describe("user prefs", () => {
     const helper = await h.login("helper@example.com");
     const put = await h.call("PUT", "/api/prefs", {
       cookie: helper,
-      body: { prefs: { darkMode: true }, email: "rein@example.com" },
+      body: { prefs: { darkMode: true }, email: "support@example.com" },
     });
     expect(put.status).toBe(200);
     const mine = await jsonOf(await h.call("GET", "/api/prefs", { cookie: helper }));
@@ -151,7 +151,7 @@ describe("user prefs", () => {
 
   it("rejects a non-object prefs payload", async () => {
     const h = await makeHarness();
-    const cookie = await h.login("shu@example.com");
+    const cookie = await h.login("owner@example.com");
     const put = await h.call("PUT", "/api/prefs", {
       cookie,
       body: { prefs: "dark" },
