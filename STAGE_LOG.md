@@ -682,6 +682,17 @@ with circle/shadow hidden, zero console errors. Screenshots viewed
 Indonesian wave-nav note; apex HTTPS 200. Shu receives it through
 the user-controlled update banner (Perbarui/Nanti) as usual.
 
+## v1.6.6 — Empty-state icon centering (2026-12-21)
+- Rein's phone screenshot: Customer empty-state icon sat far left while text centered; same in Produk. Root cause: Tailwind preflight makes svg display:block, so text-center never centered the AppIcon; Pesanan and Arsip already carried mx-auto and were correct.
+- New shared src/components/EmptyState.tsx (icon mx-auto, plain + card variants); migrated Customer, Produk, Pesanan, Arsip. All other empty states audited (invoice, batch, folder, trash, omzet tabs/mutasi, calculator picker, activity, dashboard, customer profile, picker no-results, audit, conflicts, error log) are text-only and already centered.
+- Verified: typecheck clean, vitest 469/469, root build, Playwright empty-DB smoke 10/10 at 390px light+dark measuring icon center == title center (195px) for pesanan/customer/produk/arsip. Deploy run 50765630084 success for 24f2cfe.
+
+## v1.6.5 — Read-only UI cleanup + navbar spacing (2026-12-21)
+- Rein approved cleaning every remaining mutation affordance the read-only audit found, plus redistributing navbar tabs when the FAB is absent. Hidden via data-mutation: order checkbox/Pilih semua/bulk Arsip, Ulang (order card), Pesan Ulang (Produk), Buat Folder + Opsi folder (invoice list, folder grid, folder header, invoice card), Ubah Status invoice, Sampah Pulihkan/Pulihkan Semua/Hapus permanen/Kosongkan (list + detail), Pengaturan Upload/Ganti/Hapus Logo, Simpan Info Toko, Pulihkan dari ZIP, Zona Bahaya. Info Toko + Kurs Default inputs disabled read-only (values readable); Export ZIP/CSV and own preferences stay.
+- Edit forms reachable read-only open as detail views: OrderFormModal title Detail Pesanan, ProductModal Detail Produk; .mutation-form CSS makes fields/pickers inert while section toggles (aria-expanded) still open; Simpan buttons data-mutation. Same treatment Buyer/Invoice forms and Omzet Operasional cards. Store/server enforcement untouched.
+- Navbar: read-only drops the FAB slot entirely so the four tabs flex evenly (measured centers 93/161/229/297, gaps 68/68/68 at 390px); desktop rail rises into the FAB space (.no-fab). Full-access layout unchanged (FAB + slot present). Mode hanya lihat pill is now a static top banner, never covering titles.
+- Verified: typecheck clean, vitest 467/467 (new tests/read-only-ui.test.tsx 8), root build JASTIP_BASE_PATH="", Playwright smoke 16/16 at 390px read-only + 360px dark + full-access navbar. Deploy run 50764832221 success for 29c8226.
+
 ## v1.6.4 — Dark-mode readability audit (2026-12-21)
 - Rein reported dark mode unreadable/clashing. Root cause: components accumulated hardcoded light utilities (bg-white, bg-red-50, pastel status badges, text-[#065f46] etc.) that never followed the theme, plus text-maroon (#9a3412) used as text on dark cards and white labels on bright teal/amber fills.
 - Fix is one remap block in globals.css scoped html.dark, excluding .paper-light subtrees (invoice/print papers stay exactly light): light text hexes flip to light tints, pastel badge backgrounds flip to dark tints of the same hue (pairs stay paired), bg-white becomes cream, filled teal/amber surfaces deepen so white labels pass AA. Light mode untouched (verified byte-identical light screenshot).
