@@ -17,6 +17,7 @@ import {
   presentAlphaLetters,
 } from "./buyers";
 import CustomerProfile from "./CustomerProfile";
+import ExportImportBar from "@/features/export-import/ExportImportBar";
 
 const btnSm =
   "inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]";
@@ -154,6 +155,8 @@ export default function CustomersView({
           className="min-h-11 w-full min-w-0 bg-transparent py-2 text-sm outline-none placeholder:text-muted"
         />
       </div>
+
+      <ExportImportBar kind="customer" store={store} onRefresh={onRefresh} />
 
       <div className="relative mt-2" data-testid="alpha-bar">
         <div

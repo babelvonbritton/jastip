@@ -89,6 +89,64 @@ import {
   ordersBefore,
   photoCleanupCutoff,
 } from "../archive";
+import {
+  buildTransferZip,
+  dataUrlToBytes,
+  imageFilenameFor,
+  parseTransferFile,
+  TransferError,
+  type CustomerRecord,
+  type ParsedTransferFile,
+  type ProductRecord,
+  type TransferKind,
+} from "../export-import/format";
+import {
+  planCustomerImport,
+  planProductImport,
+  type FieldDiff,
+  type ImportChoice,
+} from "../export-import/merge";
+
+export type { FieldDiff, ImportChoice, TransferKind };
+
+// Result of a Customer/Produk export, for the success summary.
+export interface TransferExportResult {
+  blob: Blob;
+  filename: string;
+  count: number;
+  failed: number;
+  sizeBytes: number;
+}
+
+// One import conflict as the UI shows it: identity key, card title,
+// and the differing fields (mine vs file).
+export interface ImportConflictView {
+  key: string;
+  title: string;
+  diffs: FieldDiff[];
+}
+
+// A validated import file awaiting the user's decisions; nothing in
+// the database has changed yet. records/images ride along so apply
+// needs no second file read.
+export interface ImportPreview {
+  kind: TransferKind;
+  fileName: string;
+  source: ParsedTransferFile["source"];
+  total: number;
+  newCount: number;
+  identicalCount: number;
+  conflicts: ImportConflictView[];
+  records: CustomerRecord[] | ProductRecord[];
+  images: Map<string, string>;
+}
+
+// Counts for the import success summary.
+export interface ImportSummary {
+  added: number;
+  updated: number;
+  skipped: number;
+}
 
 export interface OrdersData {
   activity: ActivityEntry[];
@@ -243,6 +301,11 @@ export function errorAlreadyReported(err: unknown): boolean {
 }
 
 export class OrdersStore {
+  // Set by create() so multi-table writes (import apply) can run in
+  // one Dexie transaction; repository-only construction still works,
+  // just without the transaction wrapper.
+  private db?: JastipDatabase;
+
   constructor(
     private readonly ordersRepo: OrderRepository,
     private readonly buyersRepo: BuyerRepository,
@@ -257,7 +320,7 @@ export class OrdersStore {
   ) {}
 
   static create(db: JastipDatabase): OrdersStore {
-    return new OrdersStore(
+    const store = new OrdersStore(
       new DexieOrderRepository(db),
       new DexieBuyerRepository(db),
       new DexieProductRepository(db),
@@ -269,6 +332,8 @@ export class OrdersStore {
       new DexieFoldersRepository(db),
       new DexieActivityRepository(db),
     );
+    store.db = db;
+    return store;
   }
 
   // Single write path for order mutations (v1.3.2): stamps
@@ -330,11 +395,13 @@ export class OrdersStore {
         // failure propagates, or a UI refresh racing the write (e.g.
         // the Log Error section reloading after a failed restore)
         // would show an empty log for a failure that did happen.
+        const detail = (err as { detail?: unknown } | null)?.detail;
         await reportErrorToLog(
           this.errorsRepo,
           typeof code === "function" ? code(err) : code,
           operation,
           err,
+          typeof detail === "string" ? detail : undefined,
         );
       }
       throw err;
@@ -2447,6 +2514,432 @@ export class OrdersStore {
     return {
       blob: new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }),
       filename,
+    };
+  }
+
+  // ── Customer/Produk export-import (v1.6.0) ─────────────────────
+  // Export is read-only work (Hanya Lihat may export); import is a
+  // mutation and refuses read-only accounts at this layer too.
+  // Failures hide the progress overlay and rethrow so the UI can
+  // show the diagnosable error card with Salin detail; guarded()
+  // has already logged code + operation + safe detail by then.
+
+  private async withTransferProgress<T>(fn: () => Promise<T>): Promise<T> {
+    try {
+      return await fn();
+    } catch (err) {
+      hideProgress();
+      throw err;
+    }
+  }
+
+  private assertImportAllowed(): void {
+    if (syncEngine.isReadOnly()) {
+      throw new TransferError(
+        "Akun hanya lihat tidak boleh import. Tidak ada data yang berubah.",
+        "read_only account",
+      );
+    }
+  }
+
+  // Runs fn inside one Dexie transaction over the named tables when
+  // the store was built with a database, so an import apply is
+  // all-or-nothing; repository writes join the ambient transaction.
+  private async inTransaction<T>(tables: string[], fn: () => Promise<T>): Promise<T> {
+    if (!this.db) return fn();
+    return this.db.transaction(
+      "rw",
+      tables.map((name) => this.db!.table(name)),
+      fn,
+    );
+  }
+
+  // Exports every customer or produk as one ZIP (JSON + CSV, produk
+  // photos as files under images/). The caller downloads the blob.
+  async exportTransfer(kind: TransferKind): Promise<TransferExportResult> {
+    const code = kind === "customer" ? "EXPORT_CUSTOMER" : "EXPORT_PRODUK";
+    return this.guarded(code, `export.${kind}`, () =>
+      this.withTransferProgress(() => this.exportTransferInner(kind)),
+    );
+  }
+
+  private async exportTransferInner(kind: TransferKind): Promise<TransferExportResult> {
+    const label = kind === "customer" ? "customer" : "produk";
+    showProgress({
+      title: `Mengexport ${label}`,
+      step: `Membaca data ${label}`,
+      percent: 5,
+      stages: [
+        `Membaca data ${label}`,
+        `Menyusun ${kind}.json dan ${kind}.csv`,
+        "Mengompres ZIP",
+        "Menyimpan file",
+      ],
+      stageIndex: 0,
+    });
+    let records: CustomerRecord[] | ProductRecord[];
+    const images = new Map<string, Uint8Array>();
+    let failed = 0;
+    if (kind === "customer") {
+      const buyers = (await this.buyersRepo.listAll()).sort((a, b) => a.id - b.id);
+      records = buyers.map((b) => ({
+        id: b.id,
+        name: b.name,
+        city: b.city,
+        wa: b.wa,
+        note: b.note,
+        custId: b.custId,
+        createdDate: b.createdDate,
+        changeLog: b.changeLog ?? [],
+      }));
+    } else {
+      const products = (await this.productsRepo.listAll()).sort((a, b) => a.id - b.id);
+      const taken = new Set<string>();
+      const out: ProductRecord[] = [];
+      for (const p of products) {
+        const dataUrl = (await this.imagesRepo.get(`prod-${p.id}`)) || p.img || "";
+        let image = "";
+        if (dataUrl) {
+          const decoded = dataUrlToBytes(dataUrl);
+          if (decoded) {
+            image = imageFilenameFor(p.code, p.id, decoded.ext, taken);
+            images.set(image, decoded.bytes);
+          } else {
+            failed++;
+            void reportErrorToLog(
+              this.errorsRepo,
+              "EXPORT_PRODUK",
+              "export.produk",
+              new Error("ImageDecodeError"),
+              `image decode failed for product id ${p.id}`,
+            );
+          }
+        }
+        out.push({
+          id: p.id,
+          code: p.code,
+          name: p.name,
+          currency: p.currency,
+          jpy: p.jpy,
+          idr: p.idr,
+          hargaBeli: p.hargaBeli,
+          kursBeli: p.kursBeli,
+          weight: p.weight,
+          note: p.note,
+          ...(p.kursJual !== undefined ? { kursJual: p.kursJual } : {}),
+          image,
+        });
+      }
+      records = out;
+    }
+    updateProgress({
+      step: `Menyusun ${kind}.json dan ${kind}.csv`,
+      percent: 30,
+      stageIndex: 1,
+      count: `${records.length} ${label}`,
+    });
+    const { blob, filename } = await buildTransferZip(kind, records, images, {
+      onCompressProgress: (p) =>
+        updateProgress({
+          step: "Mengompres ZIP",
+          percent: 35 + Math.round(p * 0.55),
+          stageIndex: 2,
+        }),
+    });
+    updateProgress({ step: "Menyimpan file", percent: 100, stageIndex: 3 });
+    hideProgress();
+    await this.logActivity("data", `Export ${label}: ${records.length} ${label}`);
+    return { blob, filename, count: records.length, failed, sizeBytes: blob.size };
+  }
+
+  // Resolves each incoming produk record's photo to a data URL (ZIP),
+  // an explicit no-photo (JSON), or unknown (CSV carries no photos).
+  private incomingProductImages(preview: {
+    source: ParsedTransferFile["source"];
+    records: CustomerRecord[] | ProductRecord[];
+    images: Map<string, string>;
+  }): (string | null)[] {
+    return (preview.records as ProductRecord[]).map((record) => {
+      if (preview.source === "csv") return null;
+      return record.image ? (preview.images.get(record.image) ?? "") : "";
+    });
+  }
+
+  // Local produk photos keyed by product id (images store first,
+  // legacy inline img second), for conflict photo comparison.
+  private async productImageMap(products: Product[]): Promise<Map<number, string>> {
+    const map = new Map<number, string>();
+    for (const p of products) {
+      map.set(p.id, (await this.imagesRepo.get(`prod-${p.id}`)) || p.img || "");
+    }
+    return map;
+  }
+
+  // Reads and validates an import file and plans the merge against
+  // local data. Nothing changes until applyImport.
+  async previewImport(kind: TransferKind, file: File): Promise<ImportPreview> {
+    const code = kind === "customer" ? "IMPORT_CUSTOMER" : "IMPORT_PRODUK";
+    return this.guarded(code, `import.${kind}`, () =>
+      this.withTransferProgress(() => this.previewImportInner(kind, file)),
+    );
+  }
+
+  private async previewImportInner(kind: TransferKind, file: File): Promise<ImportPreview> {
+    this.assertImportAllowed();
+    const label = kind === "customer" ? "customer" : "produk";
+    showProgress({
+      title: `Mengimport ${label}`,
+      step: `Membaca ${file.name}`,
+      percent: 5,
+      stages: [
+        `Membaca ${file.name}`,
+        "Memeriksa format file",
+        "Memeriksa data",
+        "Menunggu keputusan konflik",
+      ],
+      stageIndex: 0,
+    });
+    const parsed = await parseTransferFile(file, kind);
+    const formatLabel =
+      parsed.source === "zip" ? "JSON di dalam ZIP" : parsed.source.toUpperCase();
+    updateProgress({
+      step: `Format ${formatLabel} ditemukan, ${parsed.records.length} ${label}`,
+      percent: 45,
+      stageIndex: 1,
+    });
+    let newCount: number;
+    let identicalCount: number;
+    let conflicts: ImportConflictView[];
+    if (kind === "customer") {
+      const plan = planCustomerImport(
+        await this.buyersRepo.listAll(),
+        parsed.records as CustomerRecord[],
+      );
+      newCount = plan.news.length;
+      identicalCount = plan.identical;
+      conflicts = plan.conflicts.map((c) => ({ key: c.key, title: c.title, diffs: c.diffs }));
+    } else {
+      const products = await this.productsRepo.listAll();
+      const plan = planProductImport(
+        products,
+        await this.productImageMap(products),
+        parsed.records as ProductRecord[],
+        this.incomingProductImages(parsed),
+      );
+      newCount = plan.news.length;
+      identicalCount = plan.identical;
+      conflicts = plan.conflicts.map((c) => ({ key: c.key, title: c.title, diffs: c.diffs }));
+    }
+    updateProgress({
+      step: `Memeriksa data: ${newCount} baru, ${conflicts.length + identicalCount} sudah ada`,
+      percent: 80,
+      stageIndex: 2,
+    });
+    updateProgress({ step: "Menunggu keputusan konflik", percent: 100, stageIndex: 3 });
+    hideProgress();
+    return {
+      kind,
+      fileName: file.name,
+      source: parsed.source,
+      total: parsed.records.length,
+      newCount,
+      identicalCount,
+      conflicts,
+      records: parsed.records,
+      images: parsed.images,
+    };
+  }
+
+  // Applies a previewed import with the user's per-conflict choices
+  // (default: keep mine). Re-plans against current data first, then
+  // writes everything in one transaction through the repositories,
+  // so sync outbox hooks and the activity log capture the changes.
+  async applyImport(
+    preview: ImportPreview,
+    choices: Record<string, ImportChoice>,
+  ): Promise<ImportSummary> {
+    const code = preview.kind === "customer" ? "IMPORT_CUSTOMER" : "IMPORT_PRODUK";
+    return this.guarded(code, `import.${preview.kind}`, () =>
+      this.withTransferProgress(() => this.applyImportInner(preview, choices)),
+    );
+  }
+
+  private async applyImportInner(
+    preview: ImportPreview,
+    choices: Record<string, ImportChoice>,
+  ): Promise<ImportSummary> {
+    this.assertImportAllowed();
+    const kind = preview.kind;
+    const label = kind === "customer" ? "customer" : "produk";
+    showProgress({
+      title: `Mengimport ${label}`,
+      step: "Memeriksa ulang data",
+      percent: 10,
+      stages: ["Memeriksa ulang data", "Menyimpan hasil import", "Selesai"],
+      stageIndex: 0,
+    });
+    const summary =
+      kind === "customer"
+        ? await this.applyCustomerImport(preview, choices)
+        : await this.applyProductImport(preview, choices);
+    updateProgress({ step: "Selesai", percent: 100, stageIndex: 2 });
+    hideProgress();
+    await this.logActivity(
+      "data",
+      `Import ${label}: ${summary.added} baru, ${summary.updated} diperbarui, ${summary.skipped} dilewati`,
+    );
+    return summary;
+  }
+
+  // Customer apply: new records get fresh local ids (custId kept),
+  // file-chosen conflicts overwrite in place and propagate a name
+  // change to orders and invoices like saveBuyer does.
+  private async applyCustomerImport(
+    preview: ImportPreview,
+    choices: Record<string, ImportChoice>,
+  ): Promise<ImportSummary> {
+    const [buyers, orders, invoices, meta] = await Promise.all([
+      this.buyersRepo.listAll(),
+      this.ordersRepo.listAll(),
+      this.invoicesRepo.listAll(),
+      this.metaRepo.getMeta(),
+    ]);
+    const plan = planCustomerImport(buyers, preview.records as CustomerRecord[]);
+    const puts: Buyer[] = [];
+    for (const record of plan.news) {
+      const id = meta.nextBuyerId++;
+      puts.push({
+        id,
+        name: record.name,
+        city: record.city,
+        wa: record.wa,
+        note: record.note,
+        custId: record.custId || custIdFor(id),
+        createdDate: record.createdDate || todayLocal(),
+        changeLog: record.changeLog,
+      });
+    }
+    let updated = 0;
+    const renamed: { id: number; oldName: string; newName: string }[] = [];
+    for (const conflict of plan.conflicts) {
+      if (choices[conflict.key] !== "file") continue;
+      const record = conflict.incoming;
+      puts.push({
+        id: conflict.existing.id,
+        name: record.name,
+        city: record.city,
+        wa: record.wa,
+        note: record.note,
+        custId: record.custId || conflict.existing.custId,
+        createdDate: record.createdDate || conflict.existing.createdDate,
+        changeLog: record.changeLog,
+      });
+      if (conflict.existing.name !== record.name) {
+        renamed.push({
+          id: conflict.existing.id,
+          oldName: conflict.existing.name,
+          newName: record.name,
+        });
+      }
+      updated++;
+    }
+    const changedOrders: Order[] = [];
+    const changedInvoices: InvoiceRef[] = [];
+    for (const rename of renamed) {
+      for (const order of orders) {
+        if (order.buyerId === rename.id || (!order.buyerId && order.buyerName === rename.oldName)) {
+          order.buyerName = rename.newName;
+          if (!order.buyerId) order.buyerId = rename.id;
+          changedOrders.push(order);
+        }
+      }
+      for (const invoice of invoices) {
+        if (invoice.buyerId === rename.id || (!invoice.buyerId && invoice.buyerName === rename.oldName)) {
+          invoice.buyerName = rename.newName;
+          if (!invoice.buyerId) invoice.buyerId = rename.id;
+          changedInvoices.push(invoice);
+        }
+      }
+    }
+    updateProgress({ step: "Menyimpan hasil import", percent: 55, stageIndex: 1 });
+    await this.inTransaction(["buyers", "orders", "invoices", "meta"], async () => {
+      if (puts.length > 0) await this.buyersRepo.putMany(puts);
+      if (changedOrders.length > 0) await this.putOrders(changedOrders);
+      for (const invoice of changedInvoices) await this.invoicesRepo.put(invoice);
+      await this.metaRepo.putMeta(meta);
+    });
+    return {
+      added: plan.news.length,
+      updated,
+      skipped: plan.identical + (plan.conflicts.length - updated),
+    };
+  }
+
+  // Produk apply: new records get fresh local ids (code kept),
+  // file-chosen conflicts overwrite in place; a CSV import carries
+  // no photos, so existing photos survive it untouched.
+  private async applyProductImport(
+    preview: ImportPreview,
+    choices: Record<string, ImportChoice>,
+  ): Promise<ImportSummary> {
+    const [products, meta] = await Promise.all([
+      this.productsRepo.listAll(),
+      this.metaRepo.getMeta(),
+    ]);
+    const incomingImages = this.incomingProductImages(preview);
+    const records = preview.records as ProductRecord[];
+    const imageOf = new Map<ProductRecord, string | null>();
+    records.forEach((record, i) => imageOf.set(record, incomingImages[i]));
+    const plan = planProductImport(
+      products,
+      await this.productImageMap(products),
+      records,
+      incomingImages,
+    );
+    const puts: Product[] = [];
+    const imagePuts: { id: number; dataUrl: string }[] = [];
+    const imageDeletes: number[] = [];
+    const toProduct = (id: number, record: ProductRecord): Product => ({
+      id,
+      code: record.code,
+      name: record.name || record.code,
+      currency: record.currency,
+      jpy: record.jpy,
+      idr: record.idr,
+      hargaBeli: record.hargaBeli,
+      kursBeli: record.kursBeli,
+      weight: record.weight,
+      note: record.note,
+      img: "",
+      ...(record.kursJual !== undefined ? { kursJual: record.kursJual } : {}),
+    });
+    for (const record of plan.news) {
+      const id = meta.nextProductId++;
+      puts.push(toProduct(id, record));
+      const image = imageOf.get(record);
+      if (image) imagePuts.push({ id, dataUrl: image });
+    }
+    let updated = 0;
+    for (const conflict of plan.conflicts) {
+      if (choices[conflict.key] !== "file") continue;
+      const record = conflict.incoming;
+      puts.push(toProduct(conflict.existing.id, record));
+      const image = imageOf.get(record);
+      if (image === "") imageDeletes.push(conflict.existing.id);
+      else if (image) imagePuts.push({ id: conflict.existing.id, dataUrl: image });
+      updated++;
+    }
+    updateProgress({ step: "Menyimpan hasil import", percent: 55, stageIndex: 1 });
+    await this.inTransaction(["products", "images", "meta"], async () => {
+      if (puts.length > 0) await this.productsRepo.putMany(puts);
+      for (const put of imagePuts) await this.imagesRepo.put(`prod-${put.id}`, put.dataUrl);
+      for (const id of imageDeletes) await this.imagesRepo.delete(`prod-${id}`);
+      await this.metaRepo.putMeta(meta);
+    });
+    return {
+      added: plan.news.length,
+      updated,
+      skipped: plan.identical + (plan.conflicts.length - updated),
     };
   }
 

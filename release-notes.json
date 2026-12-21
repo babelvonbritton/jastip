@@ -21,5 +21,6 @@
   "1.5.1": "Error kini selalu tercatat dan bisa didiagnosa: kegagalan sinkronisasi masuk Log Error dengan kode dan detail aman, dan setiap catatan punya tombol Salin detail. Profil toko bawaan perangkat kosong juga tidak akan menimpa profil toko yang sebenarnya saat sinkronisasi pertama diaktifkan. Nama chip akun kini bisa diubah super admin di Kelola akun.",
   "1.5.2": "Laporan error masuk Google kini menyertakan sebab persis dari Google, supaya kegagalan login mudah didiagnosa dan diperbaiki.",
   "1.5.3": "Waktu pada laporan error dan Log Error kini tampil mengikuti zona waktu perangkat, misalnya WIB. Data yang tersimpan tidak berubah.",
-  "1.5.4": "Perbaikan upload dan download gambar saat sinkronisasi cloud yang bisa gagal di sebagian browser."
+  "1.5.4": "Perbaikan upload dan download gambar saat sinkronisasi cloud yang bisa gagal di sebagian browser.",
+  "1.6.0": "Menu Customer dan Produk kini punya tombol Export dan Import sendiri: export menghasilkan satu ZIP berisi file JSON dan CSV (foto produk ikut sebagai file gambar), import menerima ZIP, JSON, atau CSV dan meminta keputusanmu dulu untuk data yang sudah ada sebelum apa pun berubah."
 }
