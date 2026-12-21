@@ -1469,7 +1469,7 @@ function OpsCard({
 }) {
   const result = buildOpsResult(ops, omzet, isBatch);
   return (
-    <Card className="mb-3">
+    <Card className="mutation-form mb-3">
       <div className="mb-2 font-serif text-[15px] font-semibold text-maroon-deep">{title}</div>
       {/* Old .ops-box (v18.16.9 L998-1003): the old app's navy blend
           is not used here — this is SOLID #1e293b. The cost rows,

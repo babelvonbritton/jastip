@@ -569,7 +569,7 @@ export default function OrdersScreen({
           ) : null}
 
           {filtered.length > 0 ? (
-            <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
+            <label data-mutation className="mt-3 flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
               <input
                 type="checkbox"
                 ref={(el) => {
@@ -644,7 +644,7 @@ export default function OrdersScreen({
               <AppIcon name="invoice" size={14} />
               Invoice
             </button>
-            <button type="button" onClick={() => setBulkArchiveOpen(true)} className={`${actionBtn} bg-ink text-white`}>
+            <button data-mutation type="button" onClick={() => setBulkArchiveOpen(true)} className={`${actionBtn} bg-ink text-white`}>
               <AppIcon name="archive" size={14} />
               Arsip
             </button>

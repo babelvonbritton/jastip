@@ -26,5 +26,6 @@
   "1.6.1": "Kartu Kapasitas Penyimpanan lama diganti Kapasitas Cloud: hanya tampil saat sinkronisasi cloud tersambung, berisi pemakaian asli database dan foto di Neon. Saat sinkronisasi mati, kartu tidak tampil sama sekali. Beranda juga kini punya penunjuk gulir ke bawah di atas navbar selama masih ada isi di bawahnya.",
   "1.6.2": "Kartu Kapasitas Cloud lebih ringkas: keterangan batas paket dihilangkan dan label database disederhanakan.",
   "1.6.3": "Kartu Kapasitas Cloud menampilkan waktu pengambilan data mengikuti zona waktu perangkat.",
-  "1.6.4": "Mode gelap diperbaiki menyeluruh: teks, tombol, chip, dan badge kini terbaca jelas di semua menu tanpa mengubah tampilan mode terang."
+  "1.6.4": "Mode gelap diperbaiki menyeluruh: teks, tombol, chip, dan badge kini terbaca jelas di semua menu tanpa mengubah tampilan mode terang.",
+  "1.6.5": "Mode hanya lihat kini benar-benar mode lihat: tombol ubah, hapus, pulihkan, dan folder disembunyikan, detail pesanan tidak bisa diedit, dan navbar merata tanpa ruang kosong bekas tombol tambah."
 }

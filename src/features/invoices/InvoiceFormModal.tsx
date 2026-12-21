@@ -405,9 +405,10 @@ export default function InvoiceFormModal({
 
   return (
     <Modal open={form !== null} onClose={onClose} title={title}>
-      <div className="space-y-3">
+      <div className="mutation-form space-y-3">
         <button
           type="button"
+          aria-expanded={allOpen}
           onClick={() =>
             setSections((current) => {
               const next = !Object.values(current).every(Boolean);
@@ -686,7 +687,7 @@ export default function InvoiceFormModal({
         ) : null}
 
         {showSplit ? (
-          <button
+          <button data-mutation
             type="button"
             id="ni-split-btn"
             onClick={() => void handleSplit()}
@@ -697,7 +698,7 @@ export default function InvoiceFormModal({
           </button>
         ) : null}
 
-        <button
+        <button data-mutation
           type="button"
           id="inv-save-btn"
           onClick={() => void handleSave()}

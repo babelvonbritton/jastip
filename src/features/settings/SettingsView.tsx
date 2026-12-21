@@ -23,6 +23,7 @@ import { PRIVACY_PAGE, TERMS_PAGE, type LegalPage } from "./legal";
 import RestoreSection from "./RestoreSection";
 import ErrorLogSection from "./ErrorLogSection";
 import SyncSection from "./SyncSection";
+import { useReadOnly } from "@/lib/sync/useReadOnly";
 
 const inputCls =
   "min-h-11 w-full rounded-lg border border-line bg-cream px-3 py-2 text-sm text-ink outline-none motion-safe:transition-all motion-safe:duration-150 focus:border-maroon focus:shadow-[0_0_0_3px_rgba(124,45,18,0.15)]";
@@ -123,6 +124,7 @@ export default function SettingsView({
   // Replays the one-time Beranda tour (v1.3.0) from Pengaturan.
   onReplayTour?: () => void;
 }) {
+  const readOnly = useReadOnly();
   const [view, setView] = useState<"main" | "privacy" | "terms">("main");
   // Update state (v1.0.4): the Settings entry is the persistent
   // place to update — it stays even after the banner is dismissed.
@@ -425,9 +427,11 @@ export default function SettingsView({
           <div className="mb-3 flex items-center gap-3">
             <button
               type="button"
-              aria-label="Upload logo toko"
-              onClick={() => logoInputRef.current?.click()}
-              className="flex h-[60px] w-[60px] shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-amber-brand bg-amber-pale text-amber-brand motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:border-maroon"
+              aria-label={readOnly ? "Logo toko" : "Upload logo toko"}
+              onClick={() => {
+                if (!readOnly) logoInputRef.current?.click();
+              }}
+              className={`flex h-[60px] w-[60px] shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-amber-brand bg-amber-pale text-amber-brand motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:border-maroon${readOnly ? " pointer-events-none" : ""}`}
             >
               {logo ? (
                 <img src={logo} alt="Logo toko" className="h-full w-full object-cover" />
@@ -436,7 +440,7 @@ export default function SettingsView({
               )}
             </button>
             <div className="flex flex-col gap-1">
-              <button
+              <button data-mutation
                 type="button"
                 onClick={() => logoInputRef.current?.click()}
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-cream px-3 py-1.5 text-xs font-semibold text-ink motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
@@ -445,7 +449,7 @@ export default function SettingsView({
                 {logo ? "Ganti Logo" : "Upload Logo"}
               </button>
               {logo ? (
-                <button
+                <button data-mutation
                   type="button"
                   onClick={() => setLogoConfirm(true)}
                   className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-[#dc2626] motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
@@ -474,6 +478,7 @@ export default function SettingsView({
               </label>
               <input
                 id="s-name"
+                disabled={readOnly}
                 className={inputCls}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -486,6 +491,7 @@ export default function SettingsView({
               </label>
               <input
                 id="s-wa"
+                disabled={readOnly}
                 className={inputCls}
                 value={wa}
                 onChange={(e) => setWa(e.target.value)}
@@ -499,6 +505,7 @@ export default function SettingsView({
               </label>
               <input
                 id="s-city"
+                disabled={readOnly}
                 className={inputCls}
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
@@ -511,6 +518,7 @@ export default function SettingsView({
               </label>
               <input
                 id="s-tag"
+                disabled={readOnly}
                 className={inputCls}
                 value={tag}
                 onChange={(e) => setTag(e.target.value)}
@@ -518,7 +526,7 @@ export default function SettingsView({
               />
             </div>
           </div>
-          <div className="mt-4 flex items-center gap-3">
+          <div data-mutation className="mt-4 flex items-center gap-3">
             <button
               type="button"
               onClick={() => void saveProfile()}
@@ -545,6 +553,7 @@ export default function SettingsView({
               </label>
               <input
                 id="s-kj"
+                disabled={readOnly}
                 type="number"
                 min={1}
                 className={inputCls}
@@ -558,6 +567,7 @@ export default function SettingsView({
               </label>
               <input
                 id="s-kb"
+                disabled={readOnly}
                 type="number"
                 min={1}
                 className={inputCls}
@@ -598,7 +608,7 @@ export default function SettingsView({
               {csvExporting ? "Mengexport..." : "Export CSV"}
             </button>
           </div>
-          <div className="mt-4 border-t border-line pt-4">
+          <div data-mutation className="mt-4 border-t border-line pt-4">
             <RestoreSection
               store={store}
               onRestored={async () => {
@@ -639,7 +649,7 @@ export default function SettingsView({
           </div>
         </Section>
 
-        <section className="mb-4 rounded-xl border border-amber-brand bg-amber-pale p-4 shadow-sm">
+        <section data-mutation className="mb-4 rounded-xl border border-amber-brand bg-amber-pale p-4 shadow-sm">
           <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-maroon-deep">
             <AppIcon name="warn" size={16} />
             Zona Bahaya

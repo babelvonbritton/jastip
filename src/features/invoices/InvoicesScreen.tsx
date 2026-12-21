@@ -604,7 +604,7 @@ export default function InvoicesScreen({
                   <AppIcon name="folder" size={15} className="shrink-0 text-amber-brand" />
                   <span className="truncate">{currentFolder?.name ?? "(terhapus)"}</span>
                 </span>
-                <button
+                <button data-mutation
                   type="button"
                   aria-label={`Opsi folder ${currentFolder?.name ?? ""}`}
                   onClick={() => currentFolder && setFolderMenu(currentFolder)}
@@ -635,7 +635,7 @@ export default function InvoicesScreen({
                         {folder.name}
                       </p>
                       <p className="mt-0.5 text-[11px] text-muted">{count} invoice</p>
-                      <button
+                      <button data-mutation
                         type="button"
                         aria-label={`Opsi folder ${folder.name}`}
                         onClick={(e) => {
@@ -649,7 +649,7 @@ export default function InvoicesScreen({
                     </div>
                   );
                 })}
-                <button
+                <button data-mutation
                   type="button"
                   onClick={() => {
                     setNewFolderName("");

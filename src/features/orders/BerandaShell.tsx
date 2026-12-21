@@ -242,7 +242,7 @@ export default function BerandaShell() {
       FadeMarquee): the provider wraps the whole shell. */}
     <MarqueeProvider>
       {readOnly ? (
-        <div className="pointer-events-none fixed inset-x-0 top-2 z-50 flex justify-center">
+        <div className="flex justify-center px-4 pt-[calc(env(safe-area-inset-top,0px)+8px)]">
           <span className="rounded-full bg-[#075985] px-3 py-1 text-xs font-bold text-white shadow">
             Mode hanya lihat
           </span>

@@ -106,7 +106,7 @@ export default function InvoiceCard({
                 <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
               </svg>
             </button>
-            <button
+            <button data-mutation
               type="button"
               aria-label={`Opsi folder invoice #INV${inv.invNo}`}
               onClick={onFolderMenu}
@@ -130,7 +130,7 @@ export default function InvoiceCard({
       </div>
       <div className="mt-2 space-y-1.5">
         {orders.length > 0 ? (
-          <button
+          <button data-mutation
             type="button"
             onClick={onStatus}
             className="flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-paper text-xs font-bold text-ink2 ring-1 ring-line motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:bg-amber-pale"

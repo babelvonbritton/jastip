@@ -114,7 +114,7 @@ export default function BuyerModal({
 
   return (
     <Modal open={form != null} onClose={onClose} title={form?.mode === "edit" ? "Edit Pembeli" : "Tambah Pembeli"}>
-      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
+      <form onSubmit={(e) => void handleSubmit(e)} className="mutation-form space-y-3">
         <div>
           <label className={labelCls} htmlFor="b-name">
             Nama Lengkap
@@ -178,7 +178,7 @@ export default function BuyerModal({
             autoComplete="off"
           />
         </div>
-        <button type="submit" disabled={saving} className={primaryBtn}>
+        <button data-mutation type="submit" disabled={saving} className={primaryBtn}>
           Simpan Pembeli
         </button>
       </form>

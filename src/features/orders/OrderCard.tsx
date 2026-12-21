@@ -210,7 +210,7 @@ export default function OrderCard({
     >
       <div className="flex gap-3">
         <div className="flex shrink-0 flex-col items-center gap-2">
-          <button
+          <button data-mutation
             type="button"
             role="checkbox"
             aria-checked={checked}
@@ -240,7 +240,7 @@ export default function OrderCard({
                 >
                   <img src={imgSrc} alt="" className="h-full w-full object-cover" />
                 </button>
-                <button
+                <button data-mutation
                   type="button"
                   aria-label="Hapus foto"
                   title="Hapus foto"
@@ -371,7 +371,7 @@ export default function OrderCard({
           Edit
         </button>
         {product ? (
-          <button
+          <button data-mutation
             type="button"
             onClick={() => onReorder(product)}
             className={`${btnSm} bg-violet-100 text-violet-800`}

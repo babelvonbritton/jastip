@@ -242,7 +242,7 @@ export default function ProductsView({
                   </div>
                 </div>
                 <div className="mt-2 flex gap-2" onClick={(e) => e.stopPropagation()}>
-                  <button
+                  <button data-mutation
                     type="button"
                     onClick={() => onReorder(p)}
                     className={`${btnSm} bg-maroon text-white`}
