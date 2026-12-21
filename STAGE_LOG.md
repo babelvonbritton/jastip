@@ -682,6 +682,16 @@ with circle/shadow hidden, zero console errors. Screenshots viewed
 Indonesian wave-nav note; apex HTTPS 200. Shu receives it through
 the user-controlled update banner (Perbarui/Nanti) as usual.
 
+## v1.5.0 — Cloud sync client, opt-in switch off by default (2026-12-21)
+- Sinkronisasi cloud section in Pengaturan per Rein's approved mockup: switch off (default every device) = zero /api calls, zero outbox, behavior identical to v1.4.3. Turning it on checks /api/config, Google login via the Worker, rejected states (not allowlisted / server disabled / offline) return the switch to off with a message and no data sent.
+- First enable: snapshot push of all local records + trash tombstones + images (SHA-256 dedupe, presigned upload, progress), ID blocks claimed per kind (invoice id + invNo included), then delta pull. Ongoing: Dexie-hook outbox capture only while on, debounced push, pull on open/foreground/online/manual, single-flight + Web Locks, idempotent mutations, conflict copies stored locally with badge + per-field diff review (Terapkan versi ini / Abaikan; read-only view-only), Aktivitas terakhir entries.
+- Shop settings (profile, kurs, ops, logo) sync as the shared settings record; profile preferences (dark mode, halaman awal, order sort, batch print mode, tour seen) travel per account via worker migration 0002_user_prefs + GET/PUT /api/prefs (own row only, read-only may change own prefs). Rein's requirement 2026-12-21.
+- Roles: super-admin Kelola akun + Catatan akses (name chips, email shown until first Google login, seeded super admins locked, revoke with confirmation). Read-only three layers: UI hides FAB/mutation actions + Mode hanya lihat chip, store rejects mutations, server 403; export/print/copy/download stay open; held outbox discard button.
+- Manual re-sync button in Beranda header left of the gear, only while on, dot badge for queue/conflicts. Restore-replace/wipe bumps server epoch; stale-epoch devices replace local data. Dexie v14 additive (outbox/conflicts/syncMeta/syncRev); backup ZIP unchanged. Legal text updated for the opt-in feature.
+- Worker: prefs endpoints + OAuth rejection redirect (sync_error) instead of bare JSON. Server still SYNC_ENABLED=false until Rein flips it; database stays empty until a user turns the switch on.
+- Verified: typecheck clean, site vitest 431/431, worker vitest 33/33, root build, Playwright smoke 14/14 at 390px (off = zero /api calls observed, login/rejected/active/read-only states, account management, 360px no overflow). Deploy run 50717941778 success (first attempt failed on a stale legal-text test fixture, fixed and re-pushed; v1.4.3 stayed live throughout).
+- Unproven until Rein flips SYNC_ENABLED=true and logs in for real: presigned browser upload to Neon Object Storage, session cookie in the installed PWA, first snapshot of Shu's real data.
+
 ## v1.4.3 — Arrived HC status + pipeline connectors (2026-12-20)
 
 Rein added "Arrived HC" to the old single-file app (v18.17.3) and
