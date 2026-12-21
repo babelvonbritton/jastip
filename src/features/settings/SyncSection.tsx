@@ -502,26 +502,41 @@ function AccountManagement() {
   const filteredAudit = audit.filter((entry) => {
     const q = auditQuery.trim().toLowerCase();
     if (!q) return true;
-    return `${chipName(entry.actor_name)} ${auditText(entry)}`
+    return `${chipName(entry.actor_name)} ${entry.actor_email ?? ""} ${entry.target_email ?? ""} ${auditText(entry)}`
       .toLowerCase()
       .includes(q);
   });
 
-  // One audit row, shared by the inline list and Lihat semua.
-  function auditRow(entry: AuditWire) {
+  // One audit row: inline stays chip-name only; Lihat semua adds
+  // the actor (and target) email as a muted secondary line.
+  function auditRow(entry: AuditWire, showEmail = false) {
+    const emails = showEmail
+      ? [entry.actor_email, entry.target_email].filter(
+          (email, i, all): email is string =>
+            Boolean(email) && all.indexOf(email) === i,
+        )
+      : [];
     return (
       <div
         key={entry.id}
         className="flex items-start gap-2.5 border-t border-line py-2 text-xs leading-relaxed text-ink2 first:border-t-0"
       >
         <NameChip name={chipName(entry.actor_name)} />
-        <span className="min-w-0 flex-1">{auditText(entry)}</span>
+        <span className="min-w-0 flex-1">
+          {auditText(entry)}
+          {emails.map((email, i) => (
+            <span key={email} className="block break-all text-[11px] leading-snug text-muted">
+              {i > 0 ? "\u2192 " : ""}
+              {email}
+            </span>
+          ))}
+        </span>
         <span className="shrink-0 text-muted">{formatWhen(entry.at)}</span>
       </div>
     );
   }
 
-  // Exports the audit trail as ZIP (JSON + CSV), name chips only.
+  // Exports the audit trail as ZIP (JSON + CSV), chip name + email.
   async function exportAudit() {
     if (auditExporting) return;
     setAuditExporting(true);
@@ -625,10 +640,10 @@ function AccountManagement() {
         ) : (
           <>
             <p className="mt-1 text-xs leading-relaxed text-muted">
-              {audit.length} catatan (maksimal 250 catatan atau 7 hari terakhir)
+              {audit.length} catatan (maksimal 500 catatan atau 7 hari terakhir)
               {audit.length > 5 ? ", menampilkan 5 terbaru" : ""}.
             </p>
-            {audit.slice(0, 5).map(auditRow)}
+            {audit.slice(0, 5).map((entry) => auditRow(entry))}
             <div className="mt-3 flex flex-wrap gap-2">
               {audit.length > 5 ? (
                 <button
@@ -659,7 +674,7 @@ function AccountManagement() {
         title="Catatan akses"
       >
         <p className="text-xs leading-relaxed text-muted">
-          Maksimal 250 catatan atau 7 hari terakhir, mana yang tercapai lebih dulu. Selebihnya terhapus otomatis.
+          Maksimal 500 catatan atau 7 hari terakhir, mana yang tercapai lebih dulu. Yang terlama terhapus otomatis.
         </p>
         <input
           type="search"
@@ -674,7 +689,7 @@ function AccountManagement() {
             Tidak ada catatan yang cocok.
           </p>
         ) : (
-          <div className="mt-1">{filteredAudit.map(auditRow)}</div>
+          <div className="mt-1">{filteredAudit.map((entry) => auditRow(entry, true))}</div>
         )}
       </Modal>
 

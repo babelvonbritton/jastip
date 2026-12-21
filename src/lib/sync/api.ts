@@ -124,7 +124,9 @@ export interface AuditWire {
   action: string;
   detail: Record<string, unknown>;
   actor_name: string | null;
+  actor_email: string | null;
   target_name: string | null;
+  target_email: string | null;
 }
 
 // Builds the API surface over an injectable fetch (tests stub it;

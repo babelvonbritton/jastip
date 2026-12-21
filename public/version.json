@@ -1,4 +1,4 @@
 {
-  "version": "1.6.8",
-  "notes": "Catatan akses dan Log Error kini dibatasi maksimal 250 catatan atau 7 hari terakhir, mana yang tercapai lebih dulu."
+  "version": "1.6.9",
+  "notes": "Catatan akses kini menyimpan maksimal 500 catatan atau 7 hari terakhir, yang terlama terhapus otomatis. Email akun tampil di Lihat semua catatan akses dan ikut dalam berkas export-nya."
 }
