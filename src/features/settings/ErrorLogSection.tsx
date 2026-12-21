@@ -45,7 +45,13 @@ export default function ErrorLogSection({
   }
 
   useEffect(() => {
-    void load();
+    let cancelled = false;
+    void store.listErrorLog().then((rows) => {
+      if (!cancelled) setEntries(rows);
+    });
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshKey]);
 
