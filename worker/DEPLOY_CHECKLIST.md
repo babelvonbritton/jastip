@@ -4,6 +4,17 @@ Nothing here is automated and nothing deploys until Rein walks this
 list. The live website is untouched by every step until the route is
 attached, and even then `SYNC_ENABLED=false` keeps sync dormant.
 
+## Running this on Windows / VS Code
+
+Yes — every command below runs in the VS Code integrated terminal on
+Windows. Requirements: Node.js LTS and Git installed. First `git pull`
+so `worker/` exists locally, then `cd worker` and `npm install` once.
+Commands are identical except environment variables: the bash form
+`DATABASE_URL='...' npm run migrate` does not work in PowerShell;
+use `$env:DATABASE_URL='...'; npm run migrate` there (or Git Bash,
+where the bash form works as written). `npx wrangler ...` is the same
+everywhere; `wrangler login` opens the browser for Cloudflare sign-in.
+
 ## 0. Prerequisites already prepared by Rein
 
 - Neon account (Shu's), project in Singapore, Object Storage enabled.
@@ -26,6 +37,8 @@ Versioned migrations, Ergane-style. From your own shell, with the
 cd worker
 DATABASE_URL='<direct connection string>' npm run migrate
 ```
+
+PowerShell: `$env:DATABASE_URL='<direct connection string>'; npm run migrate`
 
 Applies pending `migrations/*.sql` in order, each in a transaction,
 and records them in `schema_migrations`. Safe to re-run; already
@@ -81,6 +94,12 @@ Stage-0 unknowns that local tests cannot prove:
 Also confirm: non-allowlisted Google account gets 403; read-only
 account can pull but push returns 403; cron trigger appears in the
 dashboard (daily purge).
+
+Note (Rein, 2026-12-21): `SYNC_ENABLED=true` only arms the server.
+Each device has its own "Sinkronisasi cloud" switch in Pengaturan,
+**off by default**; the database stays empty (apart from account
+access seed rows) until the user turns the switch on themselves,
+which triggers Google login and the initial push of local data.
 
 ## 6. Rollback
 
