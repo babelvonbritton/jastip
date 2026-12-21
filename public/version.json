@@ -1,4 +1,4 @@
 {
-  "version": "1.5.1",
-  "notes": "Error kini selalu tercatat dan bisa didiagnosa: kegagalan sinkronisasi masuk Log Error dengan kode dan detail aman, dan setiap catatan punya tombol Salin detail. Profil toko bawaan perangkat kosong juga tidak akan menimpa profil toko yang sebenarnya saat sinkronisasi pertama diaktifkan. Nama chip akun kini bisa diubah super admin di Kelola akun."
+  "version": "1.5.2",
+  "notes": "Laporan error masuk Google kini menyertakan sebab persis dari Google, supaya kegagalan login mudah didiagnosa dan diperbaiki."
 }
