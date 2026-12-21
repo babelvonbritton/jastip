@@ -1,4 +1,4 @@
 {
-  "version": "1.5.2",
-  "notes": "Laporan error masuk Google kini menyertakan sebab persis dari Google, supaya kegagalan login mudah didiagnosa dan diperbaiki."
+  "version": "1.5.3",
+  "notes": "Waktu pada laporan error dan Log Error kini tampil mengikuti zona waktu perangkat, misalnya WIB. Data yang tersimpan tidak berubah."
 }
