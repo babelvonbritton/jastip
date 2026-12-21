@@ -124,6 +124,65 @@ html.dark {
   --color-accent: #fbbf24;
 }
 
+/* Dark-mode remap for hardcoded light utilities (v1.6.4 audit):
+   components accumulated Tailwind palette classes and arbitrary
+   hexes (bg-white, bg-red-50, text-[#065f46], pastel status
+   badges) that never followed the theme, so dark mode mixed
+   glaring light surfaces with dark-on-dark text (maroon text
+   #9a3412 on stone cards, green chip text on green-pale-dark,
+   white text on bright teal fills). Each light utility is
+   remapped to its dark counterpart here, in one place, instead
+   of editing hundreds of call sites; light mode is untouched.
+   Paper outputs are excluded — .paper-light subtrees keep the
+   exact light design. Pairs stay paired: a pastel badge bg and
+   its dark text both flip, so chips keep their hue. */
+html.dark .text-maroon:not(.paper-light *),
+html.dark .text-\[\#431407\]:not(.paper-light *) { color: #fdba74; }
+html.dark .text-red-600:not(.paper-light *),
+html.dark .text-\[\#991b1b\]:not(.paper-light *),
+html.dark .text-\[\#b91c1c\]:not(.paper-light *),
+html.dark .text-\[\#dc2626\]:not(.paper-light *) { color: #fca5a5; }
+html.dark .text-\[\#065f46\]:not(.paper-light *),
+html.dark .text-\[\#059669\]:not(.paper-light *) { color: #6ee7b7; }
+html.dark .text-\[\#0d9488\]:not(.paper-light *),
+html.dark .text-\[\#0f766e\]:not(.paper-light *) { color: #5eead4; }
+html.dark .text-\[\#0284c7\]:not(.paper-light *),
+html.dark .text-\[\#075985\]:not(.paper-light *) { color: #7dd3fc; }
+html.dark .text-\[\#92400e\]:not(.paper-light *),
+html.dark .text-\[\#713f12\]:not(.paper-light *) { color: #fcd34d; }
+html.dark .text-\[\#6b7280\]:not(.paper-light *) { color: #a8a29e; }
+html.dark .text-\[\#111827\]:not(.paper-light *) { color: #fafaf9; }
+html.dark .text-\[\#475569\]:not(.paper-light *) { color: #cbd5e1; }
+html.dark .text-\[\#7c3aed\]:not(.paper-light *),
+html.dark .text-\[\#5b21b6\]:not(.paper-light *),
+html.dark .text-violet-800:not(.paper-light *) { color: #c4b5fd; }
+html.dark .text-\[\#9d174d\]:not(.paper-light *) { color: #f9a8d4; }
+html.dark .bg-white:not(.paper-light *),
+html.dark .bg-\[\#fffcf5\]:not(.paper-light *),
+html.dark .bg-\[\#fdfbfb\]:not(.paper-light *) { background-color: var(--color-cream); }
+html.dark .bg-red-50:not(.paper-light *),
+html.dark .bg-\[\#fee2e2\]:not(.paper-light *),
+html.dark .bg-\[\#fef2f2\]:not(.paper-light *) { background-color: #450a0a; }
+html.dark .bg-\[\#fef3c7\]:not(.paper-light *),
+html.dark .bg-\[\#fffbeb\]:not(.paper-light *),
+html.dark .bg-\[\#fef9c3\]:not(.paper-light *) { background-color: #451a03; }
+html.dark .bg-\[\#d1fae5\]:not(.paper-light *) { background-color: #064e3b; }
+html.dark .bg-\[\#ccfbf1\]:not(.paper-light *),
+html.dark .bg-\[\#f0fdfa\]:not(.paper-light *) { background-color: #134e4a; }
+html.dark .bg-\[\#e0f2fe\]:not(.paper-light *) { background-color: #082f49; }
+html.dark .bg-\[\#f1f5f9\]:not(.paper-light *) { background-color: #1e293b; }
+html.dark .bg-\[\#f5f3ff\]:not(.paper-light *),
+html.dark .bg-\[\#ede9fe\]:not(.paper-light *),
+html.dark .bg-violet-100:not(.paper-light *) { background-color: #2e1065; }
+html.dark .bg-\[\#fce7f3\]:not(.paper-light *) { background-color: #500724; }
+html.dark .border-\[\#fecaca\]:not(.paper-light *) { border-color: #7f1d1d; }
+html.dark .border-\[\#e7e0d4\]:not(.paper-light *) { border-color: var(--color-line); }
+/* Filled brand surfaces keep a deep fill in dark so white labels
+   stay readable; the light brand tokens are for text on dark. */
+html.dark .bg-teal-brand:not(.paper-light *) { background-color: #0f766e; }
+html.dark .bg-amber:not(.paper-light *) { background-color: #b45309; }
+html.dark .fab { background: #0f766e; }
+
 /* Paper outputs (invoice preview/print, batch JPG) always render
    the LIGHT invoice design, never the site theme (v1.0.10: the
    papers followed dark mode — they use theme classes, not fixed hex
