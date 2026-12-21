@@ -1,0 +1,225 @@
+import { describe, expect, it } from "vitest";
+import { item, makeHarness, jsonOf } from "./helpers";
+
+describe("push/pull", () => {
+  it("round-trips a record between two devices", async () => {
+    const h = await makeHarness();
+    const a = await h.seedSession("shu@example.com", "super_admin");
+    const b = await h.seedSession("rein@example.com", "super_admin");
+    const push = await h.push(a, "device-a", 1, [item()]);
+    expect(push.status).toBe(200);
+    const body = await jsonOf(push);
+    expect(body.results[0].status).toBe("applied");
+    expect(body.results[0].rev).toBe(1);
+
+    const pulled = await h.pull(b);
+    const records = pulled.records as Record<string, unknown>[];
+    expect(records).toHaveLength(1);
+    expect((records[0].payload as Record<string, unknown>).code).toBe("AAA");
+    expect(pulled.next_cursor).toBe(body.results[0].server_seq);
+
+    const again = await h.pull(b, pulled.next_cursor as number);
+    expect(again.records).toHaveLength(0);
+  });
+
+  it("dedupes an idempotent re-push by client_mutation_id", async () => {
+    const h = await makeHarness();
+    const a = await h.seedSession("shu@example.com", "super_admin");
+    const it1 = item();
+    await h.push(a, "device-a", 1, [it1]);
+    const retry = await h.push(a, "device-a", 1, [it1]);
+    const body = await jsonOf(retry);
+    expect(body.results[0].status).toBe("duplicate");
+    expect(body.results[0].rev).toBe(1);
+    const pulled = await h.pull(a);
+    expect(pulled.records).toHaveLength(1);
+  });
+
+  it("rejects read-only push with 403 but allows pull", async () => {
+    const h = await makeHarness();
+    const ro = await h.seedSession("helper@example.com", "read_only");
+    const push = await h.push(ro, "device-ro", 1, [item()]);
+    expect(push.status).toBe(403);
+    expect((await jsonOf(push)).error).toBe("read_only");
+    const pulled = await h.pull(ro);
+    expect(pulled.records).toHaveLength(0);
+  });
+
+  it("rejects a stale-epoch push with 409", async () => {
+    const h = await makeHarness();
+    const a = await h.seedSession("shu@example.com", "super_admin");
+    const bump = await h.call("POST", "/api/sync/epoch", { cookie: a, body: {} });
+    expect((await jsonOf(bump)).epoch).toBe(2);
+    const stale = await h.push(a, "device-a", 1, [item()]);
+    expect(stale.status).toBe(409);
+    expect((await jsonOf(stale)).epoch).toBe(2);
+    const fresh = await h.push(a, "device-a", 2, [item()]);
+    expect(fresh.status).toBe(200);
+  });
+});
+
+describe("conflicts", () => {
+  it("keeps the loser as a conflict copy on concurrent edits", async () => {
+    const h = await makeHarness();
+    const a = await h.seedSession("shu@example.com", "super_admin");
+    const b = await h.seedSession("rein@example.com", "super_admin");
+    await h.push(a, "device-a", 1, [item({ updated_at: "2026-12-21T01:00:00.000Z" })]);
+    const editA = item({
+      base_rev: 1,
+      updated_at: "2026-12-21T02:00:00.000Z",
+      payload: { id: 1, code: "FROM-A" },
+    });
+    const editB = item({
+      base_rev: 1,
+      updated_at: "2026-12-21T03:00:00.000Z",
+      payload: { id: 1, code: "FROM-B" },
+    });
+    const first = await jsonOf(await h.push(a, "device-a", 1, [editA]));
+    expect(first.results[0].status).toBe("applied");
+    const second = await jsonOf(await h.push(b, "device-b", 1, [editB]));
+    expect(second.results[0].status).toBe("conflict_won");
+
+    const pulled = await h.pull(a);
+    const records = pulled.records as Record<string, unknown>[];
+    expect((records[0].payload as Record<string, unknown>).code).toBe("FROM-B");
+    const conflicts = pulled.conflicts as Record<string, unknown>[];
+    expect(conflicts).toHaveLength(1);
+    expect((conflicts[0].losing_payload as Record<string, unknown>).code).toBe("FROM-A");
+    expect(conflicts[0].loser_name).toBe("shu");
+    expect(conflicts[0].loser_email).toBeUndefined();
+    expect(records[0].updated_by_name).toBe("rein");
+    expect(records[0].updated_by).toBeUndefined();
+  });
+
+  it("newer updatedAt wins even when it arrives first", async () => {
+    const h = await makeHarness();
+    const a = await h.seedSession("shu@example.com", "super_admin");
+    const b = await h.seedSession("rein@example.com", "super_admin");
+    await h.push(a, "device-a", 1, [item({ updated_at: "2026-12-21T01:00:00.000Z" })]);
+    await h.push(b, "device-b", 1, [
+      item({ base_rev: 1, updated_at: "2026-12-21T05:00:00.000Z", payload: { id: 1, code: "NEWER" } }),
+    ]);
+    const late = await jsonOf(await h.push(a, "device-a", 1, [
+        item({ base_rev: 1, updated_at: "2026-12-21T04:00:00.000Z", payload: { id: 1, code: "OLDER" } }),
+      ])
+    );
+    expect(late.results[0].status).toBe("conflict_lost");
+    const pulled = await h.pull(a);
+    const records = pulled.records as Record<string, unknown>[];
+    expect((records[0].payload as Record<string, unknown>).code).toBe("NEWER");
+    const conflicts = pulled.conflicts as Record<string, unknown>[];
+    expect((conflicts[0].losing_payload as Record<string, unknown>).code).toBe("OLDER");
+  });
+
+  it("clamps a far-future client clock", async () => {
+    const h = await makeHarness();
+    const a = await h.seedSession("shu@example.com", "super_admin");
+    const b = await h.seedSession("rein@example.com", "super_admin");
+    await h.push(a, "device-a", 1, [item({ updated_at: "2026-12-21T01:00:00.000Z" })]);
+    await h.push(a, "device-a", 1, [
+      item({ base_rev: 1, updated_at: "2030-01-01T00:00:00.000Z", payload: { id: 1, code: "FUTURE" } }),
+    ]);
+    const pulled = await h.pull(b);
+    const records = pulled.records as Record<string, unknown>[];
+    const stored = new Date(String(records[0].updated_at)).getTime();
+    expect(stored).toBeLessThanOrEqual(Date.parse("2026-12-21T00:05:00.000Z"));
+  });
+
+  it("delete-vs-edit conflict copy can be applied to resurrect", async () => {
+    const h = await makeHarness();
+    const a = await h.seedSession("shu@example.com", "super_admin");
+    const b = await h.seedSession("rein@example.com", "super_admin");
+    await h.push(a, "device-a", 1, [item({ updated_at: "2026-12-21T01:00:00.000Z" })]);
+    await h.push(b, "device-b", 1, [
+      item({ base_rev: 1, updated_at: "2026-12-21T03:00:00.000Z", deleted: true, payload: { id: 1, code: "AAA" } }),
+    ]);
+    const edit = await jsonOf(await h.push(a, "device-a", 1, [
+        item({ base_rev: 1, updated_at: "2026-12-21T02:00:00.000Z", payload: { id: 1, code: "EDITED" } }),
+      ])
+    );
+    expect(edit.results[0].status).toBe("conflict_lost");
+
+    const resolve = await h.call("POST", `/api/conflicts/${edit.results[0].conflict_id}/resolve`, {
+      cookie: a,
+      body: { action: "apply" },
+    });
+    expect(resolve.status).toBe(200);
+    const pulled = await h.pull(b);
+    const records = pulled.records as Record<string, unknown>[];
+    expect(records[0].deleted).toBe(false);
+    expect((records[0].payload as Record<string, unknown>).code).toBe("EDITED");
+    const conflicts = pulled.conflicts as Record<string, unknown>[];
+    expect(conflicts[0].resolution).toBe("applied");
+  });
+
+  it("read-only can view conflicts but not resolve them", async () => {
+    const h = await makeHarness();
+    const a = await h.seedSession("shu@example.com", "super_admin");
+    const ro = await h.seedSession("helper@example.com", "read_only");
+    await h.push(a, "device-a", 1, [item({ updated_at: "2026-12-21T01:00:00.000Z" })]);
+    await h.push(a, "device-a", 1, [
+      item({ base_rev: 0, updated_at: "2026-12-21T00:30:00.000Z", payload: { id: 1, code: "OLD" } }),
+    ]);
+    const list = await h.call("GET", "/api/conflicts?unresolved=1", { cookie: ro });
+    expect(list.status).toBe(200);
+    const conflicts = (await jsonOf(list)).conflicts as Record<string, unknown>[];
+    expect(conflicts).toHaveLength(1);
+    const resolve = await h.call("POST", `/api/conflicts/${conflicts[0].id}/resolve`, {
+      cookie: ro,
+      body: { action: "dismiss" },
+    });
+    expect(resolve.status).toBe(403);
+  });
+});
+
+describe("id blocks", () => {
+  it("allocates non-overlapping blocks and stays above pushed ids", async () => {
+    const h = await makeHarness();
+    const a = await h.seedSession("shu@example.com", "super_admin");
+    const b = await h.seedSession("rein@example.com", "super_admin");
+    await h.push(a, "device-a", 1, [item({ id: 5000, payload: { id: 5000 } })]);
+    const alloc = async (cookie: string, device: string) =>
+      jsonOf(
+        await h.call("POST", "/api/sync/id-blocks", {
+          cookie,
+          body: { kind: "order", device_id: device },
+        }),
+      );
+    const first = await alloc(a, "device-a");
+    const second = await alloc(b, "device-b");
+    expect(first.range_start).toBeGreaterThan(5000);
+    expect(second.range_start).toBe(first.range_end + 1);
+    const inv = await jsonOf(
+      await h.call("POST", "/api/sync/id-blocks", {
+        cookie: a,
+        body: { kind: "invoice_no", device_id: "device-a" },
+      }),
+    );
+    expect(inv.range_start).toBe(1);
+  });
+});
+
+describe("images", () => {
+  it("presigns upload once, dedupes by hash, read-only gets download only", async () => {
+    const h = await makeHarness();
+    const a = await h.seedSession("shu@example.com", "super_admin");
+    const ro = await h.seedSession("helper@example.com", "read_only");
+    const hash = "a".repeat(64);
+    const first = await jsonOf(await h.call("POST", "/api/images/presign", { cookie: a, body: { hash, bytes: 123 } })
+    );
+    expect(first.exists).toBe(false);
+    expect(first.upload_url).toContain("X-Amz-Signature=");
+    expect(first.upload_url).toContain(`byshu-images/images/${hash}`);
+    const second = await jsonOf(await h.call("POST", "/api/images/presign", { cookie: a, body: { hash, bytes: 123 } })
+    );
+    expect(second.exists).toBe(true);
+    const roUpload = await h.call("POST", "/api/images/presign", {
+      cookie: ro,
+      body: { hash: "b".repeat(64) },
+    });
+    expect(roUpload.status).toBe(403);
+    const download = await h.call("GET", `/api/images/${hash}/url`, { cookie: ro });
+    expect(download.status).toBe(200);
+    expect((await jsonOf(download)).download_url).toContain("X-Amz-Signature=");
+  });
+});

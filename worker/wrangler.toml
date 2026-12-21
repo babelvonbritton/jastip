@@ -1,0 +1,23 @@
+name = "byshu-sync"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+# Route is attached by Rein at deploy time (see DEPLOY_CHECKLIST.md):
+# the ByShu custom domain, path /api/* — the domain name stays out of git.
+# routes = [{ pattern = "<domain>/api/*", zone_name = "<domain>" }]
+
+[vars]
+SYNC_ENABLED = "false"
+SUPER_ADMIN_EMAILS = "adminjastipshuri@gmail.com,alzamakbar2510@gmail.com"
+GOOGLE_CLIENT_ID = "653545428376-2ottp4ndlneb23g9skodg5crec43p119.apps.googleusercontent.com"
+AWS_ENDPOINT_URL_S3 = "https://br-steep-hill-bi5b7ugn.storage.c-5.ap-southeast-1.aws.neon.tech"
+AWS_REGION = "ap-southeast-1"
+S3_BUCKET = "uploads"
+ID_BLOCK_SIZE = "1000"
+
+# Secrets (wrangler secret put, never in this file):
+#   DATABASE_URL, GOOGLE_CLIENT_SECRET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
+
+[triggers]
+crons = ["17 19 * * *"]
