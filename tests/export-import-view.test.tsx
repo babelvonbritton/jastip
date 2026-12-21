@@ -49,6 +49,12 @@ describe("Export/Import buttons", () => {
     expect(importBtn.textContent).toContain("Import");
     expect(exportBtn.hasAttribute("data-mutation")).toBe(false);
     expect(importBtn.hasAttribute("data-mutation")).toBe(true);
+    expect(exportBtn.querySelector("polyline")?.getAttribute("points")).toBe(
+      "8 17 12 21 16 17",
+    );
+    expect(importBtn.querySelector("polyline")?.getAttribute("points")).toBe(
+      "16 16 12 12 8 16",
+    );
   });
 
   it("Produk menu shows Export + Import, Import hidden from read-only", async () => {

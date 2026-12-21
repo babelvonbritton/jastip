@@ -422,7 +422,7 @@ function OrderFormInner({
   async function onPhotoFile(file: File | undefined) {
     if (!file) return;
     if (file.size > ORDER_PHOTO_MAX_BYTES) {
-      toast("Ukuran foto maks 4MB!");
+      toast("Ukuran foto maks 25MB!");
       if (fileRef.current) fileRef.current.value = "";
       return;
     }
