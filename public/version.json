@@ -1,4 +1,4 @@
 {
-  "version": "1.5.0",
-  "notes": "Sinkronisasi cloud kini tersedia di Pengaturan, mati secara default: tidak ada yang berubah sampai kamu menyalakannya sendiri dan masuk dengan Google. Sesudah aktif, data dan preferensi profil tersinkron antar perangkat."
+  "version": "1.5.1",
+  "notes": "Error kini selalu tercatat dan bisa didiagnosa: kegagalan sinkronisasi masuk Log Error dengan kode dan detail aman, dan setiap catatan punya tombol Salin detail. Profil toko bawaan perangkat kosong juga tidak akan menimpa profil toko yang sebenarnya saat sinkronisasi pertama diaktifkan."
 }
