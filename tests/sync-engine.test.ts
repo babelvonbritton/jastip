@@ -386,6 +386,34 @@ describe("sync engine", () => {
     );
   });
 
+  it("image upload survives a receiver-sensitive fetch", async () => {
+    const server = new FakeServer();
+    const receiverSensitive = function (
+      this: unknown,
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ): Promise<Response> {
+      if (this !== undefined && this !== globalThis) {
+        throw new TypeError("Illegal invocation");
+      }
+      return server.fetch(input, init);
+    };
+    const db = await freshDb();
+    await db.meta.put(META as never, "meta");
+    await db.orders.put({
+      id: 1,
+      name: "Pesanan Bergambar",
+      status: "ORDERED",
+      updatedAt: "2026-12-20T00:00:00.000Z",
+      img: "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+    } as never);
+    const engine = new SyncEngine(receiverSensitive as typeof fetch);
+    await engine.init(db);
+    await engine.enable();
+    expect(engine.getState().phase).toBe("on");
+    expect(server.images.size).toBe(1);
+  });
+
   it("chip name override wins over Google name and email fallback", () => {
     expect(chipName("Shu", "admin@example.com", "Admin")).toBe("Admin");
     expect(chipName("Rein", "rein@example.com", "tech support")).toBe(

@@ -143,8 +143,8 @@ export class SyncEngine {
   onDataChanged: (() => void) | null = null;
 
   constructor(fetchImpl: FetchImpl = fetch) {
-    this.fetchImpl = fetchImpl;
-    this.api = createSyncApi(fetchImpl);
+    this.fetchImpl = (input, init) => fetchImpl(input, init);
+    this.api = createSyncApi(this.fetchImpl);
   }
 
   getState(): SyncState {

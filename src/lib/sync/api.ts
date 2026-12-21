@@ -117,7 +117,9 @@ export interface AuditWire {
 
 // Builds the API surface over an injectable fetch (tests stub it;
 // production uses the page fetch).
-export function createSyncApi(fetchImpl: FetchImpl = fetch) {
+export function createSyncApi(
+  fetchImpl: FetchImpl = (input, init) => fetch(input, init),
+) {
   return {
     config: () =>
       request<{ enabled: boolean; version: number }>(fetchImpl, "GET", "/api/config"),
