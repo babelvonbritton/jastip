@@ -110,6 +110,16 @@ export type SyncPhase =
   | "on"
   | "error";
 
+// The last sync failure, kept in state so the settings section can
+// offer the same copyable diagnostic block as the error log.
+export interface SyncLastError {
+  at: string;
+  code: string;
+  operation: string;
+  errorName: string;
+  detail: string;
+}
+
 export interface SyncState {
   phase: SyncPhase;
   account: SyncAccount | null;
@@ -118,6 +128,7 @@ export interface SyncState {
   conflictCount: number;
   message: string | null;
   progress: { label: string; done: number; total: number } | null;
+  lastError: SyncLastError | null;
 }
 
 export const INITIAL_SYNC_STATE: SyncState = {
@@ -128,4 +139,5 @@ export const INITIAL_SYNC_STATE: SyncState = {
   conflictCount: 0,
   message: null,
   progress: null,
+  lastError: null,
 };

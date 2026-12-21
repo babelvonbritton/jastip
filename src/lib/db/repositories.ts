@@ -174,9 +174,14 @@ export function normalizeFolder(raw: Record<string, unknown>): InvoiceFolder {
 
 export function normalizeMeta(raw: Record<string, unknown> | undefined): MetaRecord {
   const settings = (raw?.settings ?? {}) as Record<string, unknown>;
+  const stamp = raw?.settingsUpdatedAt;
   return {
     ...DEFAULT_META,
     ...(raw as object),
+    settingsUpdatedAt:
+      typeof stamp === "string" && !Number.isNaN(Date.parse(stamp))
+        ? stamp
+        : undefined,
     settings: {
       ...DEFAULT_META.settings,
       ...(settings as object),

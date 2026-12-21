@@ -274,6 +274,11 @@ export type OrderSortMode =
 
 export interface MetaRecord {
   settings: AppSettings;
+  // Real last-edit time of the shop settings (profile/kurs/ops/logo),
+  // stamped on save; sync uses it for last-write-wins so a factory
+  // default profile can never overwrite a real one. Absent on
+  // legacy devices that customized settings before v1.5.1.
+  settingsUpdatedAt?: string;
   logoData: string;
   nextOrderId: number;
   nextInvId: number;

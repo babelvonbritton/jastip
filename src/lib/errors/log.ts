@@ -18,6 +18,11 @@ export interface ErrorLogEntry {
   /** The thrown error's name only (e.g. "VersionError") — never its
       message, which may carry user data. */
   errorName: string;
+  /** Safe diagnostics only (HTTP status, server error code, endpoint
+      path, operation context). Never user data, emails, tokens, or
+      raw messages. Non-indexed, so no Dexie version bump is needed
+      to add it to existing rows. */
+  detail?: string;
 }
 
 export const ERROR_LOG_RETENTION_DAYS = 7;
@@ -66,11 +71,23 @@ export class DexieErrorLogRepository implements ErrorLogRepository {
 
 // Records one failure. Never throws: a failing log must not break
 // the operation that is already failing.
+// Strips anything that could identify a person or a session from a
+// diagnostic string before it is stored or copied: emails, bearer
+// tokens, and long hex/base64 blobs never belong in the log.
+export function sanitizeDetail(detail: string): string {
+  return detail
+    .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[email]")
+    .replace(/bearer\s+\S+/gi, "bearer [token]")
+    .replace(/\b[a-f0-9]{32,}\b/gi, "[hash]")
+    .slice(0, 300);
+}
+
 export async function reportError(
   repo: ErrorLogRepository,
   code: ErrorCode,
   operation: string,
   error?: unknown,
+  detail?: string,
 ): Promise<void> {
   try {
     const errorName =
@@ -84,6 +101,7 @@ export async function reportError(
       code,
       operation,
       errorName,
+      ...(detail ? { detail: sanitizeDetail(detail) } : {}),
     });
   } catch {
     // The log itself failed; the original error still propagates.
