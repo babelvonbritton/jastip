@@ -422,7 +422,7 @@ describe("SettingsView", () => {
     fireEvent.click(screen.getByText("Kebijakan Privasi"));
     await waitFor(() =>
       expect(
-        screen.getByText(/Aplikasi ini menyimpan semua data di perangkatmu sendiri/),
+        screen.getByText(/Sinkronisasi cloud bersifat pilihan dan mati secara default/),
       ).toBeTruthy(),
     );
     fireEvent.click(screen.getByText("Kembali ke Setting"));
