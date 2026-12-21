@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Modal from "@/components/Modal";
+import EmptyState from "@/components/EmptyState";
 import { AppIcon } from "@/components/icons";
 import { PAGE_SIZE } from "@/lib/orders/filters";
 import { itemSell, rp } from "@/lib/orders/money";
@@ -218,13 +219,13 @@ export default function ArchiveView({
         {archived === null ? (
           <p className="py-10 text-center text-sm text-muted">Memuat...</p>
         ) : count === 0 ? (
-          <div className="rounded-xl border border-line bg-cream px-4 py-10 text-center shadow-sm">
-            <AppIcon name="archive" size={28} className="mx-auto text-muted" />
-            <p className="mt-2 font-bold text-maroon-deep">Belum ada pesanan terarsip.</p>
-            <p className="mt-1 text-sm text-muted">
-              Pesanan yang diarsipkan akan muncul di sini dan bisa dikembalikan kapan saja.
-            </p>
-          </div>
+          <EmptyState
+            card
+            icon="archive"
+            iconSize={28}
+            title="Belum ada pesanan terarsip."
+            sub="Pesanan yang diarsipkan akan muncul di sini dan bisa dikembalikan kapan saja."
+          />
         ) : (
           <>
             <ul className="space-y-2">

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Lightbox from "@/components/Lightbox";
+import EmptyState from "@/components/EmptyState";
 import Modal from "@/components/Modal";
 import { FadeMarquee } from "@/components/FadeMarquee";
 import { AppIcon } from "@/components/icons";
@@ -202,13 +203,7 @@ export default function ProductsView({
 
       <div id="products-list" className="mt-2">
         {visible.length === 0 ? (
-          <div className="py-10 text-center text-muted">
-            <p aria-hidden="true">
-              <AppIcon name="package" size={32} />
-            </p>
-            <p className="mt-2 font-bold text-ink2">Belum ada produk</p>
-            <p className="mt-1 text-sm">Tap + untuk tambah produk baru</p>
-          </div>
+          <EmptyState icon="package" title="Belum ada produk" sub="Tap + untuk tambah produk baru" />
         ) : (
           visible.map((p) => {
             const price = productPriceRp(p, kursJual);

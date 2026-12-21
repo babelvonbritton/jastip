@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Modal from "@/components/Modal";
+import EmptyState from "@/components/EmptyState";
 import { FadeMarquee } from "@/components/FadeMarquee";
 import { AppIcon } from "@/components/icons";
 import { ScrollHint, useScrollEdges } from "@/components/ScrollHint";
@@ -191,12 +192,7 @@ export default function CustomersView({
 
       <div id="customers-tab-list" className="mt-2">
         {visible.length === 0 ? (
-          <div className="py-10 text-center text-muted">
-            <p aria-hidden="true">
-              <AppIcon name="user" size={32} />
-            </p>
-            <p className="mt-2 font-bold text-ink2">Belum ada data customer</p>
-          </div>
+          <EmptyState icon="user" title="Belum ada data customer" />
         ) : (
           visible.map((b) => {
             const c = counts.get(b.id) ?? { orders: 0, invoices: 0 };
