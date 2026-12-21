@@ -11,8 +11,17 @@ import { AppIcon } from "@/components/icons";
 import { toast } from "@/lib/toast";
 import { syncEngine, kindLabel } from "@/lib/sync/engine";
 import { useSyncState } from "@/lib/sync/useSyncState";
-import { syncErrorMessage, type AccountWire, type AuditWire } from "@/lib/sync/api";
-import { copyText, formatDiagnostic } from "@/lib/errors/diagnostics";
+import {
+  syncErrorMessage,
+  type AccountWire,
+  type AuditWire,
+  type UsageWire,
+} from "@/lib/sync/api";
+import {
+  copyText,
+  formatDiagnostic,
+  formatDisplayTime,
+} from "@/lib/errors/diagnostics";
 import type { SyncConflictEntry, SyncRole } from "@/lib/sync/types";
 
 const btn =
@@ -265,6 +274,10 @@ export default function SyncSection({
         ) : null}
       </section>
 
+      {state.account && state.phase !== "off" && state.phase !== "needs-login" ? (
+        <CloudUsageCard refreshKey={state.lastSyncAt} />
+      ) : null}
+
       {state.account?.role === "super_admin" && state.phase !== "off" ? (
         <AccountManagement />
       ) : null}
@@ -276,6 +289,201 @@ export default function SyncSection({
         onRefresh={onRefresh}
       />
     </>
+  );
+}
+
+
+// Neon Free plan limits, labeled as such in the card; the used
+// figures always come measured from GET /api/usage.
+const DB_LIMIT_BYTES = 1024 * 1024 * 1024;
+const IMAGE_LIMIT_BYTES = 5 * 1024 * 1024 * 1024;
+
+const KIND_LABELS: Record<string, string> = {
+  order: "Pesanan",
+  buyer: "Customer",
+  product: "Produk",
+  invoice: "Invoice",
+  folder: "Folder",
+  settings: "Pengaturan toko",
+};
+
+// Human byte size for measured figures (binary units, id-ID digits).
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB"];
+  let value = bytes / 1024;
+  let unit = units[0];
+  for (const next of units.slice(1)) {
+    if (value < 1024) break;
+    value /= 1024;
+    unit = next;
+  }
+  return `${value.toLocaleString("id-ID", { maximumFractionDigits: 2 })} ${unit}`;
+}
+
+function UsageBar({
+  label,
+  usedBytes,
+  limitBytes,
+  limitLabel,
+}: {
+  label: string;
+  usedBytes: number;
+  limitBytes: number;
+  limitLabel: string;
+}) {
+  const percent = Math.min(100, (usedBytes / limitBytes) * 100);
+  return (
+    <div className="mt-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-xs font-semibold text-ink2">{label}</span>
+        <span className="text-xs text-muted">
+          {formatBytes(usedBytes)} dari {limitLabel} ·{" "}
+          {percent.toLocaleString("id-ID", { maximumFractionDigits: 1 })}%
+        </span>
+      </div>
+      <div
+        className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-line"
+        role="progressbar"
+        aria-valuenow={Math.round(percent)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={label}
+      >
+        <div
+          className="h-full rounded-full bg-maroon motion-safe:transition-all motion-safe:duration-300"
+          style={{
+            width: `${percent}%`,
+            backgroundColor: percent > 80 ? "#ef4444" : undefined,
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+// Real Neon usage card, rendered only while connected (switch on
+// and logged in). Figures are fetched fresh on mount and after each
+// sync; a failed fetch shows the error with a copyable diagnostic
+// and marks any older figures with their fetch time, never passing
+// them off as current.
+export function CloudUsageCard({
+  refreshKey,
+}: {
+  refreshKey: string | null;
+}) {
+  const [usage, setUsage] = useState<UsageWire | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [errorDiagnostic, setErrorDiagnostic] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const fresh = await syncEngine.fetchUsage();
+      setUsage(fresh);
+      setError(null);
+      setErrorDiagnostic(null);
+    } catch (err) {
+      syncEngine.reportFailure("SYNC_USAGE", "sync.usage", err);
+      setError(syncErrorMessage(err, "SYNC_USAGE"));
+      setErrorDiagnostic(
+        formatDiagnostic({
+          at: new Date().toISOString(),
+          code: "SYNC_USAGE",
+          operation: "sync.usage",
+          errorName: err instanceof Error ? err.name : "Error",
+          detail: syncEngine.getState().lastError?.detail,
+        }),
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load, refreshKey]);
+
+  const tombstones = usage?.records.reduce((sum, r) => sum + r.tombstone, 0) ?? 0;
+
+  return (
+    <section className="mb-4 rounded-xl border border-line bg-cream p-4 shadow-sm">
+      <h2 className="flex items-center gap-2 text-sm font-bold text-maroon-deep">
+        <AppIcon name="package" size={16} />
+        Kapasitas Cloud
+      </h2>
+      {error ? (
+        <div className={note}>
+          <p>{error}</p>
+          {errorDiagnostic ? (
+            <CopyDiagnosticButton diagnostic={errorDiagnostic} />
+          ) : null}
+          <button
+            type="button"
+            className="ml-2 mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-2 text-xs font-semibold text-maroon motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+            onClick={() => void load()}
+          >
+            <AppIcon name="refresh" size={14} />
+            Coba lagi
+          </button>
+        </div>
+      ) : null}
+      {usage ? (
+        <>
+          {error ? (
+            <p className="mt-2 text-xs text-muted">
+              Angka di bawah dari pengambilan terakhir,{" "}
+              {formatDisplayTime(usage.fetched_at)}.
+            </p>
+          ) : null}
+          {usage.db_bytes !== null ? (
+            <UsageBar
+              label="Database Neon"
+              usedBytes={usage.db_bytes}
+              limitBytes={DB_LIMIT_BYTES}
+              limitLabel="1 GB"
+            />
+          ) : null}
+          {usage.image_bytes !== null ? (
+            <UsageBar
+              label={`Foto (${usage.image_count.toLocaleString("id-ID")} berkas)`}
+              usedBytes={usage.image_bytes}
+              limitBytes={IMAGE_LIMIT_BYTES}
+              limitLabel="5 GB"
+            />
+          ) : (
+            <p className="mt-3 text-xs leading-relaxed text-muted">
+              Foto: {usage.image_count.toLocaleString("id-ID")} berkas;
+              ukuran sebagian foto belum tercatat di server, jadi totalnya
+              tidak ditampilkan.
+            </p>
+          )}
+          <p className="mt-3 text-xs leading-relaxed text-ink2">
+            {usage.records
+              .filter((r) => r.live > 0)
+              .map(
+                (r) =>
+                  `${KIND_LABELS[r.kind] ?? r.kind} ${r.live.toLocaleString("id-ID")}`,
+              )
+              .join(" · ") || "Belum ada record di server"}
+          </p>
+          {tombstones > 0 || usage.conflicts.unresolved > 0 ? (
+            <p className="mt-1 text-xs leading-relaxed text-muted">
+              {tombstones > 0
+                ? `Record terhapus (tombstone) ${tombstones.toLocaleString("id-ID")}`
+                : ""}
+              {tombstones > 0 && usage.conflicts.unresolved > 0 ? " · " : ""}
+              {usage.conflicts.unresolved > 0
+                ? `Konflik belum ditinjau ${usage.conflicts.unresolved.toLocaleString("id-ID")}`
+                : ""}
+            </p>
+          ) : null}
+          <p className="mt-2 text-xs leading-relaxed text-muted">
+            Batas paket Neon Free: database 1 GB, foto 5 GB. Diambil{" "}
+            {formatDisplayTime(usage.fetched_at)}.
+          </p>
+        </>
+      ) : !error ? (
+        <p className="mt-2 text-sm text-muted">Mengambil data pemakaian…</p>
+      ) : null}
+    </section>
   );
 }
 

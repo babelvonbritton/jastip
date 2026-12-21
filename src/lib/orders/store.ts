@@ -2454,38 +2454,6 @@ export class OrdersStore {
     };
   }
 
-  // The old Storage.getStorageInfo, same estimate: the in-memory data
-  // as JSON plus the images store at 0.75 byte per base64 char, against
-  // the old app's 250 MB limit. Numbers, not the old string fields.
-  async getStorageInfo(): Promise<{
-    usedMB: number;
-    dataMB: number;
-    imgMB: number;
-    percent: number;
-    limitMB: number;
-  }> {
-    const data = await this.loadFull();
-    const metaBytes = new TextEncoder().encode(
-      JSON.stringify({
-        orders: data.orders,
-        buyers: data.buyers,
-        products: data.products,
-        invoices: data.invoices,
-        meta: data.meta,
-      }),
-    ).length;
-    const imgBytes = await this.imagesRepo.totalBytes();
-    const usedMB = (metaBytes + imgBytes) / (1024 * 1024);
-    const imgMB = imgBytes / (1024 * 1024);
-    return {
-      usedMB: Number(usedMB.toFixed(2)),
-      dataMB: Number((usedMB - imgMB).toFixed(2)),
-      imgMB: Number(imgMB.toFixed(2)),
-      percent: Number(Math.min(100, (usedMB / STORAGE_LIMIT_MB) * 100).toFixed(1)),
-      limitMB: STORAGE_LIMIT_MB,
-    };
-  }
-
   // The old DataManager.exportCSV: the 20-column full export (see
   // buildFullCsv), downloaded with a BOM like the old Blob.
   async exportCsv(): Promise<{ blob: Blob; filename: string }> {
@@ -3460,5 +3428,3 @@ export class OrdersStore {
   }
 }
 
-// The old app's 250 MB storage limit (Storage.getStorageInfo).
-export const STORAGE_LIMIT_MB = 250;

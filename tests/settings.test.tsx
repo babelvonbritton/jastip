@@ -265,25 +265,6 @@ describe("settings store", () => {
     expect(again.meta.settings.darkMode).toBe(true);
   });
 
-  it("getStorageInfo measures data + photos against the 250 MB limit", async () => {
-    const { store } = await freshStore();
-    await store.load();
-    // A photo makes the usage measurable (an empty database rounds
-    // to 0.00 MB).
-    await store.saveOrder(
-      newOrderInput({ img: "data:image/jpeg;base64," + "A".repeat(20000) }),
-    );
-    const info = await store.getStorageInfo();
-    expect(info.limitMB).toBe(250);
-    expect(info.usedMB).toBeGreaterThan(0);
-    expect(info.imgMB).toBeGreaterThan(0);
-    expect(info.percent).toBeGreaterThanOrEqual(0);
-    expect(info.percent).toBeLessThan(1);
-    // Each MB figure is rounded to 2 decimals, so the parts can sit
-    // 0.01 off the rounded total.
-    expect(info.dataMB + info.imgMB).toBeCloseTo(info.usedMB, 1);
-  });
-
   it("exportCsv downloads with a BOM and the old filename", async () => {
     const { store } = await freshStore();
     await store.load();
