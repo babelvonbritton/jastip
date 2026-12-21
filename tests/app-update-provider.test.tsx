@@ -63,7 +63,7 @@ describe("AppUpdateProvider", () => {
   it("shows the banner for a newer manifest, dismiss hides it but the Settings entry keeps the version", async () => {
     vi.stubGlobal(
       "fetch",
-      mockManifest({ version: "1.5.2", notes: "Catatan tes." }),
+      mockManifest({ version: "1.5.3", notes: "Catatan tes." }),
     );
     render(
       <AppUpdateProvider>
@@ -87,7 +87,7 @@ describe("AppUpdateProvider", () => {
   });
 
   it("stays up-to-date when the manifest matches the running version", async () => {
-    vi.stubGlobal("fetch", mockManifest({ version: "1.5.2", notes: "" }));
+    vi.stubGlobal("fetch", mockManifest({ version: "1.5.3", notes: "" }));
     render(
       <AppUpdateProvider>
         <Harness />
@@ -111,7 +111,7 @@ describe("AppUpdateProvider", () => {
   it("apply reloads when no modal is open", async () => {
     vi.stubGlobal(
       "fetch",
-      mockManifest({ version: "1.5.2", notes: "" }),
+      mockManifest({ version: "1.5.3", notes: "" }),
     );
     render(
       <AppUpdateProvider>
@@ -128,7 +128,7 @@ describe("AppUpdateProvider", () => {
   it("apply warns first when a modal is open, and only reloads after Perbarui", async () => {
     vi.stubGlobal(
       "fetch",
-      mockManifest({ version: "1.5.2", notes: "" }),
+      mockManifest({ version: "1.5.3", notes: "" }),
     );
     const dlg = document.createElement("dialog");
     dlg.setAttribute("open", "");
