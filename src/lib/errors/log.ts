@@ -38,6 +38,7 @@ export class DexieErrorLogRepository implements ErrorLogRepository {
   constructor(private readonly db: JastipDatabase) {}
 
   async list(): Promise<ErrorLogEntry[]> {
+    await this.purge();
     return (await this.db.errorLog.orderBy("at").reverse().toArray()) as ErrorLogEntry[];
   }
 

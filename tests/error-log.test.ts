@@ -55,7 +55,7 @@ describe("error log", () => {
     expect(entries.some((e) => e.operation === `app.global.${ERROR_LOG_MAX_ENTRIES + 4}`)).toBe(true);
   });
 
-  it("purges entries older than 7 days on write", async () => {
+  it("purges entries older than 7 days on read and write", async () => {
     const repo = await freshRepo();
     const old = new Date(Date.now() - (ERROR_LOG_RETENTION_DAYS + 1) * 24 * 60 * 60 * 1000).toISOString();
     // Seed one stale entry directly, then write a fresh one.
@@ -65,7 +65,7 @@ describe("error log", () => {
       operation: "restore.merge",
       errorName: "Error",
     });
-    expect(await repo.list()).toHaveLength(1);
+    expect(await repo.list()).toHaveLength(0);
     await reportError(repo, "D01", "backup.export", new Error("x"));
     const entries = await repo.list();
     expect(entries).toHaveLength(1);
