@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import BackupBar, { downloadBlob } from "@/components/BackupBar";
+import EmptyState from "@/components/EmptyState";
 import Modal from "@/components/Modal";
 import ModalPicker from "@/components/ModalPicker";
 import { toast } from "@/lib/toast";
@@ -585,17 +586,7 @@ export default function OrdersScreen({
 
           <div className="mt-2">
             {visible.length === 0 ? (
-              <div className="py-10 text-center text-muted">
-                <p className="text-2xl" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" width="32" height="32" className="mx-auto">
-                    <line x1="16.5" y1="9.4" x2="7.5" y2="4.21" />
-                    <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-                    <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-                    <line x1="12" y1="22.08" x2="12" y2="12" />
-                  </svg>
-                </p>
-                <p className="mt-2 font-bold text-ink2">Tidak ada pesanan</p>
-              </div>
+              <EmptyState icon="package" title="Tidak ada pesanan" />
             ) : (
               visible.map((order) => (
                 <OrderCard
