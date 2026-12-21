@@ -12,9 +12,6 @@ import type { InvoiceRef, Order } from "@/lib/orders/types";
 
 afterEach(cleanup);
 
-// Anchor #INV201 (same as tests/invoice-totals.test.ts): PRD-001
-// ¥1000 + PRD-002 ¥2000 at kurs 100 = subSell Rp300.000, paid
-// Rp350.000 (DP + LUNAS), due -Rp50.000 -> LUNAS, Lainnya 500g.
 function order(partial: Partial<Order> & { id: number }): Order {
   return {
     img: "",
@@ -138,7 +135,6 @@ describe("InvoicePrintPaper (old-format export/print paper)", () => {
     const name = screen.getByText("Jastip Shuri");
     expect(name.className).toContain("text-[2.1rem]");
     expect(name.className).not.toContain("font-serif");
-    // Logo box is the old 150px square.
     expect(container.querySelector(".h-\\[150px\\]")).not.toBeNull();
     // DOM text is "Invoice" (the uppercase is CSS text-transform).
     expect(screen.getByText("Invoice")).toBeTruthy();
@@ -150,7 +146,6 @@ describe("InvoicePrintPaper (old-format export/print paper)", () => {
     const { container } = renderPaper();
     const chip = screen.getByText("#INV201");
     expect(chip.className).toContain("bg-amber-pale");
-    // Yellow items-table header, like the old .ip-tbl thead.
     const th = container.querySelector("#invoice-print-paper thead th") as HTMLElement;
     expect(th.className).toContain("bg-amber-pale");
     expect(th.className).toContain("text-maroon-deep");

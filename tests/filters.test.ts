@@ -97,8 +97,6 @@ describe("applyOrderFilters", () => {
     };
     const a = order({ id: 7, jpy: 1000, invNo: 201, payments: [{ id: 1, amount: 50000, type: "DP", date: "2026-03-22", note: "" }] });
     const b = order({ id: 8, jpy: 2000, invNo: 201, payments: [{ id: 1, amount: 200000, type: "LUNAS", date: "2026-03-28", note: "" }] });
-    // Invoice total is fully paid only when BOTH orders are; order 7 is
-    // short, so the invoice is not lunas and order 7 stays unpaid.
     expect(applyOrderFilters(input({ orders: [a, b], invoices: [inv], pay: "unpaid" })).map((o) => o.id)).toEqual([7]);
     const aPaid = order({ ...a, payments: [{ id: 1, amount: 100000, type: "LUNAS", date: "2026-03-28", note: "" }] });
     expect(applyOrderFilters(input({ orders: [aPaid, b], invoices: [inv], pay: "paid" })).map((o) => o.id)).toEqual([7, 8]);
@@ -130,10 +128,6 @@ describe("lunasInvoiceIds follows the frozen kurs (kurs rule)", () => {
   };
 
   it("never lets a later Settings change flip lunas", () => {
-    // Both orders were formed at kurs 100 (stored kursJualCustom)
-    // and are fully paid at it: ¥1000 → Rp100.000 and ¥2000 →
-    // Rp200.000. The live kurs is now 150 — the invoice is still
-    // lunas, because the frozen kurs decides (v1.0.1 freeze rule).
     const a = order({ id: 7, jpy: 1000, invNo: 201, kursJualCustom: 100, payments: [{ id: 1, amount: 100000, type: "LUNAS", date: "2026-03-28", note: "" }] });
     const b = order({ id: 8, jpy: 2000, invNo: 201, kursJualCustom: 100, payments: [{ id: 1, amount: 200000, type: "LUNAS", date: "2026-03-28", note: "" }] });
     expect(lunasInvoiceIds([inv], [a, b], 150)).toEqual(new Set([1]));
@@ -149,8 +143,6 @@ describe("lunasInvoiceIds follows the frozen kurs (kurs rule)", () => {
   it("lets a per-order custom kurs win over the live kurs", () => {
     const a = order({ id: 7, jpy: 1000, invNo: 201, kursJualCustom: 120, payments: [{ id: 1, amount: 120000, type: "LUNAS", date: "2026-03-28", note: "" }] });
     const b = order({ id: 8, jpy: 1000, invNo: 201, payments: [{ id: 1, amount: 200000, type: "LUNAS", date: "2026-03-28", note: "" }] });
-    // At live kurs 200 the custom-kurs order still sells at 120, and
-    // the plain order sells at exactly its 200.000 payment.
     expect(lunasInvoiceIds([inv], [a, b], 200)).toEqual(new Set([1]));
   });
 });
@@ -169,8 +161,6 @@ describe("sortOrders", () => {
   });
 });
 
-// OTW HC (v0.12.0, ported from old v18.17.0): directly after OTW CS
-// in every selector, equal hierarchy, never a terminal status.
 describe("OTW HC", () => {
   it("sits directly after OTW CS in STATUSES, labels, and subtabs", () => {
     expect(STATUSES.indexOf("OTW HC")).toBe(STATUSES.indexOf("OTW CS") + 1);

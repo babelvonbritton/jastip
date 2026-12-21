@@ -1,8 +1,3 @@
-// Image handling, mirroring the old Storage.compressImg (v18.16.9):
-// FileReader -> Image -> canvas downscale (max width, JPEG quality) ->
-// data URL. Order photos: 1200px / 0.8 / max 4MB. Payment proofs:
-// 800px / 0.55 / max 2MB.
-
 export const ORDER_PHOTO_MAX_BYTES = 4 * 1024 * 1024;
 export const PROOF_MAX_BYTES = 2 * 1024 * 1024;
 

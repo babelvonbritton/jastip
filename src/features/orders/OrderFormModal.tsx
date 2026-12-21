@@ -42,8 +42,6 @@ const SECTIONS: { key: SectionKey; title: string; sub: string }[] = [
   { key: "lain", title: "Pengiriman & Lainnya", sub: "Berat, status, tanggal, invoice, catatan, reseller" },
 ];
 
-// One collapsible form section: grid-rows animation (height .35s)
-// with a chevron that rotates .3s, per the old .o-sec-body rules.
 function Section({
   title,
   sub,
@@ -81,13 +79,6 @@ function Section({
         style={{ gridTemplateRows: open ? "1fr" : "0fr" }}
       >
         <div className="overflow-hidden">
-          {/* Collapsed sections do not mount their fields: the form
-              opens with far fewer nodes (the "lain" section alone
-              hides the whole DatePicker calendar), so the open
-              animation no longer competes with mounting them. Values
-              live in the modal's state, not the inputs, so nothing
-              is lost while a section is closed; the date falls back
-              to state when its hidden input is unmounted. */}
           {open ? (
             <div className="grid grid-cols-1 gap-3 px-3 pb-3 sm:grid-cols-2">{children}</div>
           ) : null}
@@ -97,12 +88,6 @@ function Section({
   );
 }
 
-// Every field's initial value for one open of the form, computed
-// during render (not in an effect). The inner component remounts for
-// every new form (keyed by the parent), so the first commit already
-// holds the right values: no ~30 setStates firing a second render in
-// the middle of the enter animation — the "heavy" open Rein reported
-// on his phone. Values are a verbatim port of the old init effect.
 type FormInit = {
   buyerPickerValue: string;
   buyerId: number | null;
@@ -131,9 +116,6 @@ type FormInit = {
   productId: number | null;
 };
 
-// Exported for unit tests: the edit prefill must carry the order's
-// stored kurs (never the current default), so saving an untouched
-// edit preserves it.
 export function initFormState(
   form: OrderFormState,
   buyers: Buyer[],
@@ -209,16 +191,12 @@ export function initFormState(
       priceCurrency: p.currency || "jpy",
       priceInput: String(p.currency === "idr" ? p.idr || 0 : p.jpy || 0),
       kursJualCustom: p.kursJual ? String(p.kursJual) : "",
-      // The product's hargaBeli is in Rp, so the buy-price input
-      // switches to Rp and takes that value (old prefill).
       hargaBeliInput: p.hargaBeli > 0 ? String(p.hargaBeli) : "",
       hargaBeliCurrency: "idr",
       weight: p.weight ? String(p.weight) : "",
       productId: p.id,
     };
   }
-  // "+ Pesanan" from a buyer card prefills that buyer (old
-  // quickAddOrder); a plain add starts with no buyer.
   const prefilled =
     form.buyerId != null ? buyers.find((b) => b.id === form.buyerId) : undefined;
   return {
@@ -243,10 +221,6 @@ export default function OrderFormModal({
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
-  // The dialog keeps the last form mounted while its exit animation
-  // plays, so the sheet never empties mid-close. The inner component
-  // is keyed by a nonce that bumps on every open, so a reopened form
-  // always starts from fresh initial values.
   const [session, setSession] = useState<{ form: OrderFormState; nonce: number } | null>(null);
   if (form && (session === null || session.form !== form)) {
     setSession({ form, nonce: (session?.nonce ?? 0) + 1 });
@@ -277,9 +251,6 @@ export default function OrderFormModal({
   );
 }
 
-// The actual form. Remounts for every open (keyed by the parent), so
-// its useState initializers run fresh and the file input starts
-// empty: picking the same file twice still fires onChange.
 function OrderFormInner({
   form,
   data,
@@ -298,9 +269,6 @@ function OrderFormInner({
   const formRef = useRef<HTMLFormElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  // Initial values are computed during render (see initFormState):
-  // the first commit already holds the right values, so no second
-  // render fires in the middle of the enter animation.
   const init = initFormState(form, buyers, settings);
   const [buyerPickerValue, setBuyerPickerValue] = useState(init.buyerPickerValue);
   const [buyerId, setBuyerId] = useState<number | null>(init.buyerId);
@@ -333,11 +301,6 @@ function OrderFormInner({
   const [suggestions, setSuggestions] = useState<Product[]>([]);
   const suggestRef = useRef<HTMLDivElement>(null);
 
-  // The suggestions panel is a top-layer popover anchored to the code
-  // input (see .suggest-anchor/.suggest-panel): the old absolute panel
-  // was clipped by the section's overflow-hidden collapse wrapper.
-  // Shown programmatically while matches exist; auto light-dismiss
-  // (Escape / outside click) closes it, typing again reopens it.
   useEffect(() => {
     const panel = suggestRef.current;
     if (!panel) return;
@@ -346,7 +309,6 @@ function OrderFormInner({
       try {
         panel.showPopover();
       } catch {
-        // Already open.
       }
     } else if (suggestions.length === 0 && isOpen) {
       panel.hidePopover();
@@ -361,9 +323,6 @@ function OrderFormInner({
   });
   const [saving, setSaving] = useState(false);
 
-  // Edit mode loads the stored photo after mount (async — it never
-  // blocks the open). The inner remounts per form, so this runs once
-  // per open.
   useEffect(() => {
     if (form.mode !== "edit") return;
     let cancelled = false;
@@ -377,8 +336,6 @@ function OrderFormInner({
     };
   }, [form, store]);
 
-  // The old prefillProductPurchasePrice: the product's hargaBeli is in
-  // Rp, so the buy-price input switches to Rp and takes that value.
   function prefillPurchasePrice(p: Product) {
     setHargaBeliCurrency("idr");
     setHargaBeliInput(p.hargaBeli > 0 ? String(p.hargaBeli) : "");
@@ -417,8 +374,6 @@ function OrderFormInner({
     );
   }
 
-  // Picking a suggestion fills code, price, weight, kurs jual custom,
-  // the Rp buy price, and the product photo into the preview.
   function pickProduct(p: Product) {
     setCode(p.code || "");
     setProductId(p.id);
@@ -437,9 +392,6 @@ function OrderFormInner({
     });
   }
 
-  // Toggling the sell-price currency resets the price input (old
-  // setPriceCurrency); the buy-price and shipping switches convert the
-  // existing value at the effective kurs instead.
   function changePriceCurrency(cur: "jpy" | "idr") {
     if (cur === priceCurrency) return;
     setPriceCurrencyState(cur);
@@ -484,8 +436,6 @@ function OrderFormInner({
     setPhotoDeleted(false);
   }
 
-  // Live calc preview, computed with the same money helpers as the
-  // card: hidden until a price and a kurs beli are present.
   const calc = useMemo(() => {
     const priceNum = parseFloat(priceInput) || 0;
     const kbNum = parseFloat(kursBeli) || 0;

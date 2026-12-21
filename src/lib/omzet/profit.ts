@@ -1,12 +1,3 @@
-// Omzet money math, read from the old app (v18.16.9 ProfitManager,
-// OpsManager, PaymentManager). Pure functions — no DB or UI — so every
-// formula is unit-testable on its own.
-//
-// Conventions carried over from the invoices slice: callers pass the
-// invoice's LIVE orders (inv.orderIds mapped through the orders table),
-// exactly like invoiceTotals(); frozen snapshots are not money-bearing
-// in the rebuild (InvoiceRef.frozenItems only carries id+status).
-
 import { itemModal, itemSell } from "../orders/money";
 import type { Buyer, InvoiceRef, Order } from "../orders/types";
 
@@ -21,9 +12,6 @@ export interface ProfitOfInv {
   orders: Order[];
 }
 
-// ProfitManager.profitOfInv: per-item sell−modal summed (profit kurs),
-// plus flat Shipping JP-ID (extra), plus ongkir net — manualPrice
-// overrides ongkir+ongkir2+ongkir3−diskon when set.
 export function profitOfInv(
   inv: InvoiceRef,
   orders: Order[],
@@ -37,8 +25,6 @@ export function profitOfInv(
   let tExtra = 0;
   for (const o of orders) {
     const j = o.jpy || 0;
-    // Stored kurs wins (v1.0.1 freeze): the fallback is dead for a
-    // persisted order — it only covers a draft not yet saved.
     const kb = o.kursBeli || kursBeli;
     const { sell, extra } = itemSell(o, kursJual);
     const modal = itemModal(o, kb);
@@ -77,10 +63,6 @@ export interface BatchMap {
   batchKeys: string[];
 }
 
-// ProfitManager._buildBatchMap: one aggregate per batch key
-// (inv.batch, else '#INV'+invNo), sorted by month desc then key desc.
-// Manual-price invoices contribute to tManualPrice only, never to the
-// ongkir/diskon sums — so a batch mixing both stays consistent.
 export function buildBatchMap(
   invoices: InvoiceRef[],
   ordersById: Map<number, Order>,
@@ -147,8 +129,6 @@ export interface MonthAggregate {
   batches: { key: string; net: number; invCount: number }[];
 }
 
-// buildMonthlyProfit's aggregation, reusing the batch map so the
-// per-batch breakdown inside each month matches the "Per Batch" tab.
 export function buildMonthlyAggregates(batchMap: BatchMap): Record<string, MonthAggregate> {
   const byM: Record<string, MonthAggregate> = {};
   for (const bk of batchMap.batchKeys) {
@@ -179,7 +159,6 @@ const MONTHS_LONG = [
   "Desember",
 ];
 
-// "2025-03" -> "Maret 2025" (old buildOpsContent / buildMonthlyProfit).
 export function formatMonthKey(key: string): string {
   const parts = (key || "").split("-");
   if (parts.length !== 2) return key || "";
@@ -188,12 +167,10 @@ export function formatMonthKey(key: string): string {
   return `${month} ${parts[0]}`;
 }
 
-// "2026-12-03" -> "2026-12" (old OpsManager.getOpsKey).
 export function monthKeyOf(date = new Date()): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
 
-// ── Operasional ──────────────────────────────────────────────────────
 
 export type OpsCurrency = "idr" | "jpy";
 
@@ -254,8 +231,6 @@ const OPS_CUR_KEYS = [
   "cur_diskon",
 ] as const;
 
-// meta.ops / meta.opsBatch are schemaless legacy records: coerce
-// whatever is stored into a complete OpsEntry, defaulting gaps to 0/IDR.
 export function normalizeOps(raw: unknown): OpsEntry {
   const out = defaultOps();
   if (raw === null || typeof raw !== "object") return out;
@@ -277,9 +252,6 @@ export interface OpsResult {
   net: number;
 }
 
-// OpsManager.buildOpsResult: totalOps is the sum of all 7 fields;
-// profit = omzet − totalOps; batch groups pay a 15% fee on the profit;
-// month groups pay none.
 export function buildOpsResult(ops: OpsEntry, omzet: number, isBatch: boolean): OpsResult {
   const totalOps =
     (ops.hc || 0) +
@@ -294,7 +266,6 @@ export function buildOpsResult(ops: OpsEntry, omzet: number, isBatch: boolean): 
   return { totalOps, profit, fee, net: profit - fee };
 }
 
-// ── Mutasi ───────────────────────────────────────────────────────────
 
 export function buyerDisplayName(
   buyers: Buyer[],
@@ -334,10 +305,6 @@ export interface MutationLedger {
   totalKeluar: number;
 }
 
-// PaymentManager.buildMutationLedger: order payments + ongkir payments
-// for one invoice, chronological by `at` (fallback date+'T00:00:00'),
-// tie-broken by payId. REFUND amounts are already stored negative, so
-// the masuk/keluar split is a plain sign check.
 export function buildMutationLedger(
   inv: InvoiceRef | null,
   orders: Order[],
@@ -369,13 +336,6 @@ export function buildMutationLedger(
   }
   for (const p of inv?.ongkirPayments ?? []) {
     entries.push({
-      // The id carries the invoice id, not just the per-invoice
-      // payment index: the old app's bare `ik+p.id` is safe there
-      // (it renders via innerHTML, no keys), but the rebuild keys
-      // Mutasi cards by entry id — and every invoice's first ongkir
-      // payment is `ik0`, so duplicate keys corrupted React's
-      // reconciliation and leaked stale rows on filter change
-      // (v1.0.2). Order payments already carry their order id.
       id: `ik${inv ? inv.id : 0}-${p.id}`,
       orderId: null,
       payId: p.id,
@@ -408,8 +368,6 @@ export function buildMutationLedger(
   return { entries, totalMasuk, totalKeluar };
 }
 
-// PaymentManager.buildGlobalMutationLedger: every invoice's ledger
-// merged, re-sorted chronologically.
 export function buildGlobalMutationLedger(
   invoices: InvoiceRef[],
   ordersById: Map<number, Order>,
@@ -437,11 +395,6 @@ export function buildGlobalMutationLedger(
 
 export type MutationRangeMode = "month" | "3months" | "all";
 
-// Mutasi direction filter (old setMutationFilter): amount-sign based,
-// same in both apps — ongkir payments are stored positive (customer
-// payments toward shipping), so "Keluar" shows only negative amounts
-// (refunds). One pure predicate, used by the list and by the
-// "search found nothing" hint, so the two can never drift apart.
 export type MutFilter = "all" | "in" | "out" | "reversed";
 
 export function matchMutationDirection(e: MutationEntry, filter: MutFilter): boolean {
@@ -451,9 +404,6 @@ export function matchMutationDirection(e: MutationEntry, filter: MutFilter): boo
   return true;
 }
 
-// PaymentManager._mutationRangeBounds: 'month' is one calendar month at
-// the active offset (0 = this month, -1 = last month); '3months' is the
-// three calendar months ending this month; 'all' has no bounds.
 export function mutationRangeBounds(
   mode: MutationRangeMode,
   monthOffset: number,
@@ -470,8 +420,6 @@ export function mutationRangeBounds(
   return { start: new Date(y, m, 1), end: new Date(y, m + 1, 1) };
 }
 
-// PaymentManager._filterEntriesByRange: keep entries whose `at` falls
-// inside [start, end) of the active range.
 export function filterEntriesByRange(
   entries: MutationEntry[],
   mode: MutationRangeMode,
@@ -492,11 +440,6 @@ export function mutationMonthLabel(monthOffset: number, now = new Date()): strin
   return `${MONTHS_LONG[d.getMonth()]} ${d.getFullYear()}`;
 }
 
-// ProfitManager.downloadBatchCSV rows: one row per item of every
-// invoice in the batch, then a TOTAL row with the batch net. Note the
-// batch detail's Profit column is sell+extra−modal (shipping included),
-// unlike the "Invoice Ini" table where Profit Kurs is sell−modal and
-// the shipping shows on its own row.
 export function buildBatchCsv(
   batch: BatchAggregate,
   ordersById: Map<number, Order>,
@@ -512,8 +455,6 @@ export function buildBatchCsv(
       .filter(Boolean) as Order[];
     for (const o of orders) {
       const j = o.jpy || 0;
-      // Stored kurs wins (v1.0.1 freeze): the fallback is dead for a
-      // persisted order — it only covers a draft not yet saved.
       const kb = o.kursBeli || kursBeli;
       const { sell, extra, qty } = itemSell(o, kursJual);
       const modal = itemModal(o, kb);
@@ -540,9 +481,6 @@ export function buildBatchCsv(
   return rows.join("\n");
 }
 
-// PaymentManager.exportMutationCSV rows: Customer, Invoice, Tanggal
-// Input, Waktu Input, Waktu Pembayaran, Item, Tipe, Metode, Jumlah,
-// Status, Catatan — same column order as the old export.
 export function buildMutationCsv(entries: MutationEntry[]): string {
   const q = (v: string | number | null | undefined) =>
     `"${String(v ?? "").replace(/"/g, '""')}"`;

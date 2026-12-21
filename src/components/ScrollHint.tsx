@@ -1,19 +1,7 @@
-// One shared scroll affordance for the horizontal strips (status
-// subtabs, bulk-action bar): a fade + maroon chevron at each end
-// that still has content. Both strips use this same component — the
-// v0.4.5 mockup hid the chevron with .strip-only selectors, so the
-// bulk bar's chevron never disappeared; a shared implementation
-// cannot repeat that split. The fades are pointer-events-none, so
-// they never block taps on the tabs or buttons underneath.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { scrollEdgeState, type ScrollEdges } from "@/lib/scroll-edges";
 import { AppIcon } from "@/components/icons";
 
-// Tracks one scroll container's edges. A callback ref (not an
-// effect-on-mount) owns the listeners, because both strips mount and
-// unmount — the bulk bar appears only while something is selected,
-// the strip only while the orders view is active — and a mount-only
-// effect would never re-register after a remount.
 export function useScrollEdges() {
   const [edges, setEdges] = useState<ScrollEdges>({ atStart: true, atEnd: true });
   const cleanupRef = useRef<(() => void) | null>(null);
@@ -80,15 +68,6 @@ function Fade({
   );
 }
 
-// Renders inside the strip's relative wrapper, over the scroll
-// element's edges — as a SIBLING of the scroll element, never a
-// child of it: an absolutely-positioned descendant of a scroller
-// scrolls with its content, so a hint inside the scroller drifts
-// mid-table once scrolled (v0.10.1, Omzet Per Batch). `fadeTo` is
-// the strip's own background colour (CSS var, so it stays tied to
-// the token); `flush` puts the fades at the container's outer edge
-// (bulk bar), otherwise they sit inside the strip's padding like
-// the mockup.
 export function ScrollHint({
   fadeTo,
   atStart,

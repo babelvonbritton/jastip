@@ -83,7 +83,6 @@ describe("OrderCard layout (v0.7.1 patch 1): fixed homes for weight + date", () 
     // Date shares the header's right column with the status badge.
     expect(date.parentElement?.contains(badge)).toBe(true);
     expect(date.parentElement?.contains(price)).toBe(false);
-    // The price row holds the price and nothing else from the old row.
     const priceRow = price.closest("div.mt-2\\.5");
     expect(priceRow?.textContent).toContain("¥1.000 → Rp130.000");
     expect(priceRow?.textContent).not.toContain("300g");
@@ -108,8 +107,6 @@ describe("OrderCard photo refresh after a save", () => {
     await waitFor(() => expect(getOrderImage).toHaveBeenCalledTimes(1));
     expect(screen.getByRole("button", { name: "Tambah foto" })).toBeTruthy();
 
-    // The edit save wrote the photo to the images store; the parent
-    // reload returns a new order object (same id, img still '').
     getOrderImage.mockResolvedValueOnce(PHOTO);
     rerenderOrder(makeOrder());
     const viewBtn = await screen.findByRole("button", { name: "Lihat foto PRD-001" });

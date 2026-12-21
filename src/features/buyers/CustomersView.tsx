@@ -45,13 +45,9 @@ export default function CustomersView({
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [letter, setLetter] = useState("#");
   const [pages, setPages] = useState(1);
-  // The alphabet filter swaps the list: start at the top (v1.4.2).
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [letter]);
-  // Counts and the profile need the FULL Dexie data, not the trimmed
-  // 6-month list — same reason as the old app's async IDB count that
-  // corrects the badges to all-time values.
   const [fullData, setFullData] = useState<OrdersData | null>(null);
   const [profileBuyerId, setProfileBuyerId] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ buyer: Buyer; active: number } | null>(null);
@@ -68,7 +64,6 @@ export default function CustomersView({
     };
   }, [store, data]);
 
-  // Search debounces 180ms, like the old scheduleSearch.
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search), 180);
     return () => window.clearTimeout(timer);
@@ -78,8 +73,6 @@ export default function CustomersView({
     setPages(1);
   }, [debouncedSearch, letter]);
 
-  // After a buyer save (old saveBuyer): reset the alpha filter to '#'
-  // and the page to 1, so the saved buyer is visible in the list.
   const resetNonceRef = useRef(resetNonce);
   useEffect(() => {
     if (resetNonceRef.current === resetNonce) return;
@@ -105,8 +98,6 @@ export default function CustomersView({
     return map;
   }, [buyers, fullData, data]);
 
-  // Append-only paging: the sentinel appends the next page when it
-  // scrolls into view, like the old VirtualScroll.
   useEffect(() => {
     const el = sentinelRef.current;
     if (!el || !hasMore) return;

@@ -17,7 +17,6 @@ import {
 } from "@/lib/orders/types";
 import { orderToSaveInput } from "./saveInput";
 
-// Status badge colors read from the old app's b-* classes.
 export const STATUS_BADGE: Record<OrderStatus, string> = {
   UNPURCHASED: "bg-[#f1f5f9] text-[#475569]",
   ORDERED: "bg-[#fef9c3] text-[#713f12]",
@@ -27,11 +26,7 @@ export const STATUS_BADGE: Record<OrderStatus, string> = {
   "OTW ID": "bg-[#fce7f3] text-[#9d174d]",
   "WR ID": "bg-[#ede9fe] text-[#5b21b6]",
   "OTW CS": "bg-[#fef3c7] text-[#92400e]",
-  // OTW HC (old v18.17.0, b-otwhc): pale teal bg + teal text, like
-  // the old app — not the amber OTW CS chip.
   "OTW HC": "bg-[#f0fdfa] text-[#0d9488]",
-  // Arrived HC (old v18.17.3, b-arrhc): deeper teal than OTW HC,
-  // bridging toward the green Delivered chip.
   "ARRIVED HC": "bg-[#ccfbf1] text-[#0f766e]",
   DELIVERED: "bg-[#d1fae5] text-[#065f46]",
   CANCELED: "bg-[#fee2e2] text-[#991b1b]",
@@ -39,7 +34,6 @@ export const STATUS_BADGE: Record<OrderStatus, string> = {
 
 const btnSm =
   "inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]";
-// Short date for the card meta line: "2025-03-20" -> "20 Mar 2025".
 function formatShortDate(date: string): string {
   const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
   const [y, m, d] = date.split("-").map(Number);
@@ -95,14 +89,6 @@ export default function OrderCard({
   const thumbRef = useRef<HTMLDivElement>(null);
   const lastOrderRef = useRef(order);
 
-  // After a save the parent reloads from Dexie and hands the card a
-  // fresh order object (same id, new identity) while the photo lives in
-  // the images store — the order record itself stays lean (img: '').
-  // Drop the cached empty result so the lazy loader re-fetches the
-  // photo. Untouched cards keep their cached result: filter/search
-  // renders reuse the same order objects, so identity only changes on
-  // a reload. A deleted photo cannot come back this way — its delete
-  // clears the images store, so the re-fetch still returns ''.
   useEffect(() => {
     if (lastOrderRef.current !== order) {
       lastOrderRef.current = order;
@@ -113,8 +99,6 @@ export default function OrderCard({
     }
   }, [order, imgLoaded]);
 
-  // Lazy-load the order photo only once the thumb scrolls near the
-  // viewport, like the old ImageLoader observer.
   useEffect(() => {
     const el = thumbRef.current;
     if (!el || imgLoaded) return;
@@ -136,12 +120,7 @@ export default function OrderCard({
     return () => io.disconnect();
   }, [imgLoaded, order.id, store]);
 
-  // The old card uses kbEff = order.kursBeli || settings.kursBeli || 125.
   const totals = orderTotals(order, kursJual, order.kursBeli || kursBeli, invoiceLunas);
-  // The pay box is the card's money summary, so its values run large
-  // (16px) while the price line above shrinks to 13px — unless any
-  // value is long, in which case all three shrink together (see
-  // payValuesNeedSmall) so the row keeps one size.
   const payValueCls = payValuesNeedSmall([
     rp(totals.totalOwed),
     rp(totals.paid),

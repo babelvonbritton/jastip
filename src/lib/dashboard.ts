@@ -1,14 +1,9 @@
-// Beranda dashboard aggregates (v1.3.0): pure functions over the
-// loaded orders/invoices so every card number is unit-testable and
-// matches the filtered list its shortcut opens.
 import { invoiceTotals } from "./invoices/totals";
 import { lunasInvoiceIds } from "./orders/filters";
 import { isLunas, itemSell, rp } from "./orders/money";
 import type { InvoiceRef, Order, OrderStatus } from "./orders/types";
 import { monthKeyOf, profitOfInv } from "./omzet/profit";
 
-// Compact rupiah for dashboard cards: "Rp 3,2 jt" at a million and
-// up, the full grouped value below that.
 export function rpCompact(n: number): string {
   const abs = Math.abs(n);
   if (abs >= 1_000_000) {
@@ -18,9 +13,6 @@ export function rpCompact(n: number): string {
   return rp(n).replace(/^Rp/, "Rp ");
 }
 
-// The batch an order belongs to: its invoice's batch name when
-// invoiced, else the order's own batch marker. The default marker
-// reads as "Batch Umum" on the dashboard.
 export function batchKeyOf(order: Order, invoices: InvoiceRef[]): string {
   if (order.invNo) {
     const inv = invoices.find((x) => x.invNo === order.invNo && !x.merged);
@@ -49,8 +41,6 @@ export interface PipelineStage {
   status: OrderStatus;
   label: string;
   count: number;
-  // Connector from the previous stage: dashed where the flow
-  // branches (OTW CS into the HC leg), solid elsewhere.
   linkBefore?: "dashed";
 }
 
@@ -101,9 +91,6 @@ export function computeDashboard(input: {
   for (const inv of invoices)
     for (const id of inv.orderIds) invoiceIdByOrder.set(id, inv.id);
 
-  // Batch cards: one per batch key over active, non-canceled
-  // orders; a batch is "belum tuntas" while any order in it is
-  // neither delivered nor canceled.
   const byBatch = new Map<string, Order[]>();
   for (const o of active) {
     if (o.status === "CANCELED") continue;
@@ -147,8 +134,6 @@ export function computeDashboard(input: {
     (inv) => !invoiceTotals(inv, itemsFor(inv), kursJual).isLunas,
   ).length;
 
-  // Bulan ini follows the Omzet screen's own month key (invoice
-  // month), omzet = invoice grand totals, profit = net profit.
   const monthKey = monthKeyOf(now);
   let monthOmzet = 0;
   let monthProfit = 0;

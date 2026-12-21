@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { marqueeDuration } from "@/lib/marquee";
 
-// Ported from the old app's initTableMarquee: scroll phase at
-// ~40px/s is 60% of the total animation, clamped to 5–14s.
 describe("marqueeDuration", () => {
   it("floors at 5s for tiny overflow", () => {
     expect(marqueeDuration(0)).toBe(5);

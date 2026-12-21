@@ -2,8 +2,6 @@
 
 import { useEffect, useState } from "react";
 
-// Renders toasts fired through the toast() bus, in a polite live
-// region. Sits above the floating nav pill.
 export default function ToastHost() {
   const [toasts, setToasts] = useState<{ id: number; message: string }[]>([]);
 

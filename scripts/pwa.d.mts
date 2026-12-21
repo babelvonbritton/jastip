@@ -1,5 +1,4 @@
-// Types for the PWA builders in pwa.mjs (a plain JS script, so the
-// test import needs this declaration to typecheck).
+// Types for the PWA builders in pwa.mjs.
 export interface ManifestIcon {
   src: string;
   sizes: string;

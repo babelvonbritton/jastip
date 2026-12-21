@@ -3,13 +3,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// PWA icons come from the shop's FULL logo photo (v1.0.10,
-// corrected at Rein's word: no crop — the whole lockup):
-// public/icons/byshu-logo.jpg, rasterized by scripts/gen-icons.mjs
-// (one-off, not part of the build — a rebuild never wipes the
-// PNGs). The maskable icon fits the whole image inside the safe
-// zone with cream padding. The old vector source
-// public/icons/icon.svg is gone.
 
 const ROOT = process.cwd();
 
@@ -57,8 +50,6 @@ describe("PWA icons (v1.0.10)", () => {
     );
     const gen = readFileSync(join(ROOT, "scripts/gen-icons.mjs"), "utf8");
     expect(gen).toContain("byshu-logo.jpg");
-    // The script must not READ the old vector source anymore (its
-    // header comment may still name it as the deleted predecessor).
     expect(gen).not.toContain('join(outDir, "icon.svg")');
   });
 });

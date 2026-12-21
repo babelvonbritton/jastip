@@ -27,11 +27,6 @@ import { FadeMarquee } from "@/components/FadeMarquee";
 import Modal from "@/components/Modal";
 import { AppIcon } from "@/components/icons";
 
-// The old "Order Calculator" screen (v18.16.9, screen-calculator):
-// pick orders into a canvas, join them with + − × ÷, compare the
-// sum against the fund the customer handed over. The canvas is
-// READ-ONLY — it never modifies order data, it only reads nominals
-// through the shared money math. This screen is never a nav tab.
 
 const calcIcon = (
   <svg
@@ -75,8 +70,6 @@ export default function CalculatorScreen({
   const kursJual = settings.kursJual || 130;
   const kursBeli = settings.kursBeli || 125;
 
-  // Canvas state lives here and survives tab switches: the screen
-  // stays mounted in the shell (display:none when inactive).
   const [orderIds, setOrderIds] = useState<number[]>([]);
   const [operators, setOperators] = useState<CalcOperator[]>([]);
   const [mode, setMode] = useState<CalcMode>("total");
@@ -88,12 +81,7 @@ export default function CalculatorScreen({
   const canvasPanelRef = useRef<HTMLElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
-  // The picker shows every order, not the trimmed Beranda list —
-  // the old picker reads the whole order table. Reload when the
-  // screen opens and whenever the data changes under it.
   const [fullOrders, setFullOrders] = useState(data.orders);
-  // Confirm before clearing the canvas: the picked orders and the
-  // operators between them are discarded (re-adding them is manual).
   const [clearConfirm, setClearConfirm] = useState(false);
   useEffect(() => {
     if (!open) return;
@@ -106,7 +94,6 @@ export default function CalculatorScreen({
     };
   }, [open, store, data]);
 
-  // Search debounces 180ms, like the old searchOrders.
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setDebouncedQuery(query);
@@ -123,8 +110,6 @@ export default function CalculatorScreen({
     () => new Map(fullOrders.map((o) => [o.id, o])),
     [fullOrders],
   );
-  // Parent-invoice lookup for the lunas override (due 0), like the
-  // Beranda card's isInvoiceLunas.
   const invoiceIdByOrder = useMemo(() => {
     const map = new Map<number, number>();
     for (const inv of invoices) for (const id of inv.orderIds) map.set(id, inv.id);
@@ -137,7 +122,6 @@ export default function CalculatorScreen({
   }
 
   const pickerOrders = useMemo(() => {
-    // Archived orders are history, not calculable (v0.11.0).
     const sorted = sortCalcOrders(fullOrders.filter((o) => !o.archived));
     if (!debouncedQuery.trim()) return sorted;
     return sorted.filter((o) =>
@@ -161,8 +145,6 @@ export default function CalculatorScreen({
     return () => io.disconnect();
   }, [pickerHasMore, pickerOrders.length, pickerPage]);
 
-  // Canvas items, in canvas order; an order that no longer exists
-  // (deleted elsewhere) drops out, like the old renderCanvas.
   const items = useMemo(
     () =>
       orderIds

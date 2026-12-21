@@ -1,7 +1,3 @@
-// Thin client for the sync Worker API. Same-origin /api/*, session
-// cookie first-party, CSRF header on every mutation. Errors carry
-// the server code so the switch UI can render the exact reason.
-
 export class SyncApiError extends Error {
   constructor(
     readonly status: number,
@@ -14,9 +10,6 @@ export class SyncApiError extends Error {
   }
 }
 
-// Safe diagnostic string for the error log: HTTP status, stable
-// server code, and endpoint path only — never query strings,
-// payloads, emails, or tokens.
 export function syncErrorDetail(err: unknown): string {
   if (err instanceof SyncApiError) {
     const parts = [
@@ -106,8 +99,6 @@ export interface AccountWire {
   last_login_at: string | null;
 }
 
-// Measured Neon usage from GET /api/usage; null byte figures mean
-// the server could not measure them and the UI omits the row.
 export interface UsageWire {
   db_bytes: number | null;
   image_bytes: number | null;
@@ -129,8 +120,6 @@ export interface AuditWire {
   target_email: string | null;
 }
 
-// Builds the API surface over an injectable fetch (tests stub it;
-// production uses the page fetch).
 export function createSyncApi(
   fetchImpl: FetchImpl = (input, init) => fetch(input, init),
 ) {
@@ -236,9 +225,6 @@ export function createSyncApi(
 
 export type SyncApi = ReturnType<typeof createSyncApi>;
 
-// Human message for a sync failure, shared by switch + toast. The
-// catalog code reference rides along so even a toast screenshot is
-// diagnosable; unknown server codes keep their status + code.
 export function syncErrorMessage(err: unknown, refCode?: string): string {
   const ref = refCode ? ` (${refCode})` : "";
   if (err instanceof SyncApiError) {

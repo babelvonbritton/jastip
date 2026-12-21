@@ -1,8 +1,3 @@
-// Log exports (catatan akses + log error): one ZIP, DEFLATE 9, with
-// structured JSON + CSV inside, same shape as the customer/produk
-// transfer files. Audit records carry chip name plus email
-// (Rein, 2026-12-21: email in Lihat semua and the export file
-// only; the inline Pengaturan list stays chip-name only).
 import JSZip from "jszip";
 import { version as APP_VERSION } from "../../../package.json";
 import { formatDisplayTime } from "../errors/diagnostics";
@@ -33,8 +28,6 @@ export interface ErrorExportRecord {
   versi_app: string;
 }
 
-// Shapes one audit entry for export: chip name, email, and the
-// plain Indonesian line, so the file identifies accounts exactly.
 export function auditExportRecord(
   entry: AuditWire,
   aktor: string,

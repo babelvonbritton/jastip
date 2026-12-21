@@ -16,11 +16,6 @@ type ProfileTab = "orders" | "invoices" | "payments";
 const tabBtn =
   "min-h-8 flex-1 whitespace-nowrap rounded-[7px] px-2 py-1.5 text-[11px] font-bold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]";
 
-// Read-only customer profile (old BuyerManager.openCustomerProfile):
-// header + Chat WA, stat chips, and the Pesanan / Invoice /
-// Pembayaran tabs. Orders and totals match by buyerId only (no name
-// fallback — unlike the card badges). The Pembayaran tab reuses the
-// global mutation ledger, filtered by buyerId.
 export default function CustomerProfile({
   buyer,
   data,
@@ -50,9 +45,6 @@ export default function CustomerProfile({
   const since = firstOrderDate(buyerOrders);
   const chatWa = waLink(buyer.wa);
 
-  // Pembayaran tab: the global ledger filtered by buyerId — item
-  // entries by the buyer's orders, ongkir entries by the buyer's
-  // invoices — newest first (the old code reverses the ledger).
   const ledgerEntries = useMemo((): MutationEntry[] => {
     const ordersById = new Map(data.orders.map((o) => [o.id, o]));
     const global = buildGlobalMutationLedger(buyerInvoices, ordersById, data.buyers);

@@ -2,19 +2,6 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
-// Searchable dropdown mirroring the old app's csel: a trigger button, a
-// panel with a sticky search input on top, and roomy options separated
-// by dividers. Used where the list is long enough to search (customer
-// picker). Short lists use the floating-modal picker (ModalPicker).
-// A hidden input carries the value for form integration, like the
-// pickers do.
-//
-// The panel is a popover="auto" top-layer panel (same pattern as the
-// date/time pickers), NOT an absolutely positioned div: the old
-// absolute panel was clipped by the form section's overflow-hidden
-// collapse wrapper, cut off at the section edge. In the top layer no
-// ancestor can clip it, and Escape closes the popover first without
-// ever reaching the enclosing dialog.
 export interface SearchableOption {
   value: string;
   label: string;
@@ -48,9 +35,6 @@ export default function SearchableSelect({
     o.label.toLowerCase().includes(query.trim().toLowerCase()),
   );
 
-  // The browser owns open/close (popoverTarget toggle, light dismiss,
-  // Escape); this only syncs React state for the chevron and focuses
-  // the search input when the panel opens.
   useEffect(() => {
     const panel = popoverRef.current;
     if (!panel) return;

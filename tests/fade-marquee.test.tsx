@@ -5,9 +5,6 @@ import { FadeMarquee, MarqueeProvider } from "@/components/FadeMarquee";
 
 afterEach(cleanup);
 
-// jsdom has no layout: clientWidth is 0 and canvas has no 2d
-// context. Stub both so overflow can be measured: every char is
-// 8px wide, every container is 100px wide.
 beforeAll(() => {
   (HTMLCanvasElement.prototype as unknown as { getContext: unknown }).getContext =
     () => ({ measureText: (t: string) => ({ width: t.length * 8 }) });

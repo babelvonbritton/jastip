@@ -8,11 +8,6 @@ import type { InvoiceRef, Order } from "@/lib/orders/types";
 import type { OrdersStore } from "@/lib/orders/store";
 import { invoiceTotals } from "@/lib/invoices/totals";
 
-// Bayar Ongkir (old openOngkirPayment / addOngkirPayment /
-// deleteOngkirPayment): info box with the ongkir breakdown, history
-// with per-entry delete, and the amount auto-filled with the SISA
-// ONGKIR only (ongkir total minus ongkir paid) — never the whole
-// invoice sisa. The modal stays open after a save, like the old one.
 const inputCls =
   "min-h-11 w-full rounded-lg border border-line bg-cream px-3 py-2 text-sm text-ink outline-none motion-safe:transition-all motion-safe:duration-150 focus:border-maroon focus:shadow-[0_0_0_3px_rgba(124,45,18,0.15)]";
 const labelCls = "mb-1 block text-xs font-semibold text-ink2";
@@ -40,8 +35,6 @@ export default function OngkirPaymentModal({
   const [saving, setSaving] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
-  // Auto-fill the amount with the remaining ongkir whenever the modal
-  // opens or the invoice changes (e.g. after a save).
   useEffect(() => {
     if (!open) return;
     setAmount(t.ongkirSisa > 0 ? String(t.ongkirSisa) : "");

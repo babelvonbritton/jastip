@@ -17,11 +17,6 @@ import ExportImportBar from "@/features/export-import/ExportImportBar";
 const btnSm =
   "inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]";
 
-// Lazy product thumb (old prod-thumb + data-plid): a package icon
-// placeholder until the photo loads from the images store
-// ('prod-<id>'); tap the photo opens the lightbox, like the order
-// card. The thumb re-fetches when a fresh product object arrives
-// after a save, so an edited photo shows without a reload.
 function ProductThumb({ product, store }: { product: Product; store: OrdersStore }) {
   const [imgSrc, setImgSrc] = useState<string | null>(null);
   const [imgLoaded, setImgLoaded] = useState(false);
@@ -107,8 +102,6 @@ export default function ProductsView({
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [pages, setPages] = useState(1);
-  // Order counts come from the FULL Dexie data, not the trimmed
-  // 6-month list — same reason as the buyer badges in v0.6.0.
   const [fullData, setFullData] = useState<OrdersData | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ product: Product; used: number } | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -123,7 +116,6 @@ export default function ProductsView({
     };
   }, [store, data]);
 
-  // Search debounces 180ms, like the old scheduleSearch.
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search), 180);
     return () => window.clearTimeout(timer);
@@ -133,8 +125,6 @@ export default function ProductsView({
     setPages(1);
   }, [debouncedSearch]);
 
-  // After a product save (or the roadmap "Produk" entry): reset the
-  // search + page so the saved product is visible in the list.
   const resetNonceRef = useRef(resetNonce);
   useEffect(() => {
     if (resetNonceRef.current === resetNonce) return;
@@ -149,8 +139,6 @@ export default function ProductsView({
   const hasMore = visible.length < filtered.length;
   const fullOrders = fullData?.orders ?? data.orders;
 
-  // Append-only paging: the sentinel appends the next page when it
-  // scrolls into view, like the old VirtualScroll.
   useEffect(() => {
     const el = sentinelRef.current;
     if (!el || !hasMore) return;

@@ -3,9 +3,6 @@
 import { groupActivityByDay, relativeTimeId, type ActivityEntry } from "@/lib/activity";
 import { AppIcon } from "@/components/icons";
 
-// Full activity list (Lihat semua): up to 50 entries from the last
-// 7 days, grouped by day, full untrimmed text. Overlay screen like
-// Sampah/Arsip, opened from the dashboard.
 export function activityDotClass(kind: ActivityEntry["kind"]): string {
   switch (kind) {
     case "money":

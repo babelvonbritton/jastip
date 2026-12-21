@@ -1,7 +1,4 @@
 // @vitest-environment jsdom
-// EmptyState (v1.6.6): the icon must center with the text. Tailwind
-// preflight makes svg display:block, so text-center alone left the
-// Customer/Produk icons at the left edge; mx-auto is the fix.
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import EmptyState from "@/components/EmptyState";

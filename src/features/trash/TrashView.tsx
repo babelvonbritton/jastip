@@ -1,8 +1,3 @@
-// Trash screen (old goScreen('trash'), screen-trash, TrashManager):
-// trashed items grouped by kind with the original name/code,
-// deleted-at + days-left countdown; per-item Pulihkan / Hapus
-// Permanen, Pulihkan Semua, Kosongkan Sampah (confirm first).
-// Expired items (>7 days) are auto-purged when the screen opens.
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -41,8 +36,6 @@ function num(v: unknown): number {
   return typeof v === "number" && Number.isFinite(v) ? v : 0;
 }
 
-// Short date for the detail modal: "2025-03-20" -> "20 Mar 2025"
-// (same helper as the order card).
 function shortDate(date: string): string {
   const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
   const [y, m, d] = date.split("-").map(Number);
@@ -50,7 +43,6 @@ function shortDate(date: string): string {
   return `${d} ${months[m - 1]} ${y}`;
 }
 
-// The old TrashManager.labelFor, per kind.
 function labelFor(item: LegacyTrashEntry): string {
   const d = item.data ?? {};
   if (item.kind === "order") {
@@ -65,7 +57,6 @@ function labelFor(item: LegacyTrashEntry): string {
   return "Item";
 }
 
-// Old TrashManager._dateStr: dd/MM/yyyy HH:mm.
 function dateStr(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
@@ -88,16 +79,11 @@ export default function TrashView({
   store: OrdersStore;
   onRefresh: () => Promise<unknown>;
   onBack: () => void;
-  // The screen stays mounted while hidden (like the other screens),
-  // so the purge + load must re-run on every open, not just on mount.
   open: boolean;
 }) {
   const [items, setItems] = useState<LegacyTrashEntry[] | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [emptyOpen, setEmptyOpen] = useState(false);
-  // Detail peek: the whole row opens a modal with the snapshot's
-  // fields (v0.10.1). Photo + invoice totals load on open — the
-  // snapshot carries no image and only orderIds.
   const [detailId, setDetailId] = useState<string | null>(null);
   const [detailPhoto, setDetailPhoto] = useState("");
   const [detailPhotoOpen, setDetailPhotoOpen] = useState(false);
@@ -108,8 +94,6 @@ export default function TrashView({
     setItems(await store.listTrash());
   }, [store]);
 
-  // Opening the screen purges expired items first (old openTrash),
-  // then renders the rest.
   useEffect(() => {
     if (!open) return;
     void (async () => {
@@ -126,10 +110,6 @@ export default function TrashView({
   const deleteItem = deleteId ? items?.find((x) => x.id === deleteId) : undefined;
   const detailItem = detailId ? items?.find((x) => x.id === detailId) : undefined;
 
-  // Detail data loads when a row opens: shop kurs (snapshots carry
-  // kursJualCustom, not the global kurs), the photo from the images
-  // store (snapshots store img: ''), and the invoice totals from
-  // the still-existing unlinked orders.
   useEffect(() => {
     if (!detailItem) {
       setDetailPhoto("");
@@ -207,9 +187,6 @@ export default function TrashView({
   })).filter((g) => g.items.length > 0);
   const count = items?.length ?? 0;
 
-  // Snapshot fields per kind for the detail peek (the snapshot is
-  // the deleted record itself, so the values match what the list
-  // showed before the delete).
   const detailRows: { label: string; value: string }[] = (() => {
     if (!detailItem) return [];
     const d = detailItem.data ?? {};

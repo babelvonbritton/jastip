@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-// Read-only (Hanya Lihat) UI cleanup (v1.6.5): mutation affordances
-// carry data-mutation so html.read-only-mode hides them, the navbar
-// drops the FAB slot and redistributes its four tabs, and the order
-// form opens as a detail view. Full-access rendering is unchanged.
 import "fake-indexeddb/auto";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

@@ -103,8 +103,6 @@ describe("order updatedAt stamping (v1.3.2)", () => {
     expect(meta.settings.orderSort).toBe("updated-desc");
     const bad = normalizeMeta({ settings: { orderSort: "acak" } });
     expect(bad.settings.orderSort).toBe("updated-desc");
-    // v1.4.0: batchPrintMode likewise — old backups print all
-    // columns, only an explicit "3col" survives normalization.
     expect(meta.settings.batchPrintMode).toBe("all");
     expect(normalizeMeta({ settings: { batchPrintMode: "3col" } }).settings.batchPrintMode).toBe("3col");
     expect(normalizeMeta({ settings: { batchPrintMode: "acak" } }).settings.batchPrintMode).toBe("all");

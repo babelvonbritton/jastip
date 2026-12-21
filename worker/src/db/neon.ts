@@ -1,8 +1,7 @@
 import { Pool, neonConfig } from "@neondatabase/serverless";
 import type { Sql } from "./types";
 
-// Neon adapter over the serverless Pool (WebSocket), which gives real
-// interactive transactions in Workers; one pool per request.
+// Neon adapter: serverless Pool (WebSocket transactions), one pool per request.
 export function createNeonSql(connectionString: string): Sql & { end(): Promise<void> } {
   neonConfig.webSocketConstructor = WebSocket;
   const pool = new Pool({ connectionString });

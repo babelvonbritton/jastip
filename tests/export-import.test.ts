@@ -1,9 +1,3 @@
-// Customer/Produk export-import (v1.6.0): ZIP contents and envelope,
-// CSV twin, merge identity and conflict choices, wrong-kind and
-// malformed rejection with a logged diagnostic, read-only import
-// refusal, and sync outbox + activity capture on apply. All values
-// are minimal inline fixtures.
-
 import "fake-indexeddb/auto";
 import JSZip from "jszip";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

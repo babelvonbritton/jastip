@@ -1,6 +1,3 @@
-// Rebuild a SaveOrderInput from a stored order, so a card-level action
-// (clearing the order photo) can go through the same saveOrder path as
-// the form instead of touching Dexie directly.
 import type { OrdersStore, SaveOrderInput } from "@/lib/orders/store";
 import type { Order } from "@/lib/orders/types";
 

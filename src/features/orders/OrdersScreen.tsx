@@ -41,8 +41,6 @@ const inputCls =
 const labelCls = "mb-1 block text-xs font-semibold text-ink2";
 const actionBtn =
   "inline-flex min-h-9 shrink-0 items-center gap-1 rounded-[10px] px-3 py-1.5 text-xs font-bold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]";
-// Status subtabs ride the old .subtabs/.stab track: a paper track
-// with small square-ish tabs, the active one white with a shadow.
 const subtabBtn =
   "inline-flex min-h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-[7px] px-2 py-1.5 text-[11px] font-bold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]";
 
@@ -81,9 +79,6 @@ export default function OrdersScreen({
   customersResetNonce: number;
   productsResetNonce: number;
   lunasInvoiceIds: Set<number>;
-  // Dashboard shortcut (v1.3.0): land on the orders view with the
-  // requested status/pay/batch filter applied. Nonce-keyed so the
-  // same shortcut can fire twice.
   filterRequest?: {
     status?: StatusFilter;
     pay?: PayFilter;
@@ -96,9 +91,6 @@ export default function OrdersScreen({
   const kursBeli = meta.settings.kursBeli || 125;
 
   const [mainView, setMainView] = useState<"orders" | "customers" | "products">("orders");
-  // A buyer save (or the roadmap "Pembeli" entry) switches to the
-  // Customer view and resets its filter + page, like the old
-  // saveBuyer. The nonce changes identity on each request.
   const customersNonceRef = useRef(customersResetNonce);
   useEffect(() => {
     if (customersNonceRef.current === customersResetNonce) return;
@@ -112,17 +104,11 @@ export default function OrdersScreen({
     productsNonceRef.current = productsResetNonce;
     setMainView("products");
   }, [productsResetNonce]);
-  // Scroll affordance for the two horizontal strips: one shared
-  // hook + component each, so the chevron can never hide on one
-  // strip and not the other.
   const statusScroll = useScrollEdges();
   const bulkScroll = useScrollEdges();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [payFilter, setPayFilter] = useState<PayFilter>("all");
   const [batchFilter, setBatchFilter] = useState<string | null>(null);
-  // Switching sub-menu or list filter always starts at the top
-  // (v1.4.2, like the main tabs in BerandaShell). Search typing and
-  // the sort picker deliberately do not reset.
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [mainView, statusFilter, payFilter, batchFilter]);
@@ -138,8 +124,6 @@ export default function OrdersScreen({
     setChecked(new Set());
     setPages(1);
   }, [filterRequest]);
-  // Order list sort (v1.3.2): persisted in settings, latest
-  // updated first unless the user picks another order.
   const [orderSort, setOrderSort] = useState<OrderSortMode>(
     meta.settings.orderSort ?? "updated-desc",
   );
@@ -169,14 +153,11 @@ export default function OrdersScreen({
     return invId != null && lunasInvoiceIds.has(invId);
   }
 
-  // Search debounces 180ms, like the old scheduleSearch.
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search), 180);
     return () => window.clearTimeout(timer);
   }, [search]);
 
-  // Toggling a status filter, the search, or the advanced filter resets
-  // the pay filter to 'all' and clears the selection (old filterOrders).
   function resetPayAndSelection() {
     setPayFilter("all");
     setChecked(new Set());
@@ -223,8 +204,6 @@ export default function OrdersScreen({
   const visible = filtered.slice(0, pages * PAGE_SIZE);
   const hasMore = visible.length < filtered.length;
 
-  // Append-only paging: the sentinel appends the next page when it
-  // scrolls into view, like the old VirtualScroll.
   useEffect(() => {
     const el = sentinelRef.current;
     if (!el || !hasMore) return;
@@ -284,10 +263,6 @@ export default function OrdersScreen({
     toast("CSV berhasil diunduh!");
   }
 
-  // Bulk archive (old archiveSelectedOrders, flag version — see
-  // store.archiveOrders): the orders leave the active list but keep
-  // their invoice link and photos, so the archive is reversible
-  // from the Arsip screen.
   async function confirmBulkArchive() {
     setBulkArchiveOpen(false);
     const ids = selectedOrders.map((o) => o.id);

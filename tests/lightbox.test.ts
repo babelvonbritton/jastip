@@ -1,5 +1,3 @@
-// Lightbox zoom/pan math (v0.10.1): the shared viewer for the order
-// card, product card and Mutasi proof.
 import { describe, expect, it } from "vitest";
 import {
   DOUBLE_TAP_ZOOM,

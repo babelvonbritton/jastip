@@ -33,7 +33,6 @@ interface TransferFailure {
   at: string;
 }
 
-// Success mark: SVG check in a teal circle (approved mockup).
 function SuccessCheck() {
   return (
     <svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true" className="mx-auto">
@@ -65,10 +64,6 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toLocaleString("id-ID", { maximumFractionDigits: 1 })} MB`;
 }
 
-// Export + Import buttons for one menu (Customer or Produk), with the
-// progress overlay driven by the store and the summary, conflict and
-// error cards shown here. Import carries data-mutation so read-only
-// accounts never see it; export stays available to them.
 export default function ExportImportBar({
   kind,
   store,

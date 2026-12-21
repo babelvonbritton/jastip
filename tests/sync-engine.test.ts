@@ -4,8 +4,6 @@ import { JastipDatabase } from "@/lib/db/index";
 import { SyncEngine } from "@/lib/sync/engine";
 import { chipName, conflictDiff } from "@/features/settings/SyncSection";
 
-// In-memory stand-in for the Worker API contract: records with
-// rev/server_seq, id blocks, prefs, presigned images.
 class FakeServer {
   enabled = true;
   role = "super_admin";

@@ -1,8 +1,3 @@
-// Merge planning for Customer/Produk import (v1.6.0): identity is the
-// customer ID (falling back to the WhatsApp number) for customer and
-// the code for produk. Planning is pure and changes nothing; the
-// store applies the user's per-conflict choices afterwards.
-
 import type { Buyer, Product } from "../orders/types";
 import { rp, yen } from "../orders/money";
 import {
@@ -14,8 +9,6 @@ import {
 
 export type ImportChoice = "mine" | "file" | "skip";
 
-// One differing field between the local record and the file record,
-// with both values preformatted for the conflict card.
 export interface FieldDiff {
   field: string;
   label: string;
@@ -37,16 +30,12 @@ export interface ImportPlan<TExisting, TIncoming> {
   identical: number;
 }
 
-// WhatsApp identity fallback: digits only, Indonesian numbers folded
-// to the 62 country form so 08xx and +62 8xx match.
 export function normalizeWa(wa: string): string {
   const digits = wa.replace(/\D/g, "");
   if (digits.startsWith("0")) return `62${digits.slice(1)}`;
   return digits;
 }
 
-// Merge identity of a customer: custId first, WhatsApp second, none
-// when both are empty (such a record can only ever be new).
 export function customerKey(record: { custId: string; wa: string }): string | null {
   const custId = record.custId.trim().toLowerCase();
   if (custId) return `cust:${custId}`;
@@ -102,9 +91,6 @@ export function customerDiffs(mine: Buyer, file: CustomerRecord): FieldDiff[] {
   return diffs;
 }
 
-// Field-by-field differences between a local produk and the file's;
-// photo comparison uses the resolved data URLs (null = the file
-// format carries no photo information, CSV, so it never diffs).
 export function productDiffs(
   mine: Product,
   file: ProductRecord,
@@ -209,8 +195,6 @@ export function planCustomerImport(
   );
 }
 
-// Plans a produk import; incoming photos arrive resolved to data
-// URLs (or null for CSV) in a parallel map keyed by record index.
 export function planProductImport(
   existing: Product[],
   existingImages: Map<number, string>,

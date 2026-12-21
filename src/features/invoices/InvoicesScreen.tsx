@@ -19,24 +19,12 @@ import MonthPicker from "./MonthPicker";
 import OngkirPaymentModal from "./OngkirPaymentModal";
 import type { InvoiceFormState } from "./InvoiceFormModal";
 
-// The invoices screen (old screen-invoices): header + backup bar,
-// Daftar/Batch view tabs, search, pay filter, unpaid-summary card,
-// invoice cards with PAGE_SIZE 20 + IntersectionObserver sentinel,
-// and the "selesai" hiding rule (completed invoices hidden by
-// default, except while searching). Tapping Lihat first shows the
-// old preview-confirm overlay, then the paper.
-//
-// Daftar view also holds the old FolderManager UI (folder grid at
-// root, breadcrumb inside a folder, ⋮ menus) and the checkbox bulk
-// select with its Gabung / Pindah Batch bar (old #inv-select-bar).
 type PayFilter = "all" | "paid" | "unpaid";
 type InvView = "list" | "batch";
 
 const pillBtn =
   "inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]";
 
-// View tabs ride the old .vtab track (Omzet pattern): the base tab
-// carries no colour, active/idle are exclusive.
 const tabTrackCls = "flex gap-1.5 rounded-[10px] bg-paper p-1";
 const vtabCls =
   "inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-center text-[13px] font-extrabold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]";
@@ -65,8 +53,6 @@ export default function InvoicesScreen({
   previewRequest: { id: number; nonce: number } | null;
   onPreviewRequestConsumed: () => void;
   onOpenTrash: () => void;
-  // Dashboard shortcut (v1.3.0): land on the list with the pay
-  // filter applied, folders unscoped so nothing hides.
   payFilterRequest?: { pay: PayFilter; nonce: number } | null;
 }) {
   const { orders, invoices, folders, meta, trashCount } = data;
@@ -86,16 +72,11 @@ export default function InvoicesScreen({
   const [deleteInv, setDeleteInv] = useState<InvoiceRef | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
-  // Daftar / Batch (old switchInvoiceView).
   const [invView, setInvView] = useState<InvView>("list");
-  // Folder scoping (old FolderManager): null = root.
   const [currentFolderId, setCurrentFolderId] = useState<number | null>(null);
-  // Switching sub-menu, folder, or pay filter always starts at the
-  // top (v1.4.2, like the main tabs in BerandaShell).
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [invView, payFilter, currentFolderId]);
-  // Checkbox bulk select (old checkedInvIds).
   const [checked, setChecked] = useState<Set<number>>(new Set());
   const bulkScroll = useScrollEdges();
   // ⋮ menus + folder dialogs.
@@ -106,13 +87,11 @@ export default function InvoicesScreen({
   const [renameTarget, setRenameTarget] = useState<InvoiceFolder | null>(null);
   const [renameName, setRenameName] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<InvoiceFolder | null>(null);
-  // Gabung (old MergeManager): picker, then confirm on the target.
   const [mergeOpen, setMergeOpen] = useState(false);
   const [mergeConfirm, setMergeConfirm] = useState<{
     targetId: number;
     sourceId: number;
   } | null>(null);
-  // Pindah Batch (old openBatchMoveModal): form, then confirm.
   const [batchMoveOpen, setBatchMoveOpen] = useState(false);
   const [bmBatch, setBmBatch] = useState("");
   const [bmMonth, setBmMonth] = useState("");
@@ -136,7 +115,6 @@ export default function InvoicesScreen({
     onPreviewRequestConsumed();
   }, [previewRequest, onPreviewRequestConsumed]);
 
-  // Search debounces 180ms, like the old scheduleSearch.
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search), 180);
     return () => window.clearTimeout(timer);
@@ -153,10 +131,6 @@ export default function InvoicesScreen({
     [invoices],
   );
 
-  // Folder scoping (old renderInvoiceList): inside a folder only
-  // that folder's invoices (search stays inside it); at root
-  // WITHOUT search only unfiled invoices (folders show as cards);
-  // at root WITH search no folder limit at all.
   const folderScoped = useMemo(() => {
     if (invView !== "list") return sorted;
     if (currentFolderId != null) {
@@ -221,8 +195,6 @@ export default function InvoicesScreen({
     setPages(1);
   }, [debouncedSearch, payFilter, showCompleted, invView, currentFolderId]);
 
-  // Unpaid summary: global across all active invoices, shown only
-  // when the pay filter is "unpaid" and there is anything outstanding.
   const unpaidTotal = useMemo(() => {
     if (payFilter !== "unpaid") return 0;
     return sorted.reduce((sum, inv) => {
@@ -296,7 +268,6 @@ export default function InvoicesScreen({
     }
   }
 
-  // ── Folders ──
 
   function openFolderMenu(inv: InvoiceRef) {
     if (!folders.length) {
@@ -368,7 +339,6 @@ export default function InvoicesScreen({
     }
   }
 
-  // ── Gabung ──
 
   function openMerge() {
     if (checkedInvs.length !== 2) {
@@ -399,7 +369,6 @@ export default function InvoicesScreen({
     }
   }
 
-  // ── Pindah Batch ──
 
   function openBatchMove() {
     if (checkedInvs.length === 0) {
@@ -438,7 +407,6 @@ export default function InvoicesScreen({
   const previewInv = previewId != null ? invoices.find((x) => x.id === previewId) : undefined;
   const confirmInv = confirmId != null ? invoices.find((x) => x.id === confirmId) : undefined;
 
-  // The paper view replaces the list, like the old goScreen('preview').
   if (previewInv) {
     const items = itemsFor(previewInv)
       .slice()
@@ -711,8 +679,6 @@ export default function InvoicesScreen({
         )}
       </div>
 
-      {/* Bulk select bar (old #inv-select-bar): Gabung needs exactly
-          2, Pindah Batch any count. */}
       {checked.size > 0 ? (
         <div
           data-testid="inv-select-bar"
@@ -758,8 +724,6 @@ export default function InvoicesScreen({
         </div>
       ) : null}
 
-      {/* Preview-confirm overlay (old viewInvoice): the cost breakdown
-          first, then the paper on "Lihat Invoice". */}
       {confirmInv ? (
         <PreviewConfirm
           inv={confirmInv}
@@ -793,9 +757,6 @@ export default function InvoicesScreen({
           store={store}
           open
           onClose={() => setOngkirInv(null)}
-          // The modal stays open after a save, so re-point it at the
-          // fresh invoice — otherwise it would keep showing the old
-          // ongkir history and the stale sisa auto-fill.
           onChanged={async () => {
             const next = await onRefresh();
             setOngkirInv((cur) =>
@@ -834,7 +795,6 @@ export default function InvoicesScreen({
         </div>
       </Modal>
 
-      {/* ⋮ menu per invoice (old openInvoiceFolderMenu). */}
       <Modal
         open={folderMenuInv !== null}
         onClose={() => setFolderMenuInv(null)}
@@ -869,7 +829,6 @@ export default function InvoicesScreen({
         ) : null}
       </Modal>
 
-      {/* ⋮ menu per folder (old openFolderMenu). */}
       <Modal
         open={folderMenu !== null}
         onClose={() => setFolderMenu(null)}
@@ -904,7 +863,6 @@ export default function InvoicesScreen({
         ) : null}
       </Modal>
 
-      {/* Buat folder (old createFolder). */}
       <Modal
         open={createFolderOpen}
         onClose={() => setCreateFolderOpen(false)}
@@ -939,7 +897,6 @@ export default function InvoicesScreen({
         </div>
       </Modal>
 
-      {/* Ganti nama folder (old renameFolder). */}
       <Modal
         open={renameTarget !== null}
         onClose={() => setRenameTarget(null)}
@@ -973,7 +930,6 @@ export default function InvoicesScreen({
         </div>
       </Modal>
 
-      {/* Hapus folder (old deleteFolder): invoices return to root. */}
       <Modal
         open={deleteTarget !== null}
         onClose={() => setDeleteTarget(null)}
@@ -1005,7 +961,6 @@ export default function InvoicesScreen({
         </div>
       </Modal>
 
-      {/* Gabung invoice (old MergeManager): pick the target, then confirm. */}
       <Modal
         open={mergeOpen}
         onClose={() => {
@@ -1061,7 +1016,6 @@ export default function InvoicesScreen({
         )}
       </Modal>
 
-      {/* Pindah Batch (old openBatchMoveModal): form, then confirm. */}
       <Modal
         open={batchMoveOpen}
         onClose={() => {
@@ -1226,8 +1180,6 @@ function MergeConfirmView({
   );
 }
 
-// The old viewInvoice confirm overlay: base rows + cost rows with the
-// Total Barang / Total Shipping JP-ID split, then Total, paid and Sisa.
 function PreviewConfirm({
   inv,
   orders,

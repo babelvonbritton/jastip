@@ -1,7 +1,4 @@
 // @vitest-environment jsdom
-// Export/Import buttons in the Customer and Produk menus (v1.6.0):
-// both menus carry their own pair, and Import is marked data-mutation
-// so read-only accounts never see it while Export stays available.
 import "fake-indexeddb/auto";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";

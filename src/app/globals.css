@@ -1,20 +1,9 @@
 @import "tailwindcss";
 
-/* html2canvas measures each font's baseline with a 1px test <img>
-   (its FontMetrics.parseMetrics); Tailwind's preflight makes img
-   display:block, so that test image lands below the text instead of
-   on the baseline, and every exported text sits ~0.55em too low
-   (measured: thead +5.2, rows +7.2/+7.5 CSS px in the invoice PNG).
-   Inline restores the true baseline (measured after: < 2px). App
-   images keep their layout: logo/photo imgs live in flex containers
-   (blockified anyway) or fill their table-cell line box exactly. */
 img {
   display: inline;
 }
 
-/* No rubber-band/stretch at the scroll ends: the page content would
-   shift against fixed layers (Beranda leaf field, bottom nav).
-   Updates arrive via the Perbarui banner, not pull-to-refresh. */
 html {
   overscroll-behavior-y: none;
 }
@@ -22,10 +11,6 @@ html {
 @theme {
   --color-maroon: #7c2d12;
   --color-maroon-deep: #431407;
-  /* Deep maroon SURFACE (profit box, button hover): same value as
-     maroon-deep in light mode, but in dark mode it stays a dark
-     maroon (#7c2d12) instead of lightening to peach — maroon-deep
-     is the TEXT tint in dark and must never be a background. */
   --color-maroon-dark: #431407;
   --color-amber-brand: #b45309;
   --color-amber: #f59e0b;
@@ -49,10 +34,6 @@ html {
   --radius-card: 12px;
   --radius-control: 8px;
 
-  /* Motion tokens mirrored from v18.16.9 (keyframes below). Every
-     slice reuses these; no new timings are invented. Exception:
-     screen-enter was tuned 2026-12-03 at Rein's request (felt heavy)
-     from 0.2s ease / 7px to 0.16s ease-out / 5px. */
   --animate-screen-enter: screen-enter 0.16s ease-out;
   --animate-tb-bounce: tb-bounce 0.35s ease;
   --animate-csel-in: csel-in 0.14s ease;
@@ -64,47 +45,12 @@ html {
   --animate-scroll-cue-bob: scroll-cue-bob 1.8s ease-in-out infinite;
 }
 
-/* Class-based dark mode (Tailwind v4): `dark:` utilities respond to
-   .dark on <html> — the Setting toggle — not to the OS preference. */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* ── Dark theme, designed for the rebuild (v0.8.0) ────────────────
-   NOT the old app's palette: the old [data-theme="dark"] block
-   swapped the warm maroon brand for bright orange #f97316 (the warm
-   identity was lost), inverted the chip colours (pale --p3 became
-   dark maroon #431407 while dark text --p2 became peach #fed7aa),
-   and sat everything on a cold navy-grey #111827 whose temperature
-   fought the warm brand — while hardcoded hex colours in many
-   components never changed at all, so combinations clashed. This
-   theme keeps the warmth instead:
-   - Surfaces are warm stone (Tailwind's warm greys), never navy:
-     paper #1c1917 (stone-900), cards #292524 (stone-800), lines
-     #44403c (stone-700).
-   - Maroon stays maroon: primary surfaces use #9a3412 (orange-800
-     — the same maroon family as #7c2d12, one step lighter so white
-     text still reads at ~4.9:1 on dark). Bright orange #f97316 is
-     never used as a brand colour.
-   - Maroon-deep TEXT (headings, card codes) lightens to soft
-     terracotta #fdba74 (orange-300) — a light tint for small text
-     accents only, ~7:1 on the card surface. It is not the brand.
-   - Pale chips (amber-pale, teal-pale, green-pale) become their
-     900/950 shades with light text, so a chip keeps its hue and
-     its pale/dark relationship instead of inverting.
-   - Brand accents (teal, green, violet, blue) lighten one step
-     (400-shades) for text on dark; their deep versions survive
-     only on filled surfaces with white text.
-   No gradients anywhere, same as light mode. Paper outputs
-   (invoice preview/print, batch JPG) stay light via the
-   .paper-light scope below — they are documents, not app chrome
-   (their export is measured unchanged). */
 html.dark {
   color-scheme: dark;
   --color-maroon: #9a3412;
   --color-maroon-deep: #fdba74;
-  /* Maroon-dark is the deep maroon SURFACE in dark mode: #7c2d12,
-     darker than maroon #9a3412, so the profit box and button hovers
-     stay deep maroon with readable white text instead of turning
-     peach (which maroon-deep would do). */
   --color-maroon-dark: #7c2d12;
   --color-amber-brand: #fbbf24;
   --color-amber: #fbbf24;
@@ -124,18 +70,6 @@ html.dark {
   --color-accent: #fbbf24;
 }
 
-/* Dark-mode remap for hardcoded light utilities (v1.6.4 audit):
-   components accumulated Tailwind palette classes and arbitrary
-   hexes (bg-white, bg-red-50, text-[#065f46], pastel status
-   badges) that never followed the theme, so dark mode mixed
-   glaring light surfaces with dark-on-dark text (maroon text
-   #9a3412 on stone cards, green chip text on green-pale-dark,
-   white text on bright teal fills). Each light utility is
-   remapped to its dark counterpart here, in one place, instead
-   of editing hundreds of call sites; light mode is untouched.
-   Paper outputs are excluded — .paper-light subtrees keep the
-   exact light design. Pairs stay paired: a pastel badge bg and
-   its dark text both flip, so chips keep their hue. */
 html.dark .text-maroon:not(.paper-light *),
 html.dark .text-\[\#431407\]:not(.paper-light *) { color: #fdba74; }
 html.dark .text-red-600:not(.paper-light *),
@@ -177,31 +111,12 @@ html.dark .bg-violet-100:not(.paper-light *) { background-color: #2e1065; }
 html.dark .bg-\[\#fce7f3\]:not(.paper-light *) { background-color: #500724; }
 html.dark .border-\[\#fecaca\]:not(.paper-light *) { border-color: #7f1d1d; }
 html.dark .border-\[\#e7e0d4\]:not(.paper-light *) { border-color: var(--color-line); }
-/* Filled brand surfaces keep a deep fill in dark so white labels
-   stay readable; the light brand tokens are for text on dark. */
 html.dark .bg-teal-brand:not(.paper-light *) { background-color: #0f766e; }
 html.dark .bg-amber:not(.paper-light *) { background-color: #b45309; }
 html.dark .fab { background: #0f766e; }
 
-/* Paper outputs (invoice preview/print, batch JPG) always render
-   the LIGHT invoice design, never the site theme (v1.0.10: the
-   papers followed dark mode — they use theme classes, not fixed hex
-   as an older comment claimed). A paper root carries .paper-light,
-   which re-declares the full light palette on the subtree: a
-   declaration on the element itself beats the inherited dark values
-   from html.dark, in the live DOM and in html2canvas (which reads
-   computed styles), and the @media print rules inherit it too.
-   color-scheme: light keeps form controls and scrollbars light. */
 .paper-light {
   color-scheme: light;
-  /* Direct properties, not just variables: the paper root itself
-     inherits its text color from the app shell, and an inherited
-     computed color is already resolved outside the scope — the
-     re-declared --color-ink below only helps elements that reference
-     the variable themselves. These two lines make the inherited
-     text light too (the preview paper sets no text-color class of
-     its own, which is how its text came out dark-mode stone in the
-     v1.0.10 smoke). */
   color: #111827;
   background-color: #fffcf5;
   --color-maroon: #7c2d12;
@@ -225,7 +140,6 @@ html.dark .fab { background: #0f766e; }
   --color-accent: #b45309;
 }
 
-/* Keyframes from v18.16.9, verbatim values. */
 @keyframes screen-enter {
   from { opacity: 0; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }
@@ -271,10 +185,6 @@ html.dark .fab { background: #0f766e; }
   50% { transform: translateY(4px); }
 }
 
-/* Horizontal nav/filter strips scroll by swipe; the scrollbar itself
-   is visual noise on mobile (it lingers until the strip is first
-   scrolled). Never apply to data tables — their scrollbar signals
-   that the table scrolls. */
 .no-scrollbar {
   scrollbar-width: none;
 }
@@ -282,15 +192,6 @@ html.dark .fab { background: #0f766e; }
   display: none;
 }
 
-/* ── Fade + marquee for long names (v18.16.9 .td-mq pattern) ── */
-/* A truncated line shows a fade at its end; the text scrolls only
-   while its item is tapped (touch) or hovered (desktop) — never
-   all at once. The fade is a mask on the clipping container, not
-   a painted gradient: no new colour gradients anywhere. Desktop
-   hover is gated by @media(hover:hover) so it never fires on
-   touch screens; the .fm-play class is the mobile tap state.
-   Timing (pause 18% → scroll linear → hold → snap back) and the
-   --fm-ov/--fm-dur variables are the old app's td-mq-scroll. */
 .fm { display: block; min-width: 0; overflow: hidden; }
 .fm-inner { display: inline-block; white-space: nowrap; will-change: transform; }
 .fm-overflow {
@@ -313,41 +214,11 @@ html.dark .fab { background: #0f766e; }
   .fm-inner { animation: none !important; }
 }
 
-/* Table columns are FIXED px widths (Rein's call, 2026-12-03,
-   corrected: auto layout was dropped because the browser
-   distributes leftover width unevenly, which itself breaks
-   column symmetry). table-layout fixed + w-max inside the
-   overflow-x-auto wrapper — never min-w-full, so the browser
-   never stretches columns unevenly when content is narrower
-   than the screen. Widths are per table (Ptbl `widths` prop,
-   via <colgroup>), measured from the longest realistic content:
-   No ~84px (invoice number + padding), Customer 150px, Tgl 100px
-   ("2026-03-20" + padding), money cols 120px ("Rp1.486.100" +
-   padding; covers 13-char values like "Rp100.000.000"). One
-   alignment per column, same for header and every cell:
-   text/date left, money right (old L954-955), nowrap, without
-   ellipsis — Chrome renders right-aligned overflow with the
-   "..." on the wrong side. Alignment is PER TABLE, not per
-   position: the Detail tables right-align from column 3 (Jual),
-   the Semua table from column 4 (Profit Kurs) — a shared
-   nth-child rule would right-align the Tgl column, but dates are
-   left-aligned. Padding and vertical alignment are uniform on
-   every cell (px-2.5 py-1.5, align-middle); no per-cell indent.
-   Bounded columns (dates, money) never clip at these widths; the
-   unbounded customer-name column keeps the v0.5.1 tap-marquee
-   for very long names — marquee inside tables is for the name
-   column only, never money/date. */
 .ptbl { table-layout: fixed; }
 .ptbl th, .ptbl td { white-space: nowrap; vertical-align: middle; }
 .ptbl-m2 th:nth-child(n+3), .ptbl-m2 td:nth-child(n+3) { text-align: right; }
 .ptbl-m3 th:nth-child(n+4), .ptbl-m3 td:nth-child(n+4) { text-align: right; }
 
-/* Native <dialog> modals: enter with mx-in, exit with mx-out (the
-   Modal component adds .closing and closes after exitMs, 220ms by
-   default). The exit duration rides --mx-out-dur, set inline by
-   Modal, so sheet and backdrop fade in the same time as the close
-   timer. Backdrop fades with mx-bg-in/out. Scroll behind the modal
-   is contained by overscroll-behavior, never by locking html/body. */
 dialog:modal {
   overscroll-behavior: contain;
 }
@@ -366,10 +237,6 @@ dialog.closing {
 dialog.closing::backdrop {
   animation: mx-bg-out var(--mx-out-dur, 0.22s) ease forwards;
 }
-/* The Lightbox is a <dialog> too, but it IS the overlay (full
-   viewport, its own bg-black/85): no sheet enter animation and no
-   extra backdrop dimming — the ::backdrop stays transparent, and
-   the dialog never takes the mx-in slide. */
 dialog.lightbox-dialog[open] {
   animation: none;
 }
@@ -377,9 +244,6 @@ dialog.lightbox-dialog::backdrop {
   background: transparent;
   animation: none;
 }
-/* The progress overlay is a <dialog> too, but it IS the overlay
-   (full viewport, its own dim + blur): same treatment as the
-   Lightbox — no sheet animation, transparent ::backdrop. */
 dialog.progress-dialog[open] {
   animation: none;
 }
@@ -396,20 +260,6 @@ dialog.progress-dialog::backdrop {
   }
 }
 
-/* ── Floating pill bottom nav (unibody dome v1.2.0) ── */
-/* The nav floats with 12px margins on all sides; it is NOT a
-   full-width bottom bar. Gradients from the old file are replaced
-   with solid colors (anti-slop); the motion and the color states
-   (teal FAB, maroon when open) are kept verbatim. The pill itself
-   is glass: translucent paper over a backdrop blur, so content
-   scrolling underneath shows through blurred. Glass is nav-only —
-   the FAB menu and the bulk-action bar stay solid. The dock wraps
-   the pill so the dome shadow layer can sit
-   outside the pill's clipped shape; on desktop the dock is static
-   and the pill becomes the fixed rail. The dock is a compact
-   centered column (v1.2.0): margin-auto centering, never a
-   transform — a transformed ancestor would trap the fixed
-   FAB backdrop inside the dock box. */
 .bottom-dock {
   position: fixed;
   bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
@@ -424,30 +274,15 @@ dialog.progress-dialog::backdrop {
 .bottom-nav {
   position: relative;
   z-index: 1;
-  /* color-mix over the theme vars (== rgb(255 252 245 / 0.68)
-     and rgb(231 224 212 / 0.6) in light mode) so the glass follows
-     the dark theme instead of staying light cream. The 68% (up
-     from 60% in v1.1.1) compensates for the dome shadow layer
-     showing through the glass and darkening the pill. */
   background: var(--color-cream);
   border: 1.5px solid var(--color-line);
   border-radius: 24px;
   display: flex;
   align-items: flex-end;
-  /* Compact slots clustered to the center with calm end padding
-     (v1.2.0), so the edge tabs are not corner menus and their
-     dome finishes before the corner curve. */
   padding: 0 34px;
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
   /* 76px box: pill body in the lower 60px, dome headroom above. */
   height: 76px;
-  /* Shrink/fade when the FAB menu opens (Part C, v0.7.0): same
-     trigger (menuOpen), same ~0.25s, same ease as the menu's own
-     slide+fade, zero delay on the moving parts — the two animations
-     run SIMULTANEOUSLY, never one after the other. The visibility
-     flip is the only delayed piece (0.25s, only while hiding) so the
-     pill stays visible while it shrinks and only becomes hidden at
-     the end; on the way back it flips visible immediately. */
   transition: transform 0.25s ease, opacity 0.25s ease, visibility 0s linear;
 }
 .bottom-nav.menu-open {
@@ -472,8 +307,6 @@ dialog.progress-dialog::backdrop {
   background: transparent;
   cursor: pointer;
   font-size: 0.58rem;
-  /* Tailwind preflight sets line-height 1.5; the old app's normal
-     (~1.2) is what makes icon + label + padding fit the 60px pill. */
   line-height: 1.2;
   font-weight: 700;
   color: var(--color-muted);
@@ -493,9 +326,6 @@ dialog.progress-dialog::backdrop {
   transition: width 0.25s, height 0.25s, background 0.2s, color 0.18s,
     transform 0.38s cubic-bezier(0.34, 1.45, 0.64, 1);
 }
-/* Unibody active tab (v1.2.0): the whole item springs up in place,
-   the icon becomes a maroon chip inside the glass dome, and an
-   amber ring pulses out once as it lands. */
 .nav-item.active { color: var(--color-maroon); font-weight: 800; transform: translateY(-13px); }
 html.dark .nav-item.active { color: var(--color-maroon-deep); }
 .nav-item.active .ni {
@@ -525,8 +355,6 @@ html.dark .nav-item.active { color: var(--color-maroon-deep); }
   0% { opacity: 0.85; transform: scale(0.92); }
   100% { opacity: 0; transform: scale(1.2); }
 }
-/* The FAB gets a wider slot than the tabs so Invoice and Omzet
-   keep clear of it in both active and inactive states. */
 .nav-fab-slot {
   flex: 1.55;
   position: relative;
@@ -534,15 +362,6 @@ html.dark .nav-item.active { color: var(--color-maroon-deep); }
   height: 60px;
 }
 
-/* Unibody dome (v1.2.0): the --bs shape is recomputed per frame in
-   BottomNav.tsx. clip-path carries the same shape because Chrome
-   does not clip backdrop-filter or box-shadow to border-shape —
-   without it the glass blur spills out as a rectangle at the
-   corners and across the dome. The shadow therefore lives on its
-   own blurred shape layer under the pill. Without border-shape
-   support the pill stays plain glass with the risen chip and
-   pulse; the shadow layer stays hidden and the pill keeps its
-   box-shadow. */
 .nav-shadow { display: none; }
 @supports (border-shape: shape(from 0 0, hline to 100%, vline to 100%, hline to 0, close)) {
   .bottom-nav { border-radius: 0; border-shape: var(--bs); clip-path: var(--bs); box-shadow: none; }
@@ -608,13 +427,6 @@ html.dark .nav-item.active { color: var(--color-maroon-deep); }
 }
 .fab.fab-open::before { opacity: 1; }
 .fab svg { position: relative; z-index: 1; }
-/* The "+" icon alone rotates 45° into a symmetric "×" while the
-   menu is open (v0.8.0): same trigger (fab-open), same 0.25s ease
-   as the nav shrink + menu appearing, zero delay — all three run
-   simultaneously. The rotation is on the icon, never the button:
-   the button keeps its own rise (translateY(-30px)) and color
-   change untouched, so both transforms compose. The "+" is
-   symmetric, so a 45° turn about its center stays centered. */
 .fab svg { transform-origin: center; transition: transform 0.25s ease; }
 .fab.fab-open svg { transform: rotate(45deg); }
 
@@ -686,21 +498,9 @@ html.dark .nav-item.active { color: var(--color-maroon-deep); }
 /* Rail logo: desktop only, hidden below 1024px. */
 .rail-logo { display: none; }
 
-/* Desktop rail (v1.0.9, ≥1024px): the floating bottom pill becomes a
-   fixed left rail — same BottomNav, same tabs/FAB/menu state, only
-   the layout changes. Order top→bottom: logo, FAB, Beranda, Invoice,
-   Omzet, Setting. The content column keeps its 768px width, centered
-   in the space right of the rail via body padding (a margin on main
-   would shrink the column instead of offsetting it). Scoped to
-   screen so print keeps its own layout. */
 @media screen and (min-width: 1024px) {
   body { padding-left: 84px; }
   #konten-utama { padding-bottom: 2rem; }
-  /* Desktop dialogs are centered floating boxes, never bottom
-     sheets (v1.0.10): the sheet variant's bottom pin is released at
-     desktop widths. The centered variant, Lightbox and progress
-     overlay already center on their own. Below 1024px the sheet
-     stays a bottom sheet — this rule is desktop-only. */
   dialog.modal-sheet {
     margin-top: auto;
     margin-bottom: auto;
@@ -747,8 +547,6 @@ html.dark .nav-item.active { color: var(--color-maroon-deep); }
     padding: 8px 0;
     overflow-y: auto;
   }
-  /* The rail never shrinks when the FAB menu opens (bottom-only
-     behavior): it stays put on desktop. */
   .bottom-nav.menu-open {
     transform: none;
     opacity: 1;
@@ -765,8 +563,6 @@ html.dark .nav-item.active { color: var(--color-maroon-deep); }
     font-size: 0.66rem;
   }
   .nav-item .ni { width: 30px; height: 30px; }
-  /* Desktop active tab: pale-amber button + maroon icon, no rise
-     and no maroon chip (the mockup's rail treatment). */
   .nav-item.active { transform: none; background: var(--color-amber-pale); border-radius: 14px; }
   .nav-item.active .ni {
     width: 30px;
@@ -780,8 +576,6 @@ html.dark .nav-item.active { color: var(--color-maroon-deep); }
   }
   .nav-item.active .ni::after { display: none; }
   .nav-fab-slot { display: none; }
-  /* Read-only rail has no FAB: the tab column rises into its
-     space instead of leaving a hole under the logo. */
   .bottom-nav.no-fab { top: 70px; }
   .fab {
     left: 14px;
@@ -790,15 +584,11 @@ html.dark .nav-item.active { color: var(--color-maroon-deep); }
     transform: none;
   }
   .fab:active { transform: scale(0.92); }
-  /* No rise and no maroon fill on desktop — the FAB stays teal and
-     only the "+" rotates (the mockup's behavior). */
   .fab.fab-open {
     transform: none;
     box-shadow: 0 6px 18px rgb(13 148 136 / 0.35), 0 2px 6px rgb(0 0 0 / 0.16);
   }
   .fab.fab-open::before { opacity: 0; }
-  /* Menu opens to the right of the FAB, top-aligned with it, as a
-     solid card (the mockup). */
   .fab-menu {
     left: 96px;
     right: auto;
@@ -824,16 +614,11 @@ html.dark .nav-item.active { color: var(--color-maroon-deep); }
     width: 100%;
   }
   .fab-opt:hover { background: var(--color-amber-pale); }
-  /* Dark mode: maroon text on the dark rail needs the light
-     terracotta token (maroon-deep), not the dark maroon — #9a3412
-     on the dark cream is nearly invisible (seen in the dark shot). */
   html.dark .rail-logo { color: var(--color-maroon-deep); }
   html.dark .nav-item.active { color: var(--color-maroon-deep); }
   html.dark .nav-item.active .ni { color: var(--color-maroon-deep); }
 }
 
-/* Item removal: the old .item-removing collapse (height .28s,
-   opacity .22s, transform .22s, margin/padding/border .28s). */
 .item-removing {
   overflow: hidden;
   transition:
@@ -881,22 +666,12 @@ html.dark .nav-item.active { color: var(--color-maroon-deep); }
   }
 }
 
-/* Top-layer popover panel for dropdowns (SearchableSelect, MonthPicker,
-   product suggestions). The old csel panel was absolutely positioned
-   inside the form section, whose overflow-hidden collapse wrapper
-   clipped it (panel cut off at the section edge). A popover="auto"
-   panel lives in the top layer, so no ancestor can clip it; Escape
-   closes the topmost popover first and never reaches the dialog.
-   position-area: block-end spans the trigger's width below it,
-   flip-block moves it above when there is no room. */
 .csel-popover {
   position-area: block-end;
   position-try-fallbacks: flip-block;
   inset: auto;
   margin: 0;
   padding: 0;
-  /* position-area alone centers the panel on the trigger; anchor-size
-     makes it exactly as wide as the trigger (old csel was inset-x-0). */
   width: anchor-size(width);
   max-height: 210px;
   overflow-y: auto;
@@ -911,9 +686,6 @@ html.dark .nav-item.active { color: var(--color-maroon-deep); }
   animation: csel-in 0.14s ease;
 }
 
-/* Anchor for the product-suggestions popover, which is shown
-   programmatically (not by a button invoker), so it needs an
-   explicit anchor instead of the popover's implicit one. */
 .suggest-anchor {
   anchor-name: --prod-suggest;
 }
@@ -936,11 +708,6 @@ html.dark .nav-item.active { color: var(--color-maroon-deep); }
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.25);
 }
 
-/* Print: only the off-screen old-format paper prints (old doPrint
-   behavior — the print bar, the on-screen preview and the rest of
-   the page stay off the paper). The wrapper lives at left:-9999px
-   on screen, so print pulls it back on-page and squares the
-   paper's rounded corners. */
 @media print {
   body * {
     visibility: hidden;
@@ -972,26 +739,16 @@ html.dark .nav-item.active { color: var(--color-maroon-deep); }
   }
 }
 
-/* ── Beranda dashboard (v1.3.0) ── */
-/* Setting lives on the desktop rail only; mobile opens it from the
-   Beranda header gear. */
 .nav-item-rail-only { display: none; }
 @media screen and (min-width: 1024px) {
   .nav-item-rail-only { display: flex; }
 }
 
-/* Momiji leaf field: still leaves scattered faintly behind the
-   dashboard cards plus falling leaves drifting diagonally. Only
-   transform/opacity animate, so the compositor carries it and taps
-   are never blocked (pointer-events none). Mounted only while
-   Beranda is the active screen. */
 .momiji-field {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
-  /* Stable height: lvh ignores the mobile toolbar showing/hiding,
-     so the %-positioned still leaves never shift at scroll ends. */
   height: 100vh;
   height: 100lvh;
   overflow: hidden;
@@ -1022,15 +779,6 @@ html.dark .momiji-field { opacity: 0.55; }
   .momiji-fall { display: none; }
 }
 
-/* One-time Beranda tour: dim overlay, amber ring on the section
-   being explained, explanation card above both. The highlighted
-   target (and, for the gear step, its sticky header; for the nav
-   step, the dock) is raised above the dim. */
-/* The dim is painted by the highlight's own huge box-shadow, not
-   this layer: the dashboard sits in a z-10 stacking context, so a
-   fixed dim above it would also cover the highlighted section.
-   This layer only blocks taps; step 1 (no target) uses the solid
-   variant. */
 .tour-dim {
   position: fixed;
   inset: 0;
@@ -1060,14 +808,9 @@ html.dark .momiji-field { opacity: 0.55; }
 }
 header.tour-raise { z-index: 610 !important; }
 .bottom-dock.tour-raise { z-index: 610 !important; }
-/* The dock is fixed; the highlight's position:relative would drop
-   it into document flow and off screen. */
 .bottom-dock.tour-highlight { position: fixed; }
 .fab.tour-raise { z-index: 615; }
 
-/* Tap confirmation pulse on dashboard shortcuts: an amber ring
-   expands from the tapped card so the user sees exactly which
-   shortcut they pressed before the screen changes. */
 @keyframes tap-pulse {
   0% { box-shadow: 0 0 0 0 rgb(217 119 6 / 0.55); }
   100% { box-shadow: 0 0 0 14px rgb(217 119 6 / 0); }
@@ -1077,11 +820,6 @@ header.tour-raise { z-index: 610 !important; }
   .tap-pulse:active { animation: none; }
 }
 
-/* Read-only sync role: mutation actions disappear; viewing,
-   printing, and exporting stay available. Edit forms that stay
-   reachable as detail views go inert: fields and picker buttons
-   stop taking taps, section toggles (aria-expanded) still open
-   and close so every value remains viewable. */
 html.read-only-mode [data-mutation] {
   display: none !important;
 }

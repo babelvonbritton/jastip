@@ -57,8 +57,7 @@ async function audit(
 }
 
 
-// Sends a rejected login back into the app; the sync switch reads
-// the reason and renders the matching message with the switch off.
+// Sends a rejected login back into the app with the failure reason.
 function rejectRedirect(
   returnTo: string | undefined,
   reason: string,
@@ -73,14 +72,11 @@ function rejectRedirect(
   });
 }
 
-// Builds the whole API surface; index.ts wires real Neon/env, tests
-// wire PGlite and a fake Google fetch.
+// Builds the whole API surface; tests wire PGlite and a fake Google fetch.
 export function createApp(deps: Deps): {
   fetch(req: Request): Promise<Response>;
   scheduled(): Promise<PurgeResult>;
 } {
-  // Wrapped, never detached: calling the global fetch unbound throws
-  // TypeError (Illegal invocation) in the Workers runtime.
   const fetchImpl: typeof fetch =
     deps.fetchImpl ?? ((input, init) => fetch(input, init));
   const now = () => (deps.now ? deps.now() : new Date());
@@ -130,8 +126,6 @@ export function createApp(deps: Deps): {
     if (!code || !state || state !== saved.state || !saved.verifier) {
       return error(400, "bad_oauth_state");
     }
-    // Stage-tagged failure detail: which step failed plus the safe
-    // error code or name, so the copied report pinpoints the cause.
     const failDetail = (stage: string, err: unknown): string => {
       const raw = err instanceof Error ? err.message : "";
       if (/^[a-z_]+(:[a-z_]+)?$/.test(raw)) return `${stage}:${raw}`;
@@ -204,9 +198,6 @@ export function createApp(deps: Deps): {
     }),
   );
 
-  // Per-account profile preferences: any authenticated role reads
-  // and writes only its own row, read-only included (preferences
-  // never touch shared shop data).
   route("GET", "/api/prefs", "user", async (ctx) => {
     const rows = await ctx.sql.query<{ payload: Record<string, unknown>; updated_at: string }>(
       "SELECT payload, updated_at FROM user_prefs WHERE email = $1",
@@ -218,7 +209,6 @@ export function createApp(deps: Deps): {
     });
   });
 
-  // Real Neon usage for the settings card; any authenticated role.
   route("GET", "/api/usage", "user", async (ctx) =>
     json(await collectUsage(ctx.sql, ctx.now)),
   );
@@ -262,10 +252,6 @@ export function createApp(deps: Deps): {
     return json(outcome);
   });
 
-  // The shared shop-settings record alone, so a device enabling
-  // sync for the first time can check whether a real profile
-  // already exists before pushing its own (possibly factory
-  // default) one over it.
   route("GET", "/api/sync/settings", "user", async (ctx) => {
     const rows = await ctx.sql.query<Record<string, unknown>>(
       `SELECT kind, id, rev, server_seq, updated_at, deleted, payload
@@ -281,8 +267,6 @@ export function createApp(deps: Deps): {
     return json(await pullDelta(ctx.sql, since, limit));
   });
 
-  // Restore-backup / wipe: new epoch, dataset cleared, accounts and
-  // images kept; stale-epoch pushes are rejected from here on.
   route("POST", "/api/sync/epoch", "full", async (ctx) => {
     const epoch = await ctx.sql.transaction(async (tx) => {
       await tx.query("SELECT pg_advisory_xact_lock($1)", [727272]);
@@ -353,8 +337,6 @@ export function createApp(deps: Deps): {
     return json({ conflicts: rows.map((r) => r.conflict) });
   });
 
-  // Audit trail for super admins: emails stay in the record for
-  // accountability, display names ride along for name-chip rendering.
   route("GET", "/api/admin/audit", "super", async (ctx) => {
     const rows = await ctx.sql.query(
       `SELECT l.id, l.at, l.action, l.detail,
@@ -435,8 +417,6 @@ export function createApp(deps: Deps): {
       ...r,
       role: effectiveRole(ctx.env, String(r.email), String(r.role)),
     }));
-    // Seeded super admins appear even before their first login
-    // creates the row, so their chip name can be set ahead of time.
     for (const email of superAdminEmails(ctx.env)) {
       if (!accounts.some((a) => a.email === email)) {
         accounts.unshift({
@@ -475,8 +455,6 @@ export function createApp(deps: Deps): {
     const body = await readJson(ctx.req);
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return error(400, "bad_email");
-    // Chip name edit: super admins included (their role stays
-    // locked, the label does not). Empty clears back to fallback.
     if (body && "chip_name" in body) {
       const raw = body.chip_name;
       if (raw !== null && typeof raw !== "string") return error(400, "bad_chip_name");

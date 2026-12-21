@@ -1,13 +1,3 @@
-// Omzet money math (v18.16.9 ProfitManager / OpsManager /
-// PaymentManager). All values below are minimal inline fixtures —
-// no demo data. The anchor invoice #INV201: PRD-001 ¥1000 (kurs beli
-// 100) and PRD-002 ¥500 (kurs beli 100), kurs jual 130 → sell
-// Rp130.000 + Rp65.000 = Rp195.000, modal Rp100.000 + Rp50.000 =
-// Rp150.000, profit kurs Rp45.000, no shipping/ongkir → net profit
-// Rp45.000. The invoice itself is overpaid (paid Rp200.000, due
-// −Rp5.000 → LUNAS), which must stay consistent with invoiceTotals
-// in the invoices slice.
-
 import { describe, expect, it } from "vitest";
 import { invoiceTotals } from "@/lib/invoices/totals";
 import {
@@ -184,8 +174,6 @@ describe("profitOfInv (inline #INV201)", () => {
       kursBeli: 125,
     });
     const p = profitOfInv(inv201, [o], KJ, KB);
-    // sell 1000*130*2 = 260000; extra 500*130 = 65000 flat;
-    // modal 1000*125*2 = 250000; tPK = 10000; net = 10000+65000.
     expect(p.tSell).toBe(260000);
     expect(p.tExtra).toBe(65000);
     expect(p.tPK).toBe(10000);
@@ -319,12 +307,6 @@ describe("mutation ledger (inline payments)", () => {
     expect(filterEntriesByRange(g.entries, "all", 0, new Date(2026, 11, 3))).toHaveLength(2);
   });
 
-  // v1.0.2: ongkir entry ids must be unique across invoices. The old
-  // bare `ik+p.id` gave every invoice's first ongkir payment the id
-  // `ik0`, and Mutasi cards are keyed by entry id — duplicate keys
-  // corrupted React's reconciliation, leaking stale rows on every
-  // filter change (Shu's data: positive cards under "Keluar", counts
-  // growing with each switch).
   it("gives ongkir entries globally unique ids across invoices", () => {
     const mkInv = (id: number, invNo: number): InvoiceRef => ({
       ...inv201,

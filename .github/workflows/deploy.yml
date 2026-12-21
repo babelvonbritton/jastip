@@ -5,7 +5,6 @@ on:
   push:
     branches: [main]
     paths-ignore:
-      - 'STAGE_LOG.md'
       - 'README.md'
       - 'worker/**'
   pull_request:
@@ -35,14 +34,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      # Resolve the base path explicitly: `${{ inputs.base_path || '/jastip' }}`
-      # would swallow an empty dispatch input back to '/jastip' (empty
-      # is falsy in GitHub expressions), but '' is a valid value — it
-      # means "serve from a domain root". Pushes build the root (the
-      # custom domain is live since v1.0.0); the /jastip project-site
-      # build is retired — dispatch can still build it explicitly.
-      # (This matters: a push that deployed a /jastip build would
-      # break the apex, so the push default must stay root.)
+      # Empty base_path is valid (domain root); pushes build root.
       - name: Resolve base path
         id: basepath
         run: |

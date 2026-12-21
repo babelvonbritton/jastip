@@ -1,4 +1,4 @@
 {
-  "version": "1.6.9",
-  "notes": "Catatan akses kini menyimpan maksimal 500 catatan atau 7 hari terakhir, yang terlama terhapus otomatis. Email akun tampil di Lihat semua catatan akses dan ikut dalam berkas export-nya."
+  "version": "1.6.10",
+  "notes": "Pengaturan lebih ringkas: keterangan mekanisme catatan akses dihilangkan."
 }

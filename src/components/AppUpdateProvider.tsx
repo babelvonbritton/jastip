@@ -22,29 +22,6 @@ import {
   type VersionManifest,
 } from "@/lib/updates";
 
-// Update state machine (v1.0.4): the deployed version is detected
-// in the background and the user chooses when to apply it.
-//
-// Detection has two signals. The authoritative one is the
-// build-time version.json (fetched with no-store — the live sw.js
-// is edge-cached up to 4h, so a worker-only check could lag a
-// deploy by hours). The service worker is the trigger: every check
-// also calls registration.update(), and an `updatefound` event
-// re-fetches the manifest. Awaiting worker? With skipWaiting the
-// new worker activates on install, so apply is a reload — the
-// SKIP_WAITING message is belt-and-braces for a worker still
-// waiting when the user taps Perbarui.
-//
-// Dismissal is in-memory only: "Nanti" hides the banner for this
-// session; the next launch detects the pending version again and
-// the banner returns. The Settings entry is the persistent place
-// to update, so it never hides. IndexedDB data is never touched
-// by any of this — an update swaps code only, and the old version
-// keeps working against the same data while one is pending.
-//
-// Honest limit: this defers the update within the session, it does
-// not freeze the version. A fresh start always loads the newest
-// deployed version — the value is "no surprise while working".
 
 export type UpdateStatus = "checking" | "up-to-date" | "available" | "unknown";
 
@@ -82,7 +59,6 @@ export function useAppUpdate(): AppUpdate {
 export default function AppUpdateProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<UpdateStatus>("checking");
   const [available, setAvailable] = useState<VersionManifest | null>(null);
-  // In-memory only (see the header): a reload forgets the dismissal.
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -97,8 +73,6 @@ export default function AppUpdateProvider({ children }: { children: ReactNode })
   const checkManifest = useCallback(async () => {
     const manifest = await fetchVersionManifest();
     if (!manifest) {
-      // Offline or fetch failed: keep a known-available state, do
-      // not guess "up-to-date" from a failed fetch.
       if (statusRef.current !== "available") setStatus("unknown");
       return;
     }
@@ -119,16 +93,12 @@ export default function AppUpdateProvider({ children }: { children: ReactNode })
       lastCheckRef.current = Date.now();
       setChecking(true);
       try {
-        // Best-effort worker update check first: it installs the new
-        // worker (skipWaiting activates it) and fires updatefound.
-        // A missing/broken registration never blocks the manifest.
         try {
           if ("serviceWorker" in navigator) {
             const reg = await navigator.serviceWorker.getRegistration();
             await reg?.update().catch(() => {});
           }
         } catch {
-          // Ignore — the manifest below is the version signal.
         }
         await checkManifest();
       } finally {
@@ -155,9 +125,6 @@ export default function AppUpdateProvider({ children }: { children: ReactNode })
     };
   }, [checkForUpdate]);
 
-  // A newly found worker means a new deploy may exist: re-fetch the
-  // manifest (no reg.update() here — that would loop: update()
-  // fires updatefound, which would call update() again).
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
     let reg: ServiceWorkerRegistration | undefined;
@@ -181,10 +148,6 @@ export default function AppUpdateProvider({ children }: { children: ReactNode })
     if (applyingRef.current) return;
     applyingRef.current = true;
     try {
-      // Tell a still-waiting worker to activate now; with
-      // skipWaiting it is usually already active, so this is a
-      // no-op. Navigations are network-first, so the reload below
-      // fetches the newest HTML regardless.
       try {
         if ("serviceWorker" in navigator) {
           const reg = await navigator.serviceWorker.getRegistration();
@@ -205,7 +168,6 @@ export default function AppUpdateProvider({ children }: { children: ReactNode })
           }
         }
       } catch {
-        // Ignore — the reload below still applies the update.
       }
     } finally {
       reloadPage();
@@ -213,8 +175,6 @@ export default function AppUpdateProvider({ children }: { children: ReactNode })
   }, []);
 
   const applyUpdate = useCallback(() => {
-    // A modal may hold unsaved input: warn first, never reload
-    // silently over an open form.
     if (hasOpenModal()) {
       setConfirmOpen(true);
       return;

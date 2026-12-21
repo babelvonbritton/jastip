@@ -17,8 +17,7 @@ const SLIDING_MS = 30 * 24 * 3600_000;
 const ABSOLUTE_MS = 90 * 24 * 3600_000;
 const TOUCH_AFTER_MS = 24 * 3600_000;
 
-// Role is resolved fresh on every request (env seed wins for super
-// admins), so role changes and revocation apply on the next request.
+// Resolves the role fresh per request so changes and revocation apply immediately.
 export function effectiveRole(env: Env, email: string, storedRole: string): Role {
   if (superAdminEmails(env).includes(email)) return "super_admin";
   return storedRole === "full_access" || storedRole === "super_admin" ? storedRole : "read_only";
@@ -52,8 +51,7 @@ interface SessionRow {
   last_seen_at: string;
 }
 
-// Looks up a session by cookie token, enforcing sliding + absolute
-// expiry and extending the sliding window at most once a day.
+// Looks up a session by cookie token, enforcing sliding and absolute expiry.
 export async function lookupSession(
   sql: Sql,
   env: Env,

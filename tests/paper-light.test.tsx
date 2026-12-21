@@ -19,14 +19,6 @@ import type { InvoiceRef, Order } from "@/lib/orders/types";
 
 afterEach(cleanup);
 
-// Paper outputs must ALWAYS render the light invoice design, never
-// the site theme (v1.0.10: the papers followed dark mode — they use
-// theme classes, so a .paper-light scope on the paper root
-// re-declares the full light palette there). jsdom cannot apply the
-// stylesheet, so these tests assert the scope marker is present on
-// every paper root; the real dark-mode rendering is covered by the
-// Playwright smoke (dark site -> light paper, light preview, light
-// PNG/JPG exports).
 
 function order(partial: Partial<Order> & { id: number }): Order {
   return {
@@ -131,9 +123,6 @@ describe("paper-light scope (v1.0.10)", () => {
     expect(css).toContain("--color-ink: #111827;");
     expect(css).toContain("--color-paper: #faf7f0;");
     expect(css).toContain("color-scheme: light;");
-    // Direct properties too: the paper root inherits its text color
-    // from the app shell, and an inherited computed color is already
-    // resolved outside the scope — variables alone leave it dark.
     expect(css).toContain("color: #111827;");
     expect(css).toContain("background-color: #fffcf5;");
   });

@@ -11,13 +11,6 @@ import type {
 } from "../orders/types";
 import { DEFAULT_META } from "../orders/types";
 
-// Data access goes through these interfaces with the Dexie client
-// injected, never through a global database instance.
-//
-// Image split (mirrors the old Storage.saveOrder): order records are
-// stored LEAN (img: '') and the photo lives in the images store keyed
-// by order id; product photos are keyed 'prod-<id>'; payment proofs
-// are keyed 'pay-<orderId>-<paymentId>'.
 
 function num(v: unknown, fallback = 0): number {
   const n = typeof v === "number" ? v : parseFloat(String(v ?? ""));
@@ -194,8 +187,6 @@ export function normalizeMeta(raw: Record<string, unknown> | undefined): MetaRec
       ).includes(settings.orderSort as never)
         ? (settings.orderSort as AppSettings["orderSort"])
         : "updated-desc",
-      // Old backups predate the field: anything but "3col" is the
-      // full-table default.
       batchPrintMode: settings.batchPrintMode === "3col" ? "3col" : "all",
     },
   } as MetaRecord;
@@ -204,9 +195,6 @@ export function normalizeMeta(raw: Record<string, unknown> | undefined): MetaRec
 export interface OrderRepository {
   count(): Promise<number>;
   listAll(): Promise<Order[]>;
-  // Archived orders (flag-based, v0.11.0). No Dexie index: IndexedDB
-  // keys cannot be booleans, so this filters the full table in
-  // memory — the same pattern the list screens already use.
   listArchived(): Promise<Order[]>;
   get(id: number): Promise<Order | undefined>;
   put(order: Order): Promise<void>;
@@ -396,8 +384,6 @@ export interface MetaRepository {
 export class DexieMetaRepository implements MetaRepository {
   constructor(private readonly db: JastipDatabase) {}
 
-  // The old app stores the whole meta object under the key "meta";
-  // settings.lastBackup is the ISO timestamp of the last backup.
   async lastBackupAt(): Promise<string | null> {
     const meta = await this.db.meta.get("meta");
     const settings = meta?.settings as { lastBackup?: unknown } | undefined;
@@ -423,8 +409,6 @@ export interface TrashRepository {
   clear(): Promise<void>;
 }
 
-// One invoice folder: name + creation time; membership lives on the
-// invoice's folderId (old FolderManager).
 export interface FoldersRepository {
   listAll(): Promise<InvoiceFolder[]>;
   put(folder: InvoiceFolder): Promise<void>;

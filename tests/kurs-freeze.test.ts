@@ -8,12 +8,6 @@ import { invoiceTotals } from "@/lib/invoices/totals";
 import { lunasInvoiceIds } from "@/lib/orders/filters";
 import { buildFullCsv } from "@/lib/orders/csv";
 
-// Kurs freeze (v1.0.1, Rein's rule): the Settings kurs applies to NEW
-// orders only. Every existing order keeps the kurs it was formed with —
-// including one with no custom kurs / an empty kurs field. The store
-// stamps the kurs on save and backfills legacy rows at load/restore,
-// so a later Settings change cannot move an existing order's money.
-// All values below are minimal inline fixtures — no demo data.
 
 let dbName = 0;
 
@@ -56,8 +50,6 @@ function newOrder(partial: Partial<SaveOrderInput> = {}): SaveOrderInput {
   };
 }
 
-// A legacy backup order with no stored kurs at all (the old app's
-// export shape: kurs fields absent → normalizeOrder gives 0).
 function makeBackup(): LegacyBackupData {
   return {
     orders: [
@@ -104,9 +96,6 @@ describe("kurs freeze (v1.0.1)", () => {
   });
 
   it("backfills the current Settings kurs onto a legacy row missing only kursJualCustom", async () => {
-    // A legacy row with a stored kursBeli but no kursJualCustom (0) —
-    // the backfill stamps the default kursJual 130, once, and keeps
-    // the stored kursBeli.
     await db.orders.put({
       id: 50,
       code: "PRD-001",
@@ -127,9 +116,6 @@ describe("kurs freeze (v1.0.1)", () => {
   });
 
   it("leaves an existing order's money unchanged when the Settings kurs changes", async () => {
-    // Inline anchor: one order ¥1000, kursBeli 100, formed at the
-    // default kursJual 130 → sell Rp130.000, modal Rp100.000,
-    // profit kurs Rp30.000; its invoice is unpaid (due Rp130.000).
     const { order } = await store.saveOrder(newOrder({ kursBeli: 100 }));
     const buyer = (await store.loadFull()).buyers.find((b) => b.name === "Pembeli A")!;
     const inv = await store.createInvoice({
@@ -164,9 +150,6 @@ describe("kurs freeze (v1.0.1)", () => {
     expect(anchorAfter.kursJualCustom).toBe(130);
     expect(anchorAfter.kursBeli).toBe(100);
 
-    // The same computation, now handed the NEW live defaults (200/150)
-    // as the formation fallback, must give identical money — the
-    // stored kurs wins for a persisted order.
     const t = orderTotals(anchorAfter, 200, 150);
     expect(t.sell).toBe(130000);
     expect(t.modal).toBe(100000);
@@ -178,8 +161,6 @@ describe("kurs freeze (v1.0.1)", () => {
     expect(tInv.due).toBe(130000);
     expect(tInv.isLunas).toBe(false);
     expect(lunasInvoiceIds([invAfter], itemsAfter, 200)).toEqual(new Set());
-    // Sisa on the card: with a lunas parent invoice the due is 0,
-    // even though this invoice itself is still unpaid.
     expect(orderTotals(anchorAfter, 200, 150, true).due).toBe(0);
 
     // CSV exports the order at its frozen kurs (130), never the live 200.
@@ -200,7 +181,6 @@ describe("kurs freeze (v1.0.1)", () => {
   });
 
   it("backfills a raw 0-kurs row once, then it ignores further Settings changes", async () => {
-    // Bypass saveOrder: a legacy row with no stored kurs at all.
     await db.orders.put({
       id: 50,
       code: "PRD-009",
@@ -231,8 +211,6 @@ describe("kurs freeze (v1.0.1)", () => {
       newOrder({ code: "PRD-002", kursBeli: 126, kursJualCustom: 140 }),
     );
     await store.saveSettings({ kursBeli: 150, kursJual: 160 });
-    // The edit form sends the fields back empty (not the prefill):
-    // the save must keep the stored kurs, never stamp the new default.
     await store.saveOrder(
       newOrder({ editId: order.id, code: "PRD-002", kursBeli: 0, kursJualCustom: 0 }),
     );

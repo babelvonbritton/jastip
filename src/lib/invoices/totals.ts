@@ -1,11 +1,3 @@
-// Invoice money math, read from the old app (v18.16.9 InvoiceManager +
-// buildInvoicePreview + copyWA + copyUnpaidInvoices). Pure functions —
-// no DB or UI — so every formula is unit-testable on its own.
-//
-// The v18.15.0 labeling split is a presentation rule only: the totals
-// are split into "Total Barang" (sell) and "Total Shipping JP-ID"
-// (extra), but the money math is unchanged.
-
 import { itemSell, rp } from "../orders/money";
 import type { AppSettings, InvoiceRef, Order } from "../orders/types";
 
@@ -26,9 +18,6 @@ export interface InvoiceTotals {
   isLunas: boolean;
 }
 
-// sub = sum of itemSell sell+extra; adj = manualPrice when set, else
-// (ongkir + ongkir2 + ongkir3 - diskon); grand = sub + adj; due = grand
-// minus item payments and ongkir payments.
 export function invoiceTotals(inv: InvoiceRef, orders: Order[], kursJual: number): InvoiceTotals {
   let subSell = 0;
   let subShip = 0;
@@ -80,8 +69,6 @@ export function invoiceTotals(inv: InvoiceRef, orders: Order[], kursJual: number
   };
 }
 
-// Per-item remaining on the preview paper: item price + shipping minus
-// its payments; a fully-lunas parent invoice forces every item to 0.
 export function invoiceItemDue(o: Order, kursJual: number, invoiceLunas: boolean): number {
   if (invoiceLunas) return 0;
   const { sell, extra } = itemSell(o, kursJual);
@@ -89,8 +76,6 @@ export function invoiceItemDue(o: Order, kursJual: number, invoiceLunas: boolean
   return sell + extra - paid;
 }
 
-// Selesai (history): every item DELIVERED or CANCELED and the invoice
-// lunas. The old list hides these by default behind a toggle banner.
 export function isInvoiceSelesai(inv: InvoiceRef, orders: Order[], kursJual: number): boolean {
   if (orders.length === 0) return false;
   const allDone = orders.every((o) => o.status === "DELIVERED" || o.status === "CANCELED");
@@ -98,8 +83,6 @@ export function isInvoiceSelesai(inv: InvoiceRef, orders: Order[], kursJual: num
   return invoiceTotals(inv, orders, kursJual).isLunas;
 }
 
-// Weight groups for the preview paper: by the first code segment
-// (B = Bundle, O = Other, anything else = Lainnya), A-Z with Lainnya last.
 export interface WeightGroup {
   key: string;
   label: string;
@@ -146,7 +129,6 @@ const MONTHS_LONG = [
   "Desember",
 ];
 
-// "2025-03-25" -> "25 Maret 2025" (old buildInvoicePreview format).
 export function formatInvoiceDate(iso: string): string {
   const parts = (iso || "").split("-");
   if (parts.length !== 3) return iso || "";
@@ -163,9 +145,6 @@ export interface PaymentLedgerEntry {
   source: "order" | "ongkir";
 }
 
-// The preview paper's "Riwayat Pembayaran": order payments plus ongkir
-// payments, newest last, without REVERSED / REVERSAL entries (the full
-// trail stays in Mutasi — the invoice shows only live payments).
 export function buildPaymentLedger(inv: InvoiceRef, orders: Order[]): PaymentLedgerEntry[] {
   const entries: PaymentLedgerEntry[] = [];
   for (const o of orders) {
@@ -193,9 +172,6 @@ export function buildPaymentLedger(inv: InvoiceRef, orders: Order[]): PaymentLed
   return entries;
 }
 
-// The old copyWA text, verbatim structure: bold shop name + invoice
-// header, numbered items with ¥ and Shipping JP-ID, the Total Barang /
-// Total Shipping split, Total, Dibayar/Sisa, note, WA footer.
 export function buildWaText(
   inv: InvoiceRef,
   orders: Order[],
@@ -224,9 +200,6 @@ function fmtPlain(n: number): string {
   return Math.round(n).toLocaleString("id-ID");
 }
 
-// The old copyUnpaidInvoices text: unpaid invoices grouped by batch
-// (invoice-number order; the default 🛒 / no-batch group always last),
-// each line "Name <sisa>" with plain numbers, no Rp prefix per line.
 export function buildUnpaidText(
   invoices: InvoiceRef[],
   orders: Order[],
@@ -270,8 +243,6 @@ export function buildUnpaidText(
   return txt.trim();
 }
 
-// Payment badge classes for the ledger table (old pay-badge colors,
-// as theme hex tokens so html2canvas can render the paper).
 export function ledgerBadgeClass(type: string): string {
   switch (type) {
     case "LUNAS":

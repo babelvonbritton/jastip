@@ -2,11 +2,6 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 
-// One-time tour introducing the Beranda dashboard (v1.3.0): dim
-// overlay, amber ring on the section being explained, Lewati always
-// visible. Targets are found by data-tour attribute; the gear step
-// also raises its sticky header and the nav step raises the dock,
-// so the highlighted part is never trapped under the dim.
 interface TourStep {
   title: ReactNode;
   body: string;
@@ -71,10 +66,6 @@ export default function BerandaTour({ onDone }: { onDone: () => void }) {
       el.closest("header")?.classList.add("tour-raise");
     }
     if (current.target === "nav") {
-      // The target is the dock itself (the nav inside it is
-      // clip-path shaped, which would clip the highlight shadow
-      // that paints the dim). The FAB is fixed outside the dock,
-      // so it needs its own raise or the dim shadow covers it.
       el.classList.add("tour-raise");
       document.querySelector(".fab")?.classList.add("tour-raise");
     }

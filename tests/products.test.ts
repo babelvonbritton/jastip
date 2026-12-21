@@ -1,8 +1,3 @@
-// Produk helpers (old ProductManager): list filter, sell-price
-// math, save price split, reorder purchase-price prefill. All values
-// below are minimal inline fixtures — no demo data. Anchors:
-// PRD-001 ¥500 → Rp65.000 at kj 130, PRD-002 ¥3397 → Rp441.610.
-
 import { describe, expect, it } from "vitest";
 import {
   filterProducts,

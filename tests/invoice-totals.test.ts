@@ -1,9 +1,3 @@
-// Invoice money math (v18.16.9 InvoiceManager + buildInvoicePreview +
-// copyWA + copyUnpaidInvoices). The anchor #INV201 numbers are:
-// PRD-001 ¥1000 x 100 = Rp100.000, PRD-002 ¥2000 x 100 = Rp200.000,
-// subSell Rp300.000, paid Rp350.000 (DP 150rb + LUNAS 200rb) — the
-// anchor invoice is overpaid, hence LUNAS with due -Rp50.000.
-
 import { describe, expect, it } from "vitest";
 import {
   buildPaymentLedger,
@@ -180,15 +174,13 @@ describe("invoiceItemDue", () => {
 
 describe("isInvoiceSelesai", () => {
   it("needs every item DELIVERED/CANCELED and the invoice lunas", () => {
-    expect(isInvoiceSelesai(invoice(), anchorOrders, 100)).toBe(false); // PRD-001 is OTW ID
+    expect(isInvoiceSelesai(invoice(), anchorOrders, 100)).toBe(false);
     const done = anchorOrders.map((o) => ({ ...o, status: "DELIVERED" as const }));
     expect(isInvoiceSelesai(invoice(), done, 100)).toBe(true);
     const unpaidDone = done.map((o) => ({ ...o, payments: [] }));
     expect(isInvoiceSelesai(invoice(), unpaidDone, 100)).toBe(false);
   });
 
-  // OTW HC (v0.12.0) is not terminal: even a fully-paid invoice whose
-  // orders are all OTW HC is never marked done.
   it("OTW HC never marks an invoice done, even when fully paid", () => {
     const otwHc = anchorOrders.map((o) => ({ ...o, status: "OTW HC" as const }));
     expect(isInvoiceSelesai(invoice(), otwHc, 100)).toBe(false);

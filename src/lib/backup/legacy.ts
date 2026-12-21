@@ -13,8 +13,6 @@ function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-// Matches the old app's filename: Jastip_Backup[_TanpaFoto]_YYYYMMDD_HHMMSS.zip,
-// using local time.
 export function legacyBackupFilename(date = new Date(), noImages = false): string {
   const stamp =
     `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}` +
@@ -56,10 +54,6 @@ export function stripBackupImages(data: LegacyBackupData): LegacyBackupData {
   };
 }
 
-// Builds a legacy-format backup ZIP: one backup.json entry, DEFLATE level 9.
-// onCompressProgress reports JSZip's generateAsync metadata percent
-// (0..100) so the blocking progress overlay can track the compress
-// phase — the old app's export stages jump 52 → 65 → 92 here.
 export async function buildLegacyBackup(
   data: LegacyBackupData,
   options: {

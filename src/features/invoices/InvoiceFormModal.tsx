@@ -10,11 +10,6 @@ import type { OrdersData, OrdersStore } from "@/lib/orders/store";
 import { STATUS_BADGE } from "@/features/orders/OrderCard";
 import MonthPicker from "./MonthPicker";
 
-// Create / edit invoice (old modal-new-invoice): collapsible sections
-// Customer, Harga & Biaya, Info Invoice, Pesanan. The buyer picker is
-// the searchable csel; picking a buyer lists that buyer's uninvoiced
-// orders (plus this invoice's own orders when editing), oldest first,
-// with search, select-all and a running weight total.
 export type InvoiceFormState =
   | { mode: "create"; preCheckedIds?: number[] }
   | { mode: "edit"; invoice: InvoiceRef };
@@ -25,7 +20,6 @@ const labelCls = "mb-1 block text-xs font-semibold text-ink2";
 const primaryBtn =
   "min-h-11 w-full rounded-full bg-maroon px-4 py-2.5 text-sm font-semibold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:bg-maroon-dark";
 
-// The old modal's default note text for a new invoice.
 const DEFAULT_NOTE = "Transfer ke BCA 1811054815 (YAYU)";
 
 type SectionKey = "customer" | "biaya" | "info" | "pesanan";
@@ -37,8 +31,6 @@ const SECTIONS: { key: SectionKey; title: string; sub: string }[] = [
   { key: "pesanan", title: "Pesanan", sub: "Pilih pesanan yang dimasukkan" },
 ];
 
-// One collapsible form section: grid-rows animation (height .35s)
-// with a chevron that rotates .3s, per the old .o-sec-body rules.
 function Section({
   title,
   sub,
@@ -122,10 +114,6 @@ export default function InvoiceFormModal({
   });
   const [saving, setSaving] = useState(false);
 
-  // The edit originals, captured when the form opens (old
-  // updateSplitInvoiceButton): the split button only shows when the
-  // original batch was the 🛒 default and the user moved it to a new
-  // batch while unchecking at least one original order.
   const [original, setOriginal] = useState<{
     orderIds: number[];
     batch: string;
@@ -159,8 +147,6 @@ export default function InvoiceFormModal({
       setOngkir3("");
       setDiskon("");
       setShowOngkir2(false);
-      // The old app defaults a new invoice's batch to 🛒 (old
-      // L6409-6411); the user may edit it freely afterwards.
       setBatch("🛒");
       setOriginal(null);
       const now = new Date();
@@ -196,13 +182,9 @@ export default function InvoiceFormModal({
       setNote(inv.note || "");
       setCheckedIds(new Set(inv.orderIds));
     }
-    // Re-init only when a different form opens, not on every keystroke.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form]);
 
-  // Orders offered in the Pesanan section: uninvoiced orders of the
-  // chosen buyer, plus this invoice's own orders when editing.
-  // Oldest first, like the old renderNIOrders.
   const available = useMemo(() => {
     if (buyerId == null) return [];
     const buyer = buyers.find((b) => b.id === buyerId);
@@ -245,8 +227,6 @@ export default function InvoiceFormModal({
     }
     const b = buyers.find((x) => String(x.id) === value);
     setBuyerId(b ? b.id : null);
-    // The picked buyer's list replaces the old one; keep only checks
-    // that still belong to this buyer.
     setCheckedIds((current) => {
       const next = new Set<number>();
       for (const id of current) {
@@ -278,14 +258,11 @@ export default function InvoiceFormModal({
     });
   }
 
-  // Harga Khusus conversion hint (old niConvertManual): ¥ x kursJual.
   const manualHint =
     manualCurrency === "jpy" && manualPriceInput.trim() !== "" && !Number.isNaN(parseFloat(manualPriceInput))
       ? `≈ ${rp(Math.round(parseFloat(manualPriceInput) * kursJual))}`
       : "";
 
-  // The form's values as a store input, or null (with a toast) when
-  // the buyer or the order selection is invalid.
   function buildInput() {
     if (buyerId == null) {
       toast("Pilih customer!");
@@ -340,9 +317,6 @@ export default function InvoiceFormModal({
     }
   }
 
-  // "Simpan sebagai Invoice Baru" (old saveAsSplitInvoice): a new
-  // invoice from the current form with only the still-checked orders;
-  // the old invoice keeps the unchecked orders at the 🛒 batch.
   async function handleSplit() {
     const input = buildInput();
     if (!input || !original || form?.mode !== "edit") return;
@@ -389,10 +363,6 @@ export default function InvoiceFormModal({
     form?.mode === "edit" ? `Edit Invoice #${form.invoice.invNo}` : "Buat Invoice Baru";
   const allOpen = Object.values(sections).every(Boolean);
 
-  // Split shows only when editing AND the original batch was the
-  // 🛒 default AND the current batch is a new non-default batch AND
-  // at least one original order is unchecked AND at least one order
-  // is still checked (old updateSplitInvoiceButton).
   const showSplit =
     form?.mode === "edit" &&
     original != null &&

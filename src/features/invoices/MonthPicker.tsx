@@ -2,14 +2,6 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
-// Custom month picker (old cmp): a trigger showing "Bulan Tahun" and
-// a popover with year navigation and 12 month buttons. Value is a
-// "YYYY-MM" string, like the old hidden month input.
-//
-// The panel is a popover="auto" top-layer panel (same pattern as the
-// date/time pickers), NOT an absolutely positioned div: the old
-// absolute panel was clipped by the form section's overflow-hidden
-// collapse wrapper, cut off at the section edge.
 const MONTHS = [
   "Januari",
   "Februari",
@@ -42,8 +34,6 @@ export default function MonthPicker({
     return Number.isNaN(y) ? new Date().getFullYear() : y;
   });
 
-  // The browser owns open/close (popoverTarget toggle, light dismiss,
-  // Escape); this only syncs React state for the chevron.
   useEffect(() => {
     const panel = popoverRef.current;
     if (!panel) return;

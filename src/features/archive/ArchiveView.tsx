@@ -1,10 +1,3 @@
-// Arsip screen (v0.11.0): archived orders + both archive actions in
-// one place. The old app kept archiving in Settings cards (Arsip
-// Pesanan Lama + Bersihkan Foto Lama, v18.16.9 L2044-2090) and the
-// orders bulk bar — there was no dedicated archive list. The rebuild
-// gives it its own screen so "Batalkan Arsip" is one tap away from
-// the list, and the two Settings cards live here instead of in
-// Settings (their badges + confirms are ported verbatim in behavior).
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -17,8 +10,6 @@ import type { Order } from "@/lib/orders/types";
 import type { OldPhotoScan, OrdersStore } from "@/lib/orders/store";
 import { toast } from "@/lib/toast";
 
-// Short date: "2025-03-20" -> "20 Mar 2025" (same helper as the
-// order card and the trash detail modal).
 function shortDate(date: string): string {
   const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
   const [y, m, d] = date.split("-").map(Number);
@@ -26,8 +17,6 @@ function shortDate(date: string): string {
   return `${d} ${months[m - 1]} ${y}`;
 }
 
-// Card price line, same shape as the trash detail peek: jpy shows
-// "¥{jpy} ×{qty} → Rp{sell}", idr shows "Rp{idr} ×{qty}".
 function priceLine(o: Order, kursJual: number): string {
   const sell = itemSell(o, kursJual);
   if (o.currency === "idr" && o.idr) {
@@ -48,8 +37,6 @@ export default function ArchiveView({
   store: OrdersStore;
   onRefresh: () => Promise<unknown>;
   onBack: () => void;
-  // The screen stays mounted while hidden (like the other screens),
-  // so the load must re-run on every open, not just on mount.
   open: boolean;
 }) {
   const [archived, setArchived] = useState<Order[] | null>(null);
@@ -143,7 +130,6 @@ export default function ArchiveView({
       </header>
 
       <div className="pt-4">
-        {/* Arsip Pesanan Lama (old Settings card, v18.16.9 L2044-2063). */}
         <div className="mb-4 rounded-xl border border-line bg-cream p-4 shadow-sm">
           <h2 className="flex items-center gap-2 text-sm font-bold text-maroon-deep">
             <AppIcon name="archive" size={16} />
@@ -176,7 +162,6 @@ export default function ArchiveView({
           </button>
         </div>
 
-        {/* Bersihkan Foto Lama (old Settings card, v18.16.9 L2065-2090). */}
         <div className="mb-4 rounded-xl border border-line bg-cream p-4 shadow-sm">
           <h2 className="flex items-center gap-2 text-sm font-bold text-maroon-deep">
             <AppIcon name="camera" size={16} />

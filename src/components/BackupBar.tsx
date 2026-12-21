@@ -7,12 +7,6 @@ import { useAppUpdate } from "./AppUpdateProvider";
 import { AppIcon } from "./icons";
 import UpdateBanner from "./UpdateBanner";
 
-// The sticky backup bar shared by the Beranda, Invoice and Omzet
-// screens (the old app repeats it on every screen): last-backup
-// label, Export ZIP wired to the real legacy export, and the trash
-// button with its live count, opening the Sampah screen. The trash
-// button bounces (tb-bounce) when the parent bumps trashBounce
-// after an item lands in trash.
 export function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -58,10 +52,6 @@ export default function BackupBar({
     }
   }
 
-  // The update banner (v1.0.4) is a sibling BELOW the sticky bar,
-  // in normal document flow: it scrolls away with the page and the
-  // content below shifts down while it shows, returning to its exact
-  // position when dismissed. It is never inside the sticky bar.
   return (
     <>
       <div className="sticky top-[56px] z-30 -mx-4 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur-sm">

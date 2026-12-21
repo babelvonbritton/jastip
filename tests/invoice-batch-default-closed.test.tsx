@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-// Invoice Batch view closed by default (v1.0.5, Rein's instruction):
-// every batch group starts closed, the user opens batches one by
-// one; a batch that appears later also starts closed; search never
-// auto-opens a batch (old-app parity — the old .bp-body is
-// display:none until the header is tapped, and a re-render never
-// re-opens anything).
 
 import "fake-indexeddb/auto";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -48,10 +42,6 @@ function newOrderInput(partial: Partial<SaveOrderInput> = {}): SaveOrderInput {
   };
 }
 
-// Three batches, built inline (no seed): "Batch Uji" holds invoice
-// #INV201 with 2 items (Pembeli A), "Batch 2" holds #INV202 and
-// "Batch 3" holds #INV203 (both Pembeli B). A fifth order stays
-// invoice-less for the late-arriving-batch test.
 async function seedWithThreeBatches() {
   const db = new JastipDatabase(`jastip-v105-test-${++dbName}`);
   const store = OrdersStore.create(db);

@@ -1,8 +1,3 @@
-// Visual ZIP restore (v0.9.0): pick a legacy backup ZIP, see what
-// it holds next to the current data, then merge it or replace the
-// current data with it — the old app's previewJSON choices
-// (Gabungkan / Ganti Data Lokal), with the counts shown up front.
-// The copy-paste text path is gone: ZIP files only.
 "use client";
 
 import { useRef, useState } from "react";
@@ -65,8 +60,6 @@ export default function RestoreSection({
 }: {
   store: OrdersStore;
   onRestored: () => Promise<unknown>;
-  /** Fires after every restore attempt (success or failure) so the
-      error-log section on this screen can reload. */
   onLogChanged?: () => void;
 }) {
   const [phase, setPhase] = useState<Phase>({ step: "idle" });
@@ -83,8 +76,6 @@ export default function RestoreSection({
       const { summary, data } = await store.previewRestore(file);
       setPhase({ step: "preview", summary, data });
     } catch {
-      // The failure is already in the error log (restore.preview,
-      // code D03); show the catalog message, not the raw error.
       setError(ERROR_MESSAGES.D03);
       setPhase({ step: "idle" });
     } finally {

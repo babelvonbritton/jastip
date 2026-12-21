@@ -1,8 +1,3 @@
-// Kebijakan Privasi + Syarat & Ketentuan — halaman BARU di v0.8.0,
-// tidak ada di aplikasi lama. Ditulis untuk aplikasi local-first:
-// data hanya ada di perangkat, tanpa akun, tanpa server, tanpa
-// pelacakan. Teks Bahasa Indonesia, gaya yang sama seperti aplikasi.
-
 export interface LegalSection {
   heading: string;
   body: string;

@@ -1,8 +1,4 @@
 // @vitest-environment jsdom
-// Trash detail peek (v0.10.1): the whole trash row opens a modal
-// with the snapshot's fields per kind + Pulihkan / Hapus Permanen
-// inside the modal — against a fresh store built inline via
-// fake-indexeddb (no seed).
 
 import "fake-indexeddb/auto";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -18,14 +14,9 @@ let dbName = 0;
 async function freshStore(): Promise<{ store: OrdersStore; db: JastipDatabase }> {
   const db = new JastipDatabase(`jastip-v0101-test-${++dbName}`);
   const store = OrdersStore.create(db);
-  // No store.load(): the store starts empty and every row below is
-  // built inline, so nothing here depends on seed data.
   return { store, db };
 }
 
-// Rows are written straight to the legacy Dexie tables, so the
-// factories return the legacy row shapes (the Order/Buyer/Product
-// interfaces carry no implicit index signature for those tables).
 function orderRow(partial: Partial<Order> = {}): LegacyOrder {
   const row: Order = {
     id: 1,
@@ -58,8 +49,6 @@ function orderRow(partial: Partial<Order> = {}): LegacyOrder {
     img: "",
     ...partial,
   };
-  // Payments are re-spread into plain literals: Payment is an
-  // interface, so it carries no index signature for the legacy table.
   return { ...row, payments: row.payments.map((p) => ({ ...p })) };
 }
 
@@ -120,9 +109,6 @@ afterEach(() => {
   cleanup();
 });
 
-// jsdom has no <dialog>.showModal: stub it (open/close via the
-// attribute, which is what dialog.open reflects) so modal flows can
-// be exercised.
 beforeEach(() => {
   const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
     showModal?: () => void;
@@ -144,8 +130,6 @@ async function openTrash(store: OrdersStore) {
   render(<TrashView store={store} onRefresh={async () => {}} onBack={() => {}} open />);
 }
 
-// rowLabel matches the row's aria-label ("Detail <label>"); dialogName
-// matches the modal title (<label> — no "Detail" prefix).
 async function openDetail(rowLabel: RegExp, dialogName: RegExp) {
   await waitFor(() =>
     expect(screen.getByRole("button", { name: rowLabel })).toBeTruthy(),
@@ -164,8 +148,6 @@ describe("Trash detail peek", () => {
     await openTrash(store);
     await openDetail(/Detail Produk A — Pembeli A/, /Produk A — Pembeli A/);
     const dlg = screen.getByRole("dialog", { name: /Produk A — Pembeli A/ });
-    // Scope to the modal: the row behind it repeats the name and
-    // the "Dihapus" line.
     const modal = within(dlg);
     // Price: ¥1000 → Rp100.000 at the stored kurs 100.
     expect(modal.getByText("PRD-001")).toBeTruthy();
@@ -185,8 +167,6 @@ describe("Trash detail peek", () => {
     await store.deleteToTrash([1]);
     await openTrash(store);
     await openDetail(/Detail Produk A — Pembeli A/, /Produk A — Pembeli A/);
-    // The thumb loads async from the images store after the modal
-    // opens, so wait for it instead of asserting immediately.
     await waitFor(() => expect(screen.getByAltText("Foto item")).toBeTruthy());
     const thumb = screen.getByAltText("Foto item") as HTMLImageElement;
     expect(thumb.src).toContain("data:image/jpeg;base64,AAAA");
@@ -231,8 +211,6 @@ describe("Trash detail peek", () => {
     await store.deleteInvoiceToTrash(1);
     await openTrash(store);
     await openDetail(/Detail #INV201 — Pembeli A/, /#INV201 — Pembeli A/);
-    // Totals load async (invoice orders are fetched after the modal
-    // opens), so wait for the anchor total.
     await waitFor(() => expect(screen.getByText("Rp300.000")).toBeTruthy());
     expect(screen.getByText("Batch Uji")).toBeTruthy();
     expect(screen.getByText("2 pesanan")).toBeTruthy();
@@ -249,8 +227,6 @@ describe("Trash detail peek", () => {
     await openDetail(/Detail Produk A — Pembeli A/, /Produk A — Pembeli A/);
     const dlg = screen.getByRole("dialog", { name: /Produk A — Pembeli A/ });
     fireEvent.click(within(dlg).getByRole("button", { name: "Pulihkan" }));
-    // The modal closes with the 220ms exit animation after the
-    // restore resolves; wait for the dialog's `open` to drop.
     await waitFor(() => expect(dlg.hasAttribute("open")).toBe(false));
     const data = await store.loadFull();
     expect(data.orders.some((o) => o.id === 1)).toBe(true);

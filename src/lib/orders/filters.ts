@@ -1,6 +1,3 @@
-// Orders list filtering, search and sort — the old renderOrders pipeline
-// (v18.16.9), as pure functions so the list behavior is unit-testable.
-
 import type {
   Buyer,
   InvoiceRef,
@@ -51,18 +48,9 @@ export interface FilterInput {
   advanced: AdvancedFilters;
   status: StatusFilter;
   pay: PayFilter;
-  // Formation default only (v1.0.1 freeze rule): persisted orders
-  // resolve their stored kurs inside itemSell/isLunas.
   kursJual: number;
 }
 
-// Parent-invoice-lunas lookup: an order on a fully-lunas invoice counts
-// as lunas for the pay filter and shows Sisa 0 on its card. The lunas
-// check uses each order's FROZEN kurs (v1.0.1 freeze rule, resolved
-// inside itemSell from the stored kursJualCustom) — never the invoice's
-// stored kursJual, which is only a creation-time snapshot, and never
-// the live general kurs. The passed kursJual is the formation default
-// only: a Settings change after an order exists must not flip lunas.
 export function lunasInvoiceIds(invoices: InvoiceRef[], orders: Order[], kursJual: number): Set<number> {
   const byId = new Map(orders.map((o) => [o.id, o]));
   const out = new Set<number>();
@@ -99,10 +87,6 @@ export function applyOrderFilters(input: FilterInput): Order[] {
     .filter(Boolean);
 
   return orders.filter((o) => {
-    // Archived orders live only on the Arsip screen (v0.11.0):
-    // every active list — Beranda, search, status subtabs, pay
-    // filter — hides them. Money math is untouched: invoice totals,
-    // profit and Mutasi still read them via their invoice.
     if (o.archived) return false;
     if (status === "noinv") {
       if (o.invNo) return false;
@@ -134,10 +118,6 @@ export function applyOrderFilters(input: FilterInput): Order[] {
   });
 }
 
-// Effective last-updated timestamp for sorting (v1.3.2). Records
-// from before updatedAt existed fall back to the newest status-log
-// or payment timestamp, then the order date; empty strings from
-// normalization never count. ISO strings compare lexicographically.
 export function orderUpdatedAt(order: Order): string {
   if (order.updatedAt) return order.updatedAt;
   let latest = "";
@@ -151,9 +131,6 @@ export function orderUpdatedAt(order: Order): string {
   return order.date ? `${order.date}T00:00:00.000Z` : "";
 }
 
-// Order list sort (v1.3.2). Default latest-updated first so a just
-// edited order surfaces at the top; "status" keeps the old sort
-// (status priority by STATUSES index, then date descending).
 export function sortOrders(
   orders: Order[],
   mode: OrderSortMode = "updated-desc",
@@ -176,9 +153,6 @@ export function sortOrders(
   });
 }
 
-// Partial load (trimOrdersToRecent): after a full load, keep in memory
-// only orders dated within the recent window, undated ones, or ones
-// referenced by a non-frozen invoice's orderIds.
 export function trimToRecent(
   orders: Order[],
   invoices: InvoiceRef[],
@@ -194,8 +168,6 @@ export function trimToRecent(
   );
 }
 
-// Unpaid summary card: sum of max(0, price - paid) over the filtered
-// list. No invoice-lunas override here — the old summary uses raw due.
 export function unpaidSummary(orders: Order[], kursJual: number): number {
   return orders.reduce((sum, o) => {
     const { sell, extra } = itemSell(o, kursJual);

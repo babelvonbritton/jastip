@@ -19,10 +19,6 @@ const labelCls = "mb-1 block text-xs font-semibold text-ink2";
 const primaryBtn =
   "min-h-11 w-full rounded-full bg-maroon px-4 py-2.5 text-sm font-semibold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:bg-maroon-dark";
 
-// Add/edit product modal (old product modal, L2540): Kode Produk
-// (required), Harga Jual with a ¥/Rp switch, Harga Beli, Berat,
-// Kurs Jual, Catatan, Foto Produk. There is no name field — the old
-// saveProduct sets name = code, so the form has none either.
 export default function ProductModal({
   form,
   store,
@@ -53,8 +49,6 @@ export default function ProductModal({
   useEffect(() => {
     if (!form) return;
     let cancelled = false;
-    // Clear the file input so picking the same file again still
-    // fires onChange (v0.4.4 lesson from the order form).
     if (fileRef.current) fileRef.current.value = "";
     setPhotoDeleted(false);
     if (form.mode === "edit") {

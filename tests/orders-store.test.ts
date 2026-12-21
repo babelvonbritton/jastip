@@ -4,10 +4,6 @@ import { JastipDatabase } from "@/lib/db/index";
 import { parseLegacyBackup } from "@/lib/backup/legacy";
 import { OrdersStore, type SaveOrderInput, type SaveProductInput } from "@/lib/orders/store";
 
-// All values below are minimal inline fixtures — no demo data. A
-// fresh database starts empty (no starter data); ids start at the
-// DEFAULT_META counters (first order id 1, first buyer id 1, first
-// product id 1).
 
 let dbName = 0;
 
@@ -141,10 +137,6 @@ describe("OrdersStore.saveOrder", () => {
     const data = await store.loadFull();
     const product = data.products.find((p) => p.code === "PRD-003");
     expect(product).toBeDefined();
-    // Kurs freeze (v1.0.1): the order was formed at the current
-    // default kursJual 130, so the auto-created product carries 130
-    // (it prefills reorders of this product). It used to be 0 because
-    // the order itself stored no custom kurs.
     expect(product?.kursJual).toBe(130);
     expect(order.productId).toBe(product?.id);
     const buyer = data.buyers.find((b) => b.name === "Pembeli B");
@@ -254,7 +246,6 @@ describe("OrdersStore.saveOrder", () => {
       newOrderInput({ kursBeli: 126, kursJualCustom: 140 }),
     );
     await store.saveSettings({ kursBeli: 150, kursJual: 160 });
-    // The edit form sends the stored values back untouched (prefill).
     await store.saveOrder(
       newOrderInput({ editId: order.id, kursBeli: 126, kursJualCustom: 140 }),
     );
@@ -481,10 +472,8 @@ describe("OrdersStore.saveBuyer / deleteBuyer", () => {
     const a = await store.saveBuyer({ editId: null, name: "Pembeli A", city: "Jakarta", wa: "", note: "" });
     const b = await store.saveBuyer({ editId: null, name: "Pembeli B", city: "Bandung", wa: "", note: "" });
     if (!a.ok || !b.ok) throw new Error("buyer setup failed");
-    // Pembeli A: 1 active (OTW ID) + 1 delivered.
     await store.saveOrder(newOrderInput({ buyerId: a.buyer.id, buyerPickerValue: String(a.buyer.id), buyerName: "Pembeli A", status: "OTW ID" }));
     await store.saveOrder(newOrderInput({ buyerId: a.buyer.id, buyerPickerValue: String(a.buyer.id), buyerName: "Pembeli A", code: "PRD-002", status: "DELIVERED" }));
-    // Pembeli B: 2 active.
     await store.saveOrder(newOrderInput({ buyerId: b.buyer.id, buyerPickerValue: String(b.buyer.id), buyerName: "Pembeli B", code: "PRD-003" }));
     await store.saveOrder(newOrderInput({ buyerId: b.buyer.id, buyerPickerValue: String(b.buyer.id), buyerName: "Pembeli B", code: "PRD-004" }));
     expect(await store.countActiveOrdersForBuyer(a.buyer.id)).toBe(1);
@@ -563,8 +552,6 @@ describe("OrdersStore.saveProduct / deleteProduct", () => {
   });
 
   it("editing a product whose name differs from its code overwrites the name with the code (old saveProduct quirk)", async () => {
-    // The order auto-creates the product with an empty name; the
-    // order-derived buy rate is the stored kursBeli.
     await store.saveOrder(newOrderInput({ kursBeli: 100 }));
     const res = await store.saveProduct(
       newProductInput({ editId: 1, code: "PRD-001", jpy: 500, hargaBeli: 0, weight: 100, kursJual: 0 }),

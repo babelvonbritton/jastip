@@ -34,8 +34,7 @@ interface RecordRow {
   payload: Record<string, unknown> | null;
 }
 
-// Validates one push item's shape before anything is applied, so a
-// malformed batch is rejected whole instead of half-applied.
+// Validates one push item's shape before anything is applied.
 export function validateItem(raw: unknown): PushItem | null {
   if (!raw || typeof raw !== "object") return null;
   const i = raw as Record<string, unknown>;
@@ -93,9 +92,7 @@ async function storeConflict(
   return Number(rows[0].id);
 }
 
-// Applies one push batch in a single transaction. The advisory lock
-// serializes sequence allocation with commit order, which is what
-// makes the pull cursor safe against concurrent pushes.
+// Applies one push batch in a single transaction.
 export async function applyPush(
   sql: Sql,
   opts: { email: string; deviceId: string; epoch: number; items: PushItem[]; now: Date },
@@ -123,8 +120,6 @@ export async function applyPush(
         continue;
       }
 
-      // Clamp a far-future client clock so one wrong device cannot
-      // win every conflict forever.
       const clamped = new Date(
         Math.min(Date.parse(item.updated_at), opts.now.getTime() + CLOCK_TOLERANCE_MS),
       ).toISOString();

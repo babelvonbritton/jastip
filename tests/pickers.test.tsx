@@ -32,7 +32,6 @@ describe("custom pickers", () => {
     fireEvent.click(trigger);
     const dialog = await screen.findByRole("dialog", { name: "Status" });
     expect(dialog.tagName).toBe("DIALOG");
-    // Centered floating box (old csel-modal), not a bottom sheet.
     expect(dialog.className).toContain("m-auto");
     expect(dialog.className).not.toContain("mt-auto");
     expect(screen.getByRole("option", { name: "OTW CS" })).toBeTruthy();
@@ -133,8 +132,6 @@ describe("custom pickers", () => {
     const { container } = render(<DatePicker name="tanggal" defaultValue="2026-12-02" />);
     const input = container.querySelector('input[type="hidden"]') as HTMLInputElement;
     expect(input.value).toBe("2026-12-02");
-    // Day buttons live inside the closed popover, so they are queried
-    // from the DOM directly instead of through the accessibility tree.
     const day = container.querySelector(
       'button[aria-label="2026-12-15"]',
     ) as HTMLButtonElement;

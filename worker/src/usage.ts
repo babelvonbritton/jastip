@@ -1,8 +1,5 @@
 import type { Sql } from "./db/types";
 
-// Tables whose sizes stand in for the database size when
-// pg_database_size is unavailable; every figure here is measured,
-// never estimated.
 const OWN_TABLES = [
   "records",
   "conflicts",
@@ -23,8 +20,7 @@ function toNumber(value: unknown): number | null {
   return typeof n === "number" && Number.isFinite(n) ? n : null;
 }
 
-// Real database size in bytes, or null when Postgres cannot report
-// it; the UI omits the figure instead of showing an invented one.
+// Real database size in bytes, or null when Postgres cannot report it.
 async function databaseBytes(sql: Sql): Promise<number | null> {
   try {
     const rows = await sql.query<{ bytes: unknown }>(
@@ -33,7 +29,6 @@ async function databaseBytes(sql: Sql): Promise<number | null> {
     const bytes = toNumber(rows[0]?.bytes);
     if (bytes !== null) return bytes;
   } catch {
-    // Fall through to the per-table sum below.
   }
   try {
     const rows = await sql.query<{ bytes: unknown }>(
@@ -48,10 +43,7 @@ async function databaseBytes(sql: Sql): Promise<number | null> {
   }
 }
 
-// Measured Neon usage for the settings card: database bytes, image
-// object-storage bytes/count, live vs tombstone records per kind,
-// and conflict counts. image_bytes is null when any image row has
-// no recorded size, so a partial sum never poses as the total.
+// Measured database and image-storage usage for the settings card.
 export async function collectUsage(sql: Sql, now: Date) {
   const [dbBytes, imageRows, recordRows, conflictRows] = await Promise.all([
     databaseBytes(sql),

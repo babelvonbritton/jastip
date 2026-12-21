@@ -18,13 +18,6 @@ import {
 } from "@/lib/invoices/totals";
 import InvoicePrintPaper, { invoiceFileName } from "./InvoicePrintPaper";
 
-// The on-screen invoice preview (#invoice-paper) plus its print
-// bar. The paper keeps its compact layout — the PNG/JPG export and
-// window.print use the separate old-format paper instead
-// (InvoicePrintPaper), rendered off-screen alongside it. Both papers
-// use theme hex tokens only, so the export (html2canvas) can render
-// them — no default-palette oklch utilities in here. Print shows
-// only the print paper (see the @media print rules in globals.css).
 const printBtn =
   "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-[10px] px-3 py-1.5 text-xs font-bold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] disabled:opacity-60";
 
@@ -71,8 +64,6 @@ export default function InvoicePreview({
     };
   }, [orders, store]);
 
-  // Captures the off-screen old-format paper (not the on-screen
-  // preview), at the old 680px width and filename convention.
   async function capture(kind: "png" | "jpg") {
     const paper = printPaperRef.current;
     if (!paper) return;
@@ -471,8 +462,6 @@ export default function InvoicePreview({
   );
 }
 
-// Item price cell: Rp sell with the green Shipping JP-ID nominal below
-// it when the item carries one (old v18.15.0 labeling).
 function InvoiceItemPrice({ order, kj }: { order: Order; kj: number }) {
   const { sell, extra } = itemSell(order, kj);
   return (

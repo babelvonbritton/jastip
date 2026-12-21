@@ -3,8 +3,7 @@ import { createNeonSql } from "./db/neon";
 import { syncEnabled, type Env } from "./env";
 import { error, json } from "./http";
 
-// Worker entry: dormant config answer without touching Neon when sync
-// is disabled, so a pre-secrets deploy cannot disturb the website.
+// Worker entry; answers dormant config without touching Neon when disabled.
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     if (!syncEnabled(env)) {

@@ -1,10 +1,3 @@
-// Durable error log (Olaseena's pattern, Jastip's own codes):
-// every failure the app reports lands here with a code, the
-// operation that failed, and the error's NAME only. The message is
-// never stored — it can contain item or note text — and neither is
-// any user data: the log holds codes + operation names + timestamps,
-// nothing personal. 7-day retention and a 250-entry cap, whichever hits
-// first, auto-purge on every write and read.
 import type { JastipDatabase } from "../db/index";
 import type { ErrorCode } from "./codes";
 
@@ -15,13 +8,7 @@ export interface ErrorLogEntry {
   code: ErrorCode;
   /** Where it happened, e.g. "restore.merge" or "order.save". */
   operation: string;
-  /** The thrown error's name only (e.g. "VersionError") — never its
-      message, which may carry user data. */
   errorName: string;
-  /** Safe diagnostics only (HTTP status, server error code, endpoint
-      path, operation context). Never user data, emails, tokens, or
-      raw messages. Non-indexed, so no Dexie version bump is needed
-      to add it to existing rows. */
   detail?: string;
 }
 
@@ -51,9 +38,6 @@ export class DexieErrorLogRepository implements ErrorLogRepository {
     await this.db.errorLog.clear();
   }
 
-  // Drops entries older than the retention window, then trims the
-  // oldest beyond the cap — both run on every write, so the log
-  // never grows unbounded.
   private async purge(): Promise<void> {
     const cutoff = new Date(
       Date.now() - ERROR_LOG_RETENTION_DAYS * 24 * 60 * 60 * 1000,
@@ -70,11 +54,6 @@ export class DexieErrorLogRepository implements ErrorLogRepository {
   }
 }
 
-// Records one failure. Never throws: a failing log must not break
-// the operation that is already failing.
-// Strips anything that could identify a person or a session from a
-// diagnostic string before it is stored or copied: emails, bearer
-// tokens, and long hex/base64 blobs never belong in the log.
 export function sanitizeDetail(detail: string): string {
   return detail
     .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[email]")
@@ -105,6 +84,5 @@ export async function reportError(
       ...(detail ? { detail: sanitizeDetail(detail) } : {}),
     });
   } catch {
-    // The log itself failed; the original error still propagates.
   }
 }

@@ -1,7 +1,3 @@
-// Shared shapes for cloud sync: record kinds, the local sync tables
-// (Dexie v14), the account/role model, and the split between shop
-// settings (shared record) and per-user preferences (own account).
-
 export const SYNC_KINDS = [
   "order",
   "buyer",
@@ -12,8 +8,6 @@ export const SYNC_KINDS = [
 ] as const;
 export type SyncKind = (typeof SYNC_KINDS)[number];
 
-// ID-block kinds: every record kind plus the invoice number, which
-// is allocated separately from the invoice record id.
 export const ID_KINDS = [
   "order",
   "buyer",
@@ -34,9 +28,6 @@ export interface SyncAccount {
   avatarUrl: string | null;
 }
 
-// One queued local change. The payload is read fresh from its table
-// at push time (coalescing edits naturally); a tombstone keeps its
-// snapshot here because the live row is already gone.
 export interface SyncOutboxEntry {
   key: string;
   kind: SyncKind;
@@ -48,8 +39,6 @@ export interface SyncOutboxEntry {
   mutationId: string;
 }
 
-// A conflict copy pulled from the server, kept locally so it can be
-// reviewed offline. resolvedAt null = not yet reviewed.
 export interface SyncConflictEntry {
   id: number;
   kind: SyncKind;
@@ -66,15 +55,11 @@ export interface SyncConflictEntry {
   resolvedByName: string | null;
 }
 
-// Key-value sync state: switch, device id, epoch, pull cursor,
-// account, last sync, ID blocks, image hash cache.
 export interface SyncMetaEntry {
   key: string;
   value: unknown;
 }
 
-// The last server revision this device knows per record; base_rev
-// for the next push and the dirty check for pull.
 export interface SyncRevEntry {
   key: string;
   kind: SyncKind;
@@ -88,8 +73,6 @@ export function recordKey(kind: string, id: number): string {
   return `${kind}:${id}`;
 }
 
-// Per-user preferences travel with the account (Rein, 2026-12-21):
-// pulled on login, pushed on change, editable by read-only too.
 export const PREF_KEYS = [
   "darkMode",
   "halamanAwal",
@@ -99,8 +82,6 @@ export const PREF_KEYS = [
 ] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 
-// Shop settings are shared data: they sync as the settings record
-// and read-only may not change them.
 export const SHOP_SETTING_KEYS = ["name", "wa", "city", "tag", "kursJual", "kursBeli"] as const;
 
 export type SyncPhase =
@@ -111,8 +92,6 @@ export type SyncPhase =
   | "on"
   | "error";
 
-// The last sync failure, kept in state so the settings section can
-// offer the same copyable diagnostic block as the error log.
 export interface SyncLastError {
   at: string;
   code: string;

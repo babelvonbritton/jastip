@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-// Sampah + invoice-menu completion (v0.10.0): trash restore /
-// permanent delete / expiry purge, folder CRUD + assignment,
-// merge + batch move, split, batch grouping, the 🛒 default batch,
-// and the no-footer rule — against the real store via
-// fake-indexeddb, with an inline baseline built per test (no demo
-// data; a fresh database starts empty).
 
 import "fake-indexeddb/auto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -53,10 +47,6 @@ function orderInput(partial: Partial<SaveOrderInput> = {}): SaveOrderInput {
   };
 }
 
-// Inline baseline: buyers Pembeli A (id 5) + Pembeli B (id 6);
-// orders 9-15; invoice 1 (id 1, invNo 1) holding orders 14-15
-// under batch "Batch Uji". Ids follow the DEFAULT_META counters
-// (first order id 9, first buyer id 5, first product id 9).
 interface Baseline {
   buyerA: number;
   buyerB: number;
@@ -74,7 +64,7 @@ interface Baseline {
 async function freshStore(): Promise<{ store: OrdersStore; db: JastipDatabase; base: Baseline }> {
   const db = new JastipDatabase(`jastip-v010-test-${++dbName}`);
   const store = OrdersStore.create(db);
-  await store.load(); // empty: no starter data
+  await store.load();
   const buyerA = await store.saveBuyer({ editId: null, name: "Pembeli A", city: "Jakarta", wa: "", note: "" });
   const buyerB = await store.saveBuyer({ editId: null, name: "Pembeli B", city: "Bandung", wa: "", note: "" });
   if (!buyerA.ok || !buyerB.ok) throw new Error("baseline buyer setup failed");
@@ -120,9 +110,6 @@ afterEach(() => {
   cleanup();
 });
 
-// jsdom has no <dialog>.showModal: stub it (open/close via the
-// attribute, which is what dialog.open reflects) so modal flows can
-// be exercised.
 beforeEach(() => {
   const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
     showModal?: () => void;
@@ -195,9 +182,6 @@ describe("Sampah", () => {
     const { store, db, base } = await freshStore();
     const live = (await store.loadFull()).orders.find((o) => o.id === base.oA1)!;
     await store.deleteToTrash([base.oA1]);
-    // The live order comes back through another path (e.g. a restore
-    // merge) while its trash entry is still there. The raw Dexie
-    // table is typed LegacyOrder; the baseline order is its source.
     await db.orders.put(live as never);
     expect(await store.restoreTrash(`order:${base.oA1}`)).toBe(false);
     expect(await store.listTrash()).toHaveLength(1);
@@ -219,8 +203,8 @@ describe("Sampah", () => {
 
   it("an order whose invoice is gone restores un-invoiced with batch 🛒", async () => {
     const { store, base } = await freshStore();
-    await store.deleteToTrash([base.oI1]); // trashed while invoiced (invNo 1)
-    await store.deleteInvoiceToTrash(base.invId); // the invoice is gone now
+    await store.deleteToTrash([base.oI1]);
+    await store.deleteInvoiceToTrash(base.invId);
     expect(await store.restoreTrash(`order:${base.oI1}`)).toBe(true);
     const data = await store.loadFull();
     const order = data.orders.find((o) => o.id === base.oI1)!;
@@ -249,7 +233,6 @@ describe("Sampah", () => {
     const { store, db, base } = await freshStore();
     await store.deleteToTrash([base.oA1, base.oA2]);
     const [entry] = await store.listTrash();
-    // Age one entry past its expiry.
     await db.trash.put({
       ...entry,
       expiresAt: new Date(Date.now() - 1000).toISOString(),
@@ -458,9 +441,6 @@ describe("Split invoice", () => {
 
 describe("TrashView membuka layar", () => {
   it("loads items when opened, not only on mount", async () => {
-    // Regression: the screen stays mounted while hidden, so an
-    // effect that runs only on mount shows the stale empty list
-    // from app start even after items land in trash.
     const { store, base } = await freshStore();
     await store.deleteToTrash([base.oI1]);
     const ui = (open: boolean) => (

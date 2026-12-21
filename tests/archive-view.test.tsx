@@ -1,7 +1,4 @@
 // @vitest-environment jsdom
-// Arsip screen (v0.11.0): archived list + unarchive, archive-old
-// card with confirm, photo-cleanup card with confirm — against a
-// fresh store built inline via fake-indexeddb (no seed).
 import "fake-indexeddb/auto";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -16,8 +13,6 @@ let dbName = 0;
 async function freshStore(): Promise<{ store: OrdersStore; db: JastipDatabase }> {
   const db = new JastipDatabase(`jastip-v0110-view-${++dbName}`);
   const store = OrdersStore.create(db);
-  // No store.load(): the store starts empty and every order below is
-  // built inline, so nothing here depends on seed data.
   return { store, db };
 }
 
@@ -69,9 +64,6 @@ afterEach(() => {
   cleanup();
 });
 
-// jsdom has no <dialog>.showModal: stub it (open/close via the
-// attribute, which is what dialog.open reflects) so modal flows can
-// be exercised.
 beforeEach(() => {
   const proto = HTMLDialogElement.prototype as HTMLDialogElement & {
     showModal?: () => void;
@@ -91,8 +83,6 @@ beforeEach(() => {
 
 async function openArchive(store: OrdersStore) {
   render(<ArchiveView store={store} onRefresh={async () => {}} onBack={() => {}} open />);
-  // The heading renders immediately, but the badges + list load async
-  // — wait for the loading state to clear, not just the heading.
   await waitFor(() => expect(screen.queryByText("Memuat...")).toBeNull());
 }
 
@@ -103,7 +93,6 @@ describe("ArchiveView", () => {
       await makeOldOrders(store, 2);
       await openArchive(store);
       expect(screen.getByText("Belum ada pesanan terarsip.")).toBeTruthy();
-      // Both inline orders (2024-06-01) are older than the 1-year cutoff.
       await waitFor(() =>
         expect(
           screen.getByText(`2 pesanan siap diarsipkan (sebelum ${archiveCutoff()})`),
@@ -143,7 +132,6 @@ describe("ArchiveView", () => {
       );
       expect(within(dialog).getByText(/2 pesanan/)).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Ya, Arsipkan" }));
-      // The heading splits the count into its own <span>, so match it alone.
       await waitFor(() => expect(screen.getByText("(2)")).toBeTruthy());
       expect(screen.getByText("Tidak ada pesanan yang perlu diarsipkan")).toBeTruthy();
     } finally {

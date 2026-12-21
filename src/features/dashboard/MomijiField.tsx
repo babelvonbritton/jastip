@@ -3,12 +3,6 @@
 import { useMemo, type CSSProperties } from "react";
 import { withBasePath } from "@/lib/basePath";
 
-// Momiji leaf field for the Beranda dashboard: still leaves
-// scattered at randomized-but-seeded positions (stable between
-// renders, no wallpaper repeat) plus falling leaves in stratified
-// lanes across the full width, corners included, drifting toward
-// the center. Positive delays mean the fall starts empty and
-// leaves appear gradually. Rendered only while Beranda is active.
 function mulberry32(seed: number) {
   return () => {
     seed |= 0;

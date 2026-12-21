@@ -1,19 +1,3 @@
-// Visual ZIP restore: parse a legacy backup, show what it holds
-// next to the current data, then merge or replace it — the old
-// app's ImportManager.previewJSON / _mergeIntoState /
-// replaceFromBackup, ported to the Dexie repositories.
-//
-// Merge semantics are the old app's, NOT a blind upsert: an order
-// whose id already exists is SKIPPED (current data is never
-// overwritten); buyers dedupe by custId (name fallback), products by
-// code+name, invoices by invNo; everything new gets a fresh local id
-// with its references remapped. Replace clears the current data
-// first (settings + kurs + logo preserved, like the danger zone)
-// and imports the backup with its original ids.
-//
-// Backup folders: replace restores them with their original ids;
-// merge ignores them and lands merged-in invoices at root, so no
-// invoice can hide inside a folder that does not exist locally.
 import type { LegacyBackupData } from "../db/types";
 
 export interface BackupKindCounts {
@@ -51,8 +35,6 @@ export function backupDateFromFilename(fileName: string): string | null {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-// A backup field that may be missing or not an array (old or
-// hand-made backups): never throws, just yields nothing.
 export function legacyArray(v: unknown): Record<string, unknown>[] {
   return Array.isArray(v) ? (v as Record<string, unknown>[]) : [];
 }
@@ -90,10 +72,6 @@ export function backupDateRange(data: LegacyBackupData): { from: string | null; 
   return { from: dates[0] ?? null, to: dates[dates.length - 1] ?? null };
 }
 
-// The merge's dedupe rules, applied to counts only: orders skip on
-// an existing id, buyers on custId (name fallback), products on
-// code+name, invoices on invNo. Trash is not planned: a trashed
-// item whose live twin exists is skipped, the rest restores.
 export function planMergeAdds(
   data: LegacyBackupData,
   current: {

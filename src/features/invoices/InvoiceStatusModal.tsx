@@ -9,11 +9,6 @@ import { STATUSES, type InvoiceRef, type Order, type OrderStatus } from "@/lib/o
 import type { OrdersStore } from "@/lib/orders/store";
 import { STATUS_BADGE } from "@/features/orders/OrderCard";
 
-// Per-invoice bulk status (old openInvStatus / applyInvStatus): only
-// the invoice's ACTIVE orders (frozen snapshots are archives — their
-// status is never touched here), all checked by default, an
-// empty-default status picker, and the shared store.applyBulkStatus
-// (the old _applyStatus) so statusLog + frozen snapshots stay in sync.
 export default function InvoiceStatusModal({
   inv,
   orders,
@@ -40,7 +35,6 @@ export default function InvoiceStatusModal({
       setChecked(new Set(active.map((o) => o.id)));
       setStatus("");
     }
-    // Reset only when the modal opens for (possibly) another invoice.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, inv.id]);
 
