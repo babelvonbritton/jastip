@@ -49,6 +49,23 @@ describe("google oauth + allowlist", () => {
     expect(cb.headers.get("location")).toContain("sync_error=not_allowlisted");
   });
 
+  it("carries the Google sub-reason when token exchange fails", async () => {
+    const h = await makeHarness();
+    const start = await h.call("GET", "/api/auth/login");
+    const oauthCookie = (start.headers.get("set-cookie") ?? "").split(";")[0];
+    const state = new URL(start.headers.get("location") ?? "").searchParams.get("state");
+    const cb = await h.call(
+      "GET",
+      `/api/auth/callback?code=${encodeURIComponent("fail:invalid_client")}&state=${state}`,
+      { cookie: oauthCookie },
+    );
+    expect(cb.status).toBe(302);
+    expect(cb.headers.get("location")).toContain("sync_error=google_auth_failed");
+    expect(cb.headers.get("location")).toContain(
+      "sync_detail=token_exchange_failed%3Ainvalid_client",
+    );
+  });
+
   it("lets a pre-added account log in with its assigned role", async () => {
     const h = await makeHarness();
     const admin = await h.login("rein@example.com");

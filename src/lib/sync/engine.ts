@@ -245,9 +245,11 @@ export class SyncEngine {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const error = params.get("sync_error");
+      const errorDetail = params.get("sync_detail");
       const returned = params.get("sync") === "return";
       if (error || returned) {
         params.delete("sync_error");
+        params.delete("sync_detail");
         params.delete("sync");
         const query = params.toString();
         window.history.replaceState(
@@ -259,7 +261,12 @@ export class SyncEngine {
       if (error) {
         this.switchOn = false;
         await this.metaSet("switchOn", false);
-        const err = new SyncApiError(403, error, {}, "/api/auth/callback");
+        const err = new SyncApiError(
+          403,
+          error,
+          errorDetail ? { detail: errorDetail } : {},
+          "/api/auth/callback",
+        );
         this.reportFailure("SYNC_AUTH", "sync.login", err);
         this.setState({
           phase: "off",
