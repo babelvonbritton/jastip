@@ -23,7 +23,7 @@ const errorEntries: ErrorLogEntry[] = Array.from({ length: 8 }, (_, i) => ({
 }));
 
 describe("log export files", () => {
-  it("audit ZIP holds JSON + CSV with chip names and no email", async () => {
+  it("audit ZIP holds JSON + CSV with chip names and emails", async () => {
     const record = auditExportRecord(
       {
         id: 7,
@@ -31,7 +31,9 @@ describe("log export files", () => {
         action: "account_add",
         detail: { role: "read_only" },
         actor_name: "tech support",
+        actor_email: "rein@example.com",
         target_name: "Admin",
+        target_email: "shu@example.com",
       },
       "tech support",
       "Admin",
@@ -48,8 +50,11 @@ describe("log export files", () => {
     expect(json.records[0].at).toBe("2026-12-21T08:00:00.000Z");
     expect(json.records[0].waktu_lokal).toBeTruthy();
     const csv = await zip.file("catatan-akses.csv")!.async("string");
+    expect(json.records[0].aktor_email).toBe("rein@example.com");
+    expect(json.records[0].target_email).toBe("shu@example.com");
     expect(csv).toContain("tech support");
-    expect(csv + JSON.stringify(json)).not.toContain("@");
+    expect(csv).toContain("rein@example.com");
+    expect(csv).toContain("shu@example.com");
   });
 
   it("error ZIP records carry code, operation, detail, app version", async () => {
