@@ -223,3 +223,22 @@ describe("images", () => {
     expect((await jsonOf(download)).download_url).toContain("X-Amz-Signature=");
   });
 });
+
+describe("server settings check", () => {
+  it("returns null before any profile exists, then the record", async () => {
+    const h = await makeHarness();
+    const a = await h.seedSession("shu@example.com", "super_admin");
+    const before = await jsonOf(
+      await h.call("GET", "/api/sync/settings", { cookie: a }),
+    );
+    expect(before.record).toBeNull();
+    await h.push(a, "device-a", 1, [
+      item({ kind: "settings", id: 1, payload: { settings: { name: "ByShu" } } }),
+    ]);
+    const after = await jsonOf(
+      await h.call("GET", "/api/sync/settings", { cookie: a }),
+    );
+    expect(after.record.payload.settings.name).toBe("ByShu");
+    expect(after.record.updated_at).toBeTruthy();
+  });
+});
