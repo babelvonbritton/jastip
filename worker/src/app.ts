@@ -177,6 +177,7 @@ export function createApp(deps: Deps): {
       email: ctx.user.email,
       role: ctx.user.role,
       display_name: ctx.user.displayName,
+      chip_name: ctx.user.chipName,
       avatar_url: ctx.user.avatarUrl,
     }),
   );
@@ -313,9 +314,9 @@ export function createApp(deps: Deps): {
     const rows = await ctx.sql.query(
       `SELECT (to_jsonb(c) - 'loser_email' - 'resolved_by') || jsonb_build_object(
                 'loser_name',
-                COALESCE(la.display_name, split_part(c.loser_email, '@', 1)),
+                COALESCE(la.chip_name, la.display_name, split_part(c.loser_email, '@', 1)),
                 'resolved_by_name',
-                COALESCE(ra.display_name, split_part(c.resolved_by, '@', 1))) AS conflict
+                COALESCE(ra.chip_name, ra.display_name, split_part(c.resolved_by, '@', 1))) AS conflict
          FROM conflicts c
          LEFT JOIN accounts la ON la.email = c.loser_email
          LEFT JOIN accounts ra ON ra.email = c.resolved_by
@@ -331,9 +332,9 @@ export function createApp(deps: Deps): {
     const rows = await ctx.sql.query(
       `SELECT l.id, l.at, l.action, l.detail,
               l.actor_email,
-              COALESCE(aa.display_name, split_part(l.actor_email, '@', 1)) AS actor_name,
+              COALESCE(aa.chip_name, aa.display_name, split_part(l.actor_email, '@', 1)) AS actor_name,
               l.target_email,
-              COALESCE(ta.display_name, split_part(l.target_email, '@', 1)) AS target_name
+              COALESCE(ta.chip_name, ta.display_name, split_part(l.target_email, '@', 1)) AS target_name
          FROM audit_log l
          LEFT JOIN accounts aa ON aa.email = l.actor_email
          LEFT JOIN accounts ta ON ta.email = l.target_email
@@ -399,13 +400,29 @@ export function createApp(deps: Deps): {
   });
 
   route("GET", "/api/admin/accounts", "super", async (ctx) => {
-    const rows = await ctx.sql.query(
-      "SELECT email, role, display_name, avatar_url, added_by, created_at, last_login_at FROM accounts ORDER BY created_at",
+    const rows = await ctx.sql.query<Record<string, unknown>>(
+      "SELECT email, role, display_name, chip_name, avatar_url, added_by, created_at, last_login_at FROM accounts ORDER BY created_at",
     );
-    const accounts = rows.map((r) => ({
+    const accounts: Record<string, unknown>[] = rows.map((r) => ({
       ...r,
       role: effectiveRole(ctx.env, String(r.email), String(r.role)),
     }));
+    // Seeded super admins appear even before their first login
+    // creates the row, so their chip name can be set ahead of time.
+    for (const email of superAdminEmails(ctx.env)) {
+      if (!accounts.some((a) => a.email === email)) {
+        accounts.unshift({
+          email,
+          role: "super_admin",
+          display_name: null,
+          chip_name: null,
+          avatar_url: null,
+          added_by: null,
+          created_at: null,
+          last_login_at: null,
+        });
+      }
+    }
     return json({ accounts });
   });
 
@@ -429,6 +446,34 @@ export function createApp(deps: Deps): {
   route("PATCH", "/api/admin/accounts", "super", async (ctx) => {
     const body = await readJson(ctx.req);
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return error(400, "bad_email");
+    // Chip name edit: super admins included (their role stays
+    // locked, the label does not). Empty clears back to fallback.
+    if (body && "chip_name" in body) {
+      const raw = body.chip_name;
+      if (raw !== null && typeof raw !== "string") return error(400, "bad_chip_name");
+      const chipName = typeof raw === "string" ? raw.trim().slice(0, 24) : "";
+      const seeded = superAdminEmails(ctx.env).includes(email);
+      if (!seeded) {
+        const existing = await ctx.sql.query<{ email: string }>(
+          "SELECT email FROM accounts WHERE email = $1",
+          [email],
+        );
+        if (!existing[0]) return error(404, "account_not_found");
+      }
+      const rows = await ctx.sql.query<{ email: string }>(
+        `INSERT INTO accounts (email, role, chip_name, added_by)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (email) DO UPDATE SET chip_name = EXCLUDED.chip_name
+         RETURNING email`,
+        [email, seeded ? "super_admin" : "read_only", chipName || null, ctx.user.email],
+      );
+      if (!rows[0]) return error(404, "account_not_found");
+      await audit(ctx.sql, ctx.user.email, "account_chip", email, {
+        chip_name: chipName || null,
+      });
+      return json({ email, chip_name: chipName || null });
+    }
     const role = body?.role;
     if (role !== "full_access" && role !== "read_only") return error(400, "bad_role");
     if (superAdminEmails(ctx.env).includes(email)) return error(409, "super_admin_seeded");
@@ -469,7 +514,7 @@ export function createApp(deps: Deps): {
         sql: deps.sql,
         fetchImpl,
         now: now(),
-        user: { email: "", role: "read_only", displayName: null, avatarUrl: null },
+        user: { email: "", role: "read_only", displayName: null, chipName: null, avatarUrl: null },
         params,
       };
       try {

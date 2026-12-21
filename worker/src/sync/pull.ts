@@ -25,16 +25,16 @@ export async function pullDelta(sql: Sql, since: number, limit: number): Promise
        SELECT r.server_seq AS seq, 'record' AS type,
               (to_jsonb(r) - 'updated_by') || jsonb_build_object(
                 'updated_by_name',
-                COALESCE(a.display_name, split_part(r.updated_by, '@', 1))) AS data
+                COALESCE(a.chip_name, a.display_name, split_part(r.updated_by, '@', 1))) AS data
          FROM records r LEFT JOIN accounts a ON a.email = r.updated_by
         WHERE r.server_seq > $1
        UNION ALL
        SELECT c.server_seq AS seq, 'conflict' AS type,
               (to_jsonb(c) - 'loser_email' - 'resolved_by') || jsonb_build_object(
                 'loser_name',
-                COALESCE(la.display_name, split_part(c.loser_email, '@', 1)),
+                COALESCE(la.chip_name, la.display_name, split_part(c.loser_email, '@', 1)),
                 'resolved_by_name',
-                COALESCE(ra.display_name, split_part(c.resolved_by, '@', 1))) AS data
+                COALESCE(ra.chip_name, ra.display_name, split_part(c.resolved_by, '@', 1))) AS data
          FROM conflicts c
          LEFT JOIN accounts la ON la.email = c.loser_email
          LEFT JOIN accounts ra ON ra.email = c.resolved_by

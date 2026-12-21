@@ -131,3 +131,63 @@ describe("attribution display names", () => {
     expect((await h.call("GET", "/api/admin/audit", { cookie: helper })).status).toBe(403);
   });
 });
+
+describe("editable chip names", () => {
+  it("chip override wins in me, accounts, and audit; clearing restores fallback", async () => {
+    const h = await makeHarness();
+    const shu = await h.seedSession("shu@example.com", "super_admin");
+    const patch = await h.call("PATCH", "/api/admin/accounts", {
+      cookie: shu,
+      body: { email: "shu@example.com", chip_name: "Admin" },
+    });
+    expect(patch.status).toBe(200);
+    const me = await jsonOf(await h.call("GET", "/api/auth/me", { cookie: shu }));
+    expect(me.chip_name).toBe("Admin");
+    expect(me.display_name).toBe("Admin");
+    const list = await jsonOf(
+      await h.call("GET", "/api/admin/accounts", { cookie: shu }),
+    );
+    const row = list.accounts.find(
+      (a: Record<string, unknown>) => a.email === "shu@example.com",
+    );
+    expect(row.chip_name).toBe("Admin");
+    const audit = await jsonOf(
+      await h.call("GET", "/api/admin/audit", { cookie: shu }),
+    );
+    const chipEntry = audit.audit.find(
+      (e: Record<string, unknown>) => e.action === "account_chip",
+    );
+    expect(chipEntry.actor_name).toBe("Admin");
+    expect(chipEntry.target_name).toBe("Admin");
+
+    await h.call("PATCH", "/api/admin/accounts", {
+      cookie: shu,
+      body: { email: "shu@example.com", chip_name: "" },
+    });
+    const cleared = await jsonOf(
+      await h.call("GET", "/api/auth/me", { cookie: shu }),
+    );
+    expect(cleared.chip_name).toBeNull();
+    expect(cleared.display_name).toBeNull();
+  });
+
+  it("non-super-admin cannot edit chip names", async () => {
+    const h = await makeHarness();
+    const helper = await h.seedSession("helper@example.com", "full_access");
+    const patch = await h.call("PATCH", "/api/admin/accounts", {
+      cookie: helper,
+      body: { email: "helper@example.com", chip_name: "Helper" },
+    });
+    expect(patch.status).toBe(403);
+  });
+
+  it("seeded super admin appears in the list before first login", async () => {
+    const h = await makeHarness();
+    const shu = await h.seedSession("shu@example.com", "super_admin");
+    const list = await jsonOf(
+      await h.call("GET", "/api/admin/accounts", { cookie: shu }),
+    );
+    const emails = list.accounts.map((a: Record<string, unknown>) => a.email);
+    expect(emails).toContain("rein@example.com");
+  });
+});
