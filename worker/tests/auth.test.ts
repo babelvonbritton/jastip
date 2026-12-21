@@ -62,7 +62,7 @@ describe("google oauth + allowlist", () => {
     expect(cb.status).toBe(302);
     expect(cb.headers.get("location")).toContain("sync_error=google_auth_failed");
     expect(cb.headers.get("location")).toContain(
-      "sync_detail=token_exchange_failed%3Ainvalid_client",
+      "sync_detail=exchange%3Atoken_exchange_failed%3Ainvalid_client",
     );
   });
 

@@ -23,7 +23,7 @@ export function syncErrorDetail(err: unknown): string {
       err.status ? `HTTP ${err.status}` : "tanpa koneksi",
       `server: ${err.code}`,
     ];
-    if (typeof err.body.detail === "string" && /^[a-z_]+(:[a-z_]+)?$/.test(err.body.detail)) {
+    if (typeof err.body.detail === "string" && /^[a-z]+:[A-Za-z_]+(:[a-z_]+)?$/.test(err.body.detail)) {
       parts.push(`sebab: ${err.body.detail}`);
     }
     if (err.path) parts.push(`endpoint: ${err.path}`);
