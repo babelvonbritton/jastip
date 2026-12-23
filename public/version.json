@@ -1,4 +1,4 @@
 {
-  "version": "1.7.1",
-  "notes": "Catatan akses kini mencatat aktivitas masuk aplikasi, dan daftar akun menampilkan terakhir aktif beserta perangkatnya."
+  "version": "1.7.2",
+  "notes": "Aktivitas masuk dan terakhir aktif kini langsung terbarui setelah sinkronisasi."
 }
