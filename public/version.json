@@ -1,4 +1,4 @@
 {
-  "version": "1.7.0",
-  "notes": "Keamanan dan kehandalan data ditingkatkan: hapus/pulihkan data saat offline tidak lagi batal diam-diam, restore memvalidasi backup dan membuat backup pengaman dulu, foto terverifikasi isinya, dan sinkronisasi punya batas waktu."
+  "version": "1.7.1",
+  "notes": "Catatan akses kini mencatat aktivitas masuk aplikasi, dan daftar akun menampilkan terakhir aktif beserta perangkatnya."
 }
