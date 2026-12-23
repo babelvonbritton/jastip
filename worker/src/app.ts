@@ -25,6 +25,7 @@ import {
 } from "./images";
 import { runPurge, type PurgeResult } from "./purge";
 import { collectUsage } from "./usage";
+import { recordActivity } from "./activity";
 
 export interface Deps {
   env: Env;
@@ -224,6 +225,22 @@ export function createApp(deps: Deps): {
   route("GET", "/api/usage", "user", async (ctx) =>
     json(await collectUsage(ctx.sql, ctx.now)),
   );
+
+  route("POST", "/api/activity", "user", async (ctx) => {
+    const body = await readJson(ctx.req);
+    const deviceId = body?.device_id;
+    if (typeof deviceId !== "string" || !deviceId || deviceId.length > 128) {
+      return error(400, "bad_request");
+    }
+    const outcome = await recordActivity(
+      ctx.sql,
+      ctx.user.email,
+      deviceId,
+      ctx.req.headers.get("user-agent"),
+      ctx.now,
+    );
+    return json({ ok: true, last_seen_at: outcome.lastSeenAt, audited: outcome.audited });
+  });
 
   route("PUT", "/api/prefs", "user", async (ctx) => {
     const body = await readJson(ctx.req);
@@ -449,7 +466,15 @@ export function createApp(deps: Deps): {
 
   route("GET", "/api/admin/accounts", "super", async (ctx) => {
     const rows = await ctx.sql.query<Record<string, unknown>>(
-      "SELECT email, role, display_name, chip_name, avatar_url, added_by, created_at, last_login_at FROM accounts ORDER BY created_at",
+      `SELECT a.email, a.role, a.display_name, a.chip_name, a.avatar_url,
+              a.added_by, a.created_at, a.last_login_at,
+              d.last_seen_at AS last_active_at, d.label AS last_active_label
+         FROM accounts a
+         LEFT JOIN LATERAL (
+           SELECT last_seen_at, label FROM devices
+            WHERE email = a.email ORDER BY last_seen_at DESC LIMIT 1
+         ) d ON true
+        ORDER BY a.created_at`,
     );
     const accounts: Record<string, unknown>[] = rows.map((r) => ({
       ...r,
@@ -466,6 +491,8 @@ export function createApp(deps: Deps): {
           added_by: null,
           created_at: null,
           last_login_at: null,
+          last_active_at: null,
+          last_active_label: null,
         });
       }
     }

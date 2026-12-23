@@ -35,5 +35,6 @@
   "1.6.10": "Pengaturan lebih ringkas: keterangan mekanisme catatan akses dihilangkan.",
   "1.6.11": "Bagian Log Error di Pengaturan lebih ringkas.",
   "1.6.12": "Ikon Export dan Import kini konsisten dengan menu lain. Foto produk dan pesanan dikompres lebih hemat ruang penyimpanan cloud, dan foto besar dari kamera HP tidak lagi ditolak.",
-  "1.7.0": "Keamanan dan kehandalan data ditingkatkan: hapus/pulihkan data saat offline tidak lagi batal diam-diam, restore memvalidasi backup dan membuat backup pengaman dulu, foto terverifikasi isinya, dan sinkronisasi punya batas waktu."
+  "1.7.0": "Keamanan dan kehandalan data ditingkatkan: hapus/pulihkan data saat offline tidak lagi batal diam-diam, restore memvalidasi backup dan membuat backup pengaman dulu, foto terverifikasi isinya, dan sinkronisasi punya batas waktu.",
+  "1.7.1": "Catatan akses kini mencatat aktivitas masuk aplikasi, dan daftar akun menampilkan terakhir aktif beserta perangkatnya."
 }

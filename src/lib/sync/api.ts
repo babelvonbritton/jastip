@@ -139,6 +139,8 @@ export interface AccountWire {
   added_by: string | null;
   created_at: string;
   last_login_at: string | null;
+  last_active_at: string | null;
+  last_active_label: string | null;
 }
 
 export interface UsageWire {
@@ -274,6 +276,13 @@ export function createSyncApi(
       request<{ ok: boolean }>(fetchImpl, "DELETE", "/api/admin/accounts", { email }),
     audit: () => request<{ audit: AuditWire[] }>(fetchImpl, "GET", "/api/admin/audit"),
     usage: () => request<UsageWire>(fetchImpl, "GET", "/api/usage"),
+    activity: (deviceId: string) =>
+      request<{ ok: boolean; last_seen_at: string; audited: boolean }>(
+        fetchImpl,
+        "POST",
+        "/api/activity",
+        { device_id: deviceId },
+      ),
   };
 }
 
