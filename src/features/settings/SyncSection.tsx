@@ -456,6 +456,7 @@ export function CloudUsageCard({
 }
 
 function AccountManagement() {
+  const syncState = useSyncState();
   const [accounts, setAccounts] = useState<AccountWire[] | null>(null);
   const [audit, setAudit] = useState<AuditWire[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -489,9 +490,11 @@ function AccountManagement() {
     }
   }, []);
 
+  // Reload after each sync and entry ping so last-active and the
+  // audit trail reflect the latest activity without leaving the page.
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, syncState.lastSyncAt, syncState.lastActivityPingAt]);
 
   const filteredAudit = audit.filter((entry) => {
     const q = auditQuery.trim().toLowerCase();

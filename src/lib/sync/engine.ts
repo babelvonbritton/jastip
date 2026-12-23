@@ -142,6 +142,7 @@ export class SyncEngine {
   private loggedAt = new Map<string, number>();
   private skipSettingsSnapshot = false;
   private lastActivityPingAt = 0;
+  private activityPingInFlight = false;
   private pendingEpochBump = false;
   private epochBumpBlocked: { email: string; role: SyncRole } | null = null;
   onDataChanged: (() => void) | null = null;
@@ -264,7 +265,12 @@ export class SyncEngine {
     this.pendingEpochBump = await this.metaGet("pendingEpochBump", false);
     this.epochBumpBlocked = await this.metaGet("epochBumpBlocked", null);
     await this.refreshCounts();
-    this.setState({ account, lastSyncAt, pendingEpochBump: this.pendingEpochBump });
+    this.setState({
+      account,
+      lastSyncAt,
+      pendingEpochBump: this.pendingEpochBump,
+      lastActivityPingAt: this.lastActivityPingAt,
+    });
     this.setState({ message: this.messageOrPending(null) });
 
     if (typeof window !== "undefined") {
@@ -620,16 +626,28 @@ export class SyncEngine {
     return this.syncPromise;
   }
 
-  // Throttled entry ping; background only, never blocks sync.
-  private pingActivity(): void {
+  // Throttled entry ping; background only, never blocks sync. The
+  // throttle timestamp is kept only after a successful ping, so a
+  // failed ping retries on the next sync instead of staying silent.
+  private pingActivity(manual = false): void {
     if (!this.db || !this.switchOn || !this.state.account || !this.deviceId) return;
+    if (this.activityPingInFlight) return;
     const now = Date.now();
-    if (now - this.lastActivityPingAt < ACTIVITY_PING_GAP_MS) return;
-    this.lastActivityPingAt = now;
-    void this.metaSet("lastActivityPingAt", now).catch(() => undefined);
-    void this.api.activity(this.deviceId).catch((err: unknown) =>
-      this.reportFailure("SYNC_ACTIVITY", "sync.activity", err, { background: true }),
-    );
+    if (!manual && now - this.lastActivityPingAt < ACTIVITY_PING_GAP_MS) return;
+    this.activityPingInFlight = true;
+    void this.api
+      .activity(this.deviceId)
+      .then(() => {
+        this.lastActivityPingAt = now;
+        this.setState({ lastActivityPingAt: now });
+        return this.metaSet("lastActivityPingAt", now);
+      })
+      .catch((err: unknown) =>
+        this.reportFailure("SYNC_ACTIVITY", "sync.activity", err, { background: true }),
+      )
+      .finally(() => {
+        this.activityPingInFlight = false;
+      });
   }
 
   private async syncPass(manual: boolean): Promise<void> {
@@ -649,7 +667,7 @@ export class SyncEngine {
       const roleChanged = this.state.account?.role !== account.role;
       this.setState({ account });
       await this.metaSet("account", account);
-      this.pingActivity();
+      this.pingActivity(manual);
       if (roleChanged && account.role === "read_only") {
         const held = await this.db!.outbox.count();
         if (held > 0) {
