@@ -51,7 +51,7 @@ export async function collectUsage(sql: Sql, now: Date) {
       `SELECT COUNT(*) AS count,
               COALESCE(SUM(bytes), 0) AS bytes,
               COUNT(*) FILTER (WHERE bytes IS NULL) AS unknown_bytes
-         FROM images`,
+         FROM images WHERE status = 'confirmed'`,
     ),
     sql.query<{ kind: string; live: unknown; tombstone: unknown }>(
       `SELECT kind,

@@ -226,3 +226,130 @@ describe("editable chip names", () => {
     expect(emails).toContain("support@example.com");
   });
 });
+
+describe("orphan image gc", () => {
+  const old = "2026-12-01T00:00:00.000Z";
+  const young = "2026-12-20T00:00:00.000Z";
+
+  async function seedImage(
+    h: Awaited<ReturnType<typeof makeHarness>>,
+    hash: string,
+    status: string,
+    at: string,
+  ) {
+    await h.sql.query(
+      `INSERT INTO images (hash, object_key, bytes, status, created_at, claimed_at, confirmed_at)
+       VALUES ($1,$2,10,$3,$4,$4,$5)`,
+      [hash, `images/${hash}`, status, at, status === "confirmed" ? at : null],
+    );
+    h.objects.set(`images/${hash}`, new TextEncoder().encode("0123456789"));
+  }
+
+  it("deletes orphans past grace, keeps referenced and young pending", async () => {
+    const h = await makeHarness();
+    const orphan = "1".repeat(64);
+    const referenced = "2".repeat(64);
+    const logo = "3".repeat(64);
+    const conflictRef = "4".repeat(64);
+    const youngPending = "5".repeat(64);
+    const oldPending = "6".repeat(64);
+    await seedImage(h, orphan, "confirmed", old);
+    await seedImage(h, referenced, "confirmed", old);
+    await seedImage(h, logo, "confirmed", old);
+    await seedImage(h, conflictRef, "confirmed", old);
+    await seedImage(h, youngPending, "pending", young);
+    await seedImage(h, oldPending, "pending", old);
+    await h.sql.query(
+      `INSERT INTO records (kind, id, rev, server_seq, updated_at, deleted, payload, epoch)
+       VALUES ('order', 1, 1, 1, $1, false, $2, 1),
+              ('settings', 1, 1, 2, $1, false, $3, 1)`,
+      [
+        old,
+        JSON.stringify({ id: 1, _syncImages: { img: referenced } }),
+        JSON.stringify({ logoHash: logo }),
+      ],
+    );
+    await h.sql.query(
+      `INSERT INTO conflicts (kind, record_id, losing_payload, winning_rev, server_seq, created_at)
+       VALUES ('order', 2, $1, 1, 3, $2)`,
+      [JSON.stringify({ id: 2, _syncImages: { img: conflictRef } }), young],
+    );
+    h.setNow(new Date("2026-12-21T00:00:00.000Z"));
+    const result = await h.app.scheduled();
+    expect(result.orphanImagesDeleted).toBe(2);
+    expect(result.orphanImageGcIncomplete).toBe(false);
+    const rows = await h.sql.query<{ hash: string }>(
+      "SELECT hash FROM images ORDER BY hash",
+    );
+    expect(rows.map((r) => r.hash)).toEqual([referenced, logo, conflictRef, youngPending]);
+    expect(h.objects.has(`images/${orphan}`)).toBe(false);
+    expect(h.objects.has(`images/${oldPending}`)).toBe(false);
+    expect(h.objects.has(`images/${referenced}`)).toBe(true);
+    expect(h.objects.has(`images/${youngPending}`)).toBe(true);
+  });
+
+  it("keeps the row when object deletion fails", async () => {
+    const h = await makeHarness();
+    const orphan = "7".repeat(64);
+    await seedImage(h, orphan, "confirmed", old);
+    h.objectStore.failDeletes = true;
+    h.setNow(new Date("2026-12-21T00:00:00.000Z"));
+    const result = await h.app.scheduled();
+    expect(result.orphanImagesDeleted).toBe(0);
+    expect(result.orphanImageGcIncomplete).toBe(true);
+    const rows = await h.sql.query("SELECT hash FROM images");
+    expect(rows).toHaveLength(1);
+    expect(h.objects.has(`images/${orphan}`)).toBe(true);
+  });
+
+  it("deletes nothing when storage settings are missing", async () => {
+    const h = await makeHarness({ S3_BUCKET: undefined });
+    const orphan = "8".repeat(64);
+    await seedImage(h, orphan, "confirmed", old);
+    h.setNow(new Date("2026-12-21T00:00:00.000Z"));
+    const result = await h.app.scheduled();
+    expect(result.orphanImagesDeleted).toBe(0);
+    expect(result.orphanImageGcIncomplete).toBe(true);
+    expect(await h.sql.query("SELECT hash FROM images")).toHaveLength(1);
+  });
+
+  it("fails closed when the reference scan errors", async () => {
+    const { collectOrphanImages } = await import("../src/images");
+    const { testEnv } = await import("./helpers");
+    let deletes = 0;
+    await expect(
+      collectOrphanImages({
+        env: testEnv(),
+        sql: {
+          async query() {
+            throw new Error("scan failed");
+          },
+          async transaction() {
+            throw new Error("scan failed");
+          },
+        },
+        fetchImpl: (async () => {
+          deletes += 1;
+          return new Response(null, { status: 204 });
+        }) as typeof fetch,
+        now: new Date("2026-12-21T00:00:00.000Z"),
+      }),
+    ).rejects.toThrow("scan failed");
+    expect(deletes).toBe(0);
+  });
+
+  it("caps deletions per run", async () => {
+    const h = await makeHarness();
+    await h.sql.query(
+      `INSERT INTO images (hash, object_key, bytes, status, created_at, claimed_at)
+       SELECT lpad(to_hex(g), 64, '0'), 'images/' || lpad(to_hex(g), 64, '0'),
+              10, 'confirmed', $1, $1
+         FROM generate_series(1, 505) AS g`,
+      [old],
+    );
+    h.setNow(new Date("2026-12-21T00:00:00.000Z"));
+    const result = await h.app.scheduled();
+    expect(result.orphanImagesDeleted).toBe(500);
+    expect(await h.sql.query("SELECT hash FROM images")).toHaveLength(5);
+  });
+});

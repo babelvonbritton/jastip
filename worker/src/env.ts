@@ -23,6 +23,24 @@ export function syncEnabled(env: Env): boolean {
   );
 }
 
+// True only when every object-storage setting is present and usable.
+export function s3Configured(env: Env): boolean {
+  if (
+    !env.AWS_ENDPOINT_URL_S3 ||
+    !env.AWS_ACCESS_KEY_ID ||
+    !env.AWS_SECRET_ACCESS_KEY ||
+    !env.AWS_REGION ||
+    !env.S3_BUCKET
+  ) {
+    return false;
+  }
+  try {
+    return new URL(env.AWS_ENDPOINT_URL_S3).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export function superAdminEmails(env: Env): string[] {
   return (env.SUPER_ADMIN_EMAILS ?? "")
     .split(",")

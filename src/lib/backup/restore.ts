@@ -24,6 +24,133 @@ export interface RestoreResult {
   mode: "merge" | "replace";
   added: BackupKindCounts;
   skipped: BackupKindCounts;
+  /** Safety backup of the pre-replace data, for download by the caller. */
+  safetyBackup?: { blob: Blob; filename: string };
+}
+
+// Backup failed structural validation; detail names the field, never values.
+export class BackupValidationError extends Error {
+  readonly detail: string;
+  constructor(detail: string) {
+    super(
+      `Backup tidak valid (${detail}). Data yang ada tidak berubah.`,
+    );
+    this.name = "BackupValidationError";
+    this.detail = detail;
+  }
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function validId(v: unknown): boolean {
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isInteger(n) && n >= 1;
+}
+
+// Validates the collections a replace would write, before anything is deleted.
+export function validateReplaceBackup(data: LegacyBackupData): void {
+  const fail = (detail: string): never => {
+    throw new BackupValidationError(detail);
+  };
+  if (!isRecord(data)) fail("backup bukan objek");
+  const root = data as Record<string, unknown>;
+  for (const key of ["orders", "buyers", "invoices", "products"] as const) {
+    if (!Array.isArray(root[key])) fail(`${key} bukan daftar`);
+  }
+  for (const key of ["folders", "trash"] as const) {
+    if (root[key] !== undefined && !Array.isArray(root[key])) {
+      fail(`${key} bukan daftar`);
+    }
+  }
+  for (const key of ["meta", "settings"] as const) {
+    if (root[key] !== undefined && root[key] !== null && !isRecord(root[key])) {
+      fail(`${key} bukan objek`);
+    }
+  }
+  const checkRows = (
+    key: string,
+    nested: { field: string; rows?: boolean }[] = [],
+  ): Record<string, unknown>[] => {
+    const rows = root[key] as unknown[];
+    const seen = new Set<number>();
+    rows.forEach((rawRow, i) => {
+      if (!isRecord(rawRow)) fail(`${key}[${i}] bukan objek`);
+      const row = rawRow as Record<string, unknown>;
+      if (!validId(row.id)) fail(`${key}[${i}].id tidak valid`);
+      const id = Number(row.id);
+      if (seen.has(id)) fail(`${key} id ${id} ganda`);
+      seen.add(id);
+      for (const { field, rows: isRows } of nested) {
+        const value = row[field];
+        if (value === undefined || value === null) continue;
+        if (isRows) {
+          if (!Array.isArray(value)) fail(`${key}[${i}].${field} bukan daftar`);
+          (value as unknown[]).forEach((entry, j) => {
+            if (!isRecord(entry)) fail(`${key}[${i}].${field}[${j}] bukan objek`);
+          });
+        } else if (field === "img" && typeof value !== "string") {
+          fail(`${key}[${i}].img bukan teks`);
+        }
+      }
+    });
+    return rows as Record<string, unknown>[];
+  };
+  const orders = checkRows("orders", [
+    { field: "payments", rows: true },
+    { field: "statusLog", rows: true },
+    { field: "img" },
+  ]);
+  for (const [i, order] of orders.entries()) {
+    for (const [j, payment] of legacyArray(order.payments).entries()) {
+      if (
+        payment.proofImg !== undefined &&
+        payment.proofImg !== null &&
+        typeof payment.proofImg !== "string"
+      ) {
+        fail(`orders[${i}].payments[${j}].proofImg bukan teks`);
+      }
+    }
+  }
+  checkRows("buyers");
+  checkRows("products", [{ field: "img" }]);
+  const invoices = checkRows("invoices", [
+    { field: "ongkirPayments", rows: true },
+  ]);
+  invoices.forEach((invoice, i) => {
+    if (invoice.orderIds !== undefined && !Array.isArray(invoice.orderIds)) {
+      fail(`invoices[${i}].orderIds bukan daftar`);
+    }
+  });
+  const folderIds = new Set<number>();
+  legacyArray(root.folders).forEach((row, i) => {
+    if (!isRecord(row)) fail(`folders[${i}] bukan objek`);
+    if (!validId(row.id) || typeof row.name !== "string" || !row.name) return;
+    if (folderIds.has(Number(row.id))) fail(`folders id ${Number(row.id)} ganda`);
+    folderIds.add(Number(row.id));
+  });
+  const trashIds = new Set<string>();
+  legacyArray(root.trash).forEach((row, i) => {
+    if (!isRecord(row)) fail(`trash[${i}] bukan objek`);
+    if (row.data !== undefined && row.data !== null && !isRecord(row.data)) {
+      fail(`trash[${i}].data bukan objek`);
+    }
+    if (!isRecord(row.data) || row.data.id == null) return;
+    if (typeof row.id !== "string" || !row.id) fail(`trash[${i}].id tidak valid`);
+    if (trashIds.has(row.id as string)) fail(`trash id ganda`);
+    trashIds.add(row.id as string);
+    const inner = row.data as Record<string, unknown>;
+    if (inner.img !== undefined && inner.img !== null && typeof inner.img !== "string") {
+      fail(`trash[${i}].data.img bukan teks`);
+    }
+    if (inner.payments !== undefined && !Array.isArray(inner.payments)) {
+      fail(`trash[${i}].data.payments bukan daftar`);
+    }
+    legacyArray(inner.payments).forEach((payment, j) => {
+      if (!isRecord(payment)) fail(`trash[${i}].data.payments[${j}] bukan objek`);
+    });
+  });
 }
 
 // "Jastip_Backup[_TanpaFoto]_YYYYMMDD_HHMMSS.zip" -> ISO timestamp.

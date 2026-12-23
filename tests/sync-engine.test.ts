@@ -1,7 +1,17 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { JastipDatabase } from "@/lib/db/index";
-import { SyncEngine } from "@/lib/sync/engine";
+import {
+  PENDING_EPOCH_MESSAGE,
+  SUPER_ADMIN_EPOCH_MESSAGE,
+  SyncEngine,
+} from "@/lib/sync/engine";
+import {
+  createSyncApi,
+  syncErrorDetail,
+  syncErrorMessage,
+  SyncApiError,
+} from "@/lib/sync/api";
 import { chipName, conflictDiff } from "@/features/settings/SyncSection";
 
 class FakeServer {
@@ -14,11 +24,14 @@ class FakeServer {
   prefs: Record<string, unknown> | null = null;
   images = new Map<string, Blob>();
   calls: string[] = [];
+  offline = false;
+  failEpoch = false;
 
   fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = String(input);
     const method = init?.method ?? "GET";
     this.calls.push(`${method} ${url}`);
+    if (this.offline) throw new TypeError("Failed to fetch");
     const json = (body: unknown, status = 200) =>
       new Response(JSON.stringify(body), {
         status,
@@ -103,12 +116,24 @@ class FakeServer {
       });
       return json({ epoch: this.epoch, results });
     }
+    if (url === "/api/sync/epoch") {
+      if (this.role !== "super_admin") {
+        return json({ error: "super_admin_only" }, 403);
+      }
+      if (this.failEpoch) return json({ error: "internal_error" }, 500);
+      this.epoch++;
+      return json({ epoch: this.epoch });
+    }
     if (url === "/api/sync/settings") {
-      return json({ record: this.records.get("settings:1") ?? null });
+      const record = this.records.get("settings:1");
+      return json({
+        record: record && record.epoch === this.epoch ? record : null,
+      });
     }
     if (url.startsWith("/api/sync/pull")) {
       const since = Number(new URLSearchParams(url.split("?")[1]).get("since") ?? 0);
       const records = [...this.records.values()]
+        .filter((r) => r.epoch === this.epoch)
         .filter((r) => Number(r.server_seq) > since)
         .sort((a, b) => Number(a.server_seq) - Number(b.server_seq));
       return json({
@@ -128,6 +153,12 @@ class FakeServer {
           ? { exists: true }
           : { exists: false, upload_url: `https://storage.test/${hash}` },
       );
+    }
+    const confirmMatch = /^\/api\/images\/([a-f0-9]+)\/confirm$/.exec(url);
+    if (confirmMatch) {
+      return this.images.has(confirmMatch[1])
+        ? json({ confirmed: true, exists: true })
+        : json({ error: "image_object_missing" }, 409);
     }
     const imageMatch = /^\/api\/images\/([a-f0-9]+)\/url$/.exec(url);
     if (imageMatch) {
@@ -431,4 +462,399 @@ describe("sync engine", () => {
       { label: "Catatan", current: "a", losing: "b" },
     ]);
   });
+  it("offline wipe pending epoch survives reload and bumps before pull", async () => {
+    const server = new FakeServer();
+    const db = await freshDb();
+    await db.meta.put(META as never, "meta");
+    await db.orders.put({
+      id: 1,
+      name: "Pesanan Lama",
+      status: "ORDERED",
+      updatedAt: "2026-12-20T00:00:00.000Z",
+    } as never);
+    const engine = new SyncEngine(server.fetch as typeof fetch);
+    await engine.init(db);
+    await engine.enable();
+    expect(server.records.has("order:1")).toBe(true);
+
+    server.offline = true;
+    await engine.markPendingEpochBump();
+    await db.orders.clear();
+    await engine.notifyDatasetReplaced();
+    expect(engine.getState().pendingEpochBump).toBe(true);
+    expect(engine.getState().message).toBe(PENDING_EPOCH_MESSAGE);
+    expect((await db.syncMeta.get("pendingEpochBump"))?.value).toBe(true);
+    expect(engine.getState().lastError?.code).toBe("SYNC_PUSH");
+    expect(engine.getState().lastError?.operation).toBe("sync.epoch");
+    expect(engine.getState().lastError?.detail).toContain("/api/sync/epoch");
+
+    await engine.syncNow();
+    expect(await db.orders.count()).toBe(0);
+    expect(server.epoch).toBe(1);
+
+    const reloaded = new SyncEngine(server.fetch as typeof fetch);
+    await reloaded.init(db);
+    expect(reloaded.getState().pendingEpochBump).toBe(true);
+    expect(reloaded.getState().message).toBe(PENDING_EPOCH_MESSAGE);
+    expect(await db.orders.count()).toBe(0);
+
+    server.offline = false;
+    server.calls.length = 0;
+    await reloaded.syncNow();
+    const epochAt = server.calls.indexOf("POST /api/sync/epoch");
+    const pushAt = server.calls.findIndex((c) => c.startsWith("POST /api/sync/push"));
+    const pullAt = server.calls.findIndex((c) => c.startsWith("GET /api/sync/pull"));
+    expect(epochAt).toBeGreaterThanOrEqual(0);
+    expect(epochAt).toBeLessThan(pushAt);
+    expect(epochAt).toBeLessThan(pullAt);
+    expect(server.epoch).toBe(2);
+    expect(await db.orders.count()).toBe(0);
+    expect(reloaded.getState().pendingEpochBump).toBe(false);
+    expect(reloaded.getState().message).toBeNull();
+    expect(reloaded.getState().phase).toBe("on");
+    expect((await db.syncMeta.get("pendingEpochBump"))?.value).toBe(false);
+  });
+
+  it("failed epoch bump keeps the flag and never pulls old data back", async () => {
+    const server = new FakeServer();
+    const db = await freshDb();
+    await db.meta.put(META as never, "meta");
+    await db.orders.put({
+      id: 1,
+      name: "Pesanan Lama",
+      status: "ORDERED",
+      updatedAt: "2026-12-20T00:00:00.000Z",
+    } as never);
+    const engine = new SyncEngine(server.fetch as typeof fetch);
+    await engine.init(db);
+    await engine.enable();
+
+    await engine.markPendingEpochBump();
+    await db.orders.clear();
+    server.failEpoch = true;
+    server.calls.length = 0;
+    await engine.notifyDatasetReplaced();
+    expect(engine.getState().pendingEpochBump).toBe(true);
+    expect(engine.getState().message).toBe(PENDING_EPOCH_MESSAGE);
+    expect(server.calls.some((c) => c.startsWith("GET /api/sync/pull"))).toBe(false);
+    expect(await db.orders.count()).toBe(0);
+    expect(server.epoch).toBe(1);
+    await new Promise((r) => setTimeout(r, 50));
+    const entries = await db.errorLog.toArray();
+    const epochEntry = entries.find((e) => e.operation === "sync.epoch");
+    expect(epochEntry?.code).toBe("SYNC_PUSH");
+    expect(epochEntry?.detail).toContain("HTTP 500");
+
+    server.failEpoch = false;
+    await engine.syncNow();
+    expect(server.epoch).toBe(2);
+    expect(await db.orders.count()).toBe(0);
+    expect(engine.getState().pendingEpochBump).toBe(false);
+  });
+
+  it("adopting a server epoch resets image hashes and re-downloads photos", async () => {
+    const g = globalThis as Record<string, unknown>;
+    g.FileReader = class {
+      result: string | null = null;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      error: unknown = null;
+      readAsDataURL(blob: Blob) {
+        blob.arrayBuffer().then(
+          (buf) => {
+            this.result = `data:${blob.type || "image/jpeg"};base64,${Buffer.from(buf).toString("base64")}`;
+            this.onload?.();
+          },
+          (err) => {
+            this.error = err;
+            this.onerror?.();
+          },
+        );
+      }
+    };
+    try {
+      const server = new FakeServer();
+      server.epoch = 2;
+      const hash =
+        "0111dbc398b94eacda6759809c050530868ee7e313b3381c2f95ce8b55331c50";
+      server.images.set(hash, new Blob(["jpeg-bytes"], { type: "image/jpeg" }));
+      server.records.set("order:9", {
+        kind: "order",
+        id: 9,
+        rev: 1,
+        server_seq: ++server.seq,
+        updated_at: "2026-12-21T00:00:00.000Z",
+        deleted: false,
+        payload: {
+          id: 9,
+          name: "Dari Epoch Baru",
+          status: "ORDERED",
+          _syncImages: { img: hash },
+        },
+        epoch: 2,
+      });
+      const db = await freshDb();
+      await db.meta.put(META as never, "meta");
+      await db.orders.put({ id: 1, name: "Lama", status: "ORDERED" } as never);
+      await db.syncMeta.put({ key: "switchOn", value: true });
+      await db.syncMeta.put({ key: "initialDone", value: true });
+      await db.syncMeta.put({ key: "epoch", value: 1 });
+      await db.syncMeta.put({
+        key: "imageHashes",
+        value: { "9": hash, "1": "stale1", logo: "stalelogo" },
+      });
+      const engine = new SyncEngine(server.fetch as typeof fetch);
+      await engine.init(db);
+      expect(await db.orders.get(1)).toBeUndefined();
+      expect(await db.orders.get(9)).toBeDefined();
+      const image = await db.images.get("9");
+      expect(String(image)).toContain("data:image/jpeg;base64,");
+      const hashes = (await db.syncMeta.get("imageHashes"))?.value as Record<
+        string,
+        string
+      >;
+      expect(hashes).not.toHaveProperty("1");
+      expect(hashes).not.toHaveProperty("logo");
+      expect((await db.syncMeta.get("epoch"))?.value).toBe(2);
+    } finally {
+      delete g.FileReader;
+    }
+  });
+
+  it("api timeout rejects with a diagnosable timeout error", async () => {
+    const hanging = ((_input: RequestInfo | URL, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () =>
+          reject(init.signal!.reason),
+        );
+      })) as typeof fetch;
+    const api = createSyncApi(hanging, 20);
+    const err = await api.me().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SyncApiError);
+    expect((err as SyncApiError).code).toBe("timeout");
+    expect((err as SyncApiError).status).toBe(0);
+    expect(syncErrorDetail(err)).toContain("timeout");
+    expect(syncErrorDetail(err)).toContain("/api/auth/me");
+    expect(syncErrorMessage(err, "SYNC_AUTH")).toContain("timeout");
+  });
+
+  it("engine surfaces a session timeout instead of hanging", async () => {
+    const server = new FakeServer();
+    const hangingMe = ((input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === "/api/auth/me") {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(init.signal!.reason),
+          );
+        });
+      }
+      return server.fetch(input, init);
+    }) as typeof fetch;
+    const db = await freshDb();
+    await db.meta.put(META as never, "meta");
+    const engine = new SyncEngine(hangingMe, { apiTimeoutMs: 20 });
+    await engine.init(db);
+    await engine.enable();
+    expect(engine.getState().phase).toBe("error");
+    expect(engine.getState().message).toContain("timeout");
+    expect(engine.getState().lastError?.detail).toContain("timeout");
+    expect(engine.getState().lastError?.detail).toContain("/api/auth/me");
+    await new Promise((r) => setTimeout(r, 50));
+    const entries = await db.errorLog.toArray();
+    expect(entries.some((e) => e.detail?.includes("timeout"))).toBe(true);
+  });
+
+  it("image download timeout surfaces as a coded sync error", async () => {
+    const server = new FakeServer();
+    server.epoch = 2;
+    const hash = "def456";
+    server.records.set("order:9", {
+      kind: "order",
+      id: 9,
+      rev: 1,
+      server_seq: ++server.seq,
+      updated_at: "2026-12-21T00:00:00.000Z",
+      deleted: false,
+      payload: {
+        id: 9,
+        name: "Foto Lambat",
+        status: "ORDERED",
+        _syncImages: { img: hash },
+      },
+      epoch: 2,
+    });
+    const hangingStorage = ((input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).startsWith("https://storage.test/")) {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(init.signal!.reason),
+          );
+        });
+      }
+      return server.fetch(input, init);
+    }) as typeof fetch;
+    const db = await freshDb();
+    await db.meta.put(META as never, "meta");
+    await db.syncMeta.put({ key: "switchOn", value: true });
+    await db.syncMeta.put({ key: "initialDone", value: true });
+    await db.syncMeta.put({ key: "epoch", value: 2 });
+    const engine = new SyncEngine(hangingStorage, { imageTimeoutMs: 20 });
+    await engine.init(db);
+    expect(engine.getState().phase).toBe("error");
+    expect(engine.getState().lastError?.code).toBe("SYNC_IMAGE");
+    expect(engine.getState().lastError?.detail).toContain("timeout");
+    expect(engine.getState().message).toContain("timeout");
+  });
+
+  it("rejects a downloaded photo whose bytes do not match its hash", async () => {
+    const server = new FakeServer();
+    server.epoch = 2;
+    const hash =
+      "0111dbc398b94eacda6759809c050530868ee7e313b3381c2f95ce8b55331c50";
+    server.images.set(hash, new Blob(["tampered"], { type: "image/jpeg" }));
+    server.records.set("order:9", {
+      kind: "order",
+      id: 9,
+      rev: 1,
+      server_seq: ++server.seq,
+      updated_at: "2026-12-21T00:00:00.000Z",
+      deleted: false,
+      payload: {
+        id: 9,
+        name: "Foto Rusak",
+        status: "ORDERED",
+        _syncImages: { img: hash },
+      },
+      epoch: 2,
+    });
+    const db = await freshDb();
+    await db.meta.put(META as never, "meta");
+    await db.syncMeta.put({ key: "switchOn", value: true });
+    await db.syncMeta.put({ key: "initialDone", value: true });
+    await db.syncMeta.put({ key: "epoch", value: 2 });
+    const engine = new SyncEngine(server.fetch as typeof fetch);
+    await engine.init(db);
+    expect(engine.getState().phase).toBe("error");
+    expect(engine.getState().lastError?.code).toBe("SYNC_IMAGE");
+    expect(engine.getState().lastError?.detail).toContain("image_hash_mismatch");
+    expect(await db.images.get("9")).toBeUndefined();
+  });
+
+
+  it("full-access epoch bump 403 holds honestly without hammering, manual and role change retry", async () => {
+    const server = new FakeServer();
+    server.role = "full_access";
+    const db = await freshDb();
+    await db.meta.put(META as never, "meta");
+    await db.orders.put({
+      id: 1,
+      name: "Pesanan Lama",
+      status: "ORDERED",
+      updatedAt: "2026-12-20T00:00:00.000Z",
+    } as never);
+    const engine = new SyncEngine(server.fetch as typeof fetch);
+    await engine.init(db);
+    await engine.enable();
+    expect(server.records.has("order:1")).toBe(true);
+
+    await engine.markPendingEpochBump();
+    await db.orders.clear();
+    server.calls.length = 0;
+    await engine.notifyDatasetReplaced();
+    const epochCalls = () =>
+      server.calls.filter((c) => c === "POST /api/sync/epoch").length;
+    expect(epochCalls()).toBe(1);
+    expect(engine.getState().pendingEpochBump).toBe(true);
+    expect(engine.getState().message).toBe(SUPER_ADMIN_EPOCH_MESSAGE);
+    expect(engine.getState().phase).toBe("on");
+    expect(server.epoch).toBe(1);
+    expect(await db.orders.count()).toBe(0);
+    expect((await db.syncMeta.get("epochBumpBlocked"))?.value).toEqual({
+      email: "owner@example.com",
+      role: "full_access",
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    const epochLogs = (await db.errorLog.toArray()).filter(
+      (e) => e.operation === "sync.epoch",
+    );
+    expect(epochLogs).toHaveLength(1);
+    expect(epochLogs[0].code).toBe("SYNC_PUSH");
+    expect(epochLogs[0].detail).toContain("super_admin_only");
+
+    await engine.syncNow();
+    await engine.syncNow();
+    expect(epochCalls()).toBe(1);
+    expect(engine.getState().message).toBe(SUPER_ADMIN_EPOCH_MESSAGE);
+    expect(await db.orders.count()).toBe(0);
+
+    await engine.syncNow(true);
+    expect(epochCalls()).toBe(2);
+    expect(engine.getState().pendingEpochBump).toBe(true);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(
+      (await db.errorLog.toArray()).filter((e) => e.operation === "sync.epoch"),
+    ).toHaveLength(1);
+
+    server.role = "super_admin";
+    await engine.syncNow();
+    expect(epochCalls()).toBe(3);
+    expect(server.epoch).toBe(2);
+    expect(engine.getState().pendingEpochBump).toBe(false);
+    expect(engine.getState().message).toBeNull();
+    expect((await db.syncMeta.get("epochBumpBlocked"))?.value).toBeNull();
+    expect(await db.orders.count()).toBe(0);
+  });
+
+  it("blocked pending bump adopts a newer server epoch instead of deadlocking", async () => {
+    const server = new FakeServer();
+    server.role = "full_access";
+    const db = await freshDb();
+    await db.meta.put(META as never, "meta");
+    await db.orders.put({
+      id: 1,
+      name: "Pesanan Lama",
+      status: "ORDERED",
+      updatedAt: "2026-12-20T00:00:00.000Z",
+    } as never);
+    const engine = new SyncEngine(server.fetch as typeof fetch);
+    await engine.init(db);
+    await engine.enable();
+
+    await engine.markPendingEpochBump();
+    await db.orders.put({
+      id: 5,
+      name: "Hasil Ganti Lokal",
+      status: "ORDERED",
+      updatedAt: "2026-12-21T00:00:00.000Z",
+    } as never);
+    await db.orders.delete(1);
+    await engine.notifyDatasetReplaced();
+    expect(engine.getState().message).toBe(SUPER_ADMIN_EPOCH_MESSAGE);
+    expect(engine.getState().pendingEpochBump).toBe(true);
+
+    server.epoch = 2;
+    server.records.clear();
+    server.records.set("order:9", {
+      kind: "order",
+      id: 9,
+      rev: 1,
+      server_seq: ++server.seq,
+      updated_at: "2026-12-22T00:00:00.000Z",
+      deleted: false,
+      payload: { id: 9, name: "Dari Epoch Baru", status: "ORDERED" },
+      epoch: 2,
+    });
+    server.calls.length = 0;
+    await engine.syncNow();
+    expect(server.calls).not.toContain("POST /api/sync/epoch");
+    expect(engine.getState().pendingEpochBump).toBe(false);
+    expect(engine.getState().message).toBeNull();
+    expect((await db.syncMeta.get("epoch"))?.value).toBe(2);
+    expect((await db.syncMeta.get("pendingEpochBump"))?.value).toBe(false);
+    expect((await db.syncMeta.get("epochBumpBlocked"))?.value).toBeNull();
+    expect(await db.orders.get(5)).toBeUndefined();
+    expect(await db.orders.get(9)).toBeDefined();
+  });
+
+
 });

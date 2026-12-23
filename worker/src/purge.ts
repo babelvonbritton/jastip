@@ -1,4 +1,6 @@
 import type { Sql } from "./db/types";
+import type { Env } from "./env";
+import { collectOrphanImages } from "./images";
 
 export interface PurgeResult {
   trashPayloadsPurged: number;
@@ -7,6 +9,8 @@ export interface PurgeResult {
   sessionsPurged: number;
   mutationsPurged: number;
   auditPurged: number;
+  orphanImagesDeleted: number;
+  orphanImageGcIncomplete: boolean;
 }
 
 async function count(sql: Sql, text: string, params: unknown[]): Promise<number> {
@@ -14,8 +18,14 @@ async function count(sql: Sql, text: string, params: unknown[]): Promise<number>
   return Number(rows[0]?.n ?? 0);
 }
 
-// Runs the retention purge: trash, tombstones, conflicts, sessions, dedupe, audit.
-export async function runPurge(sql: Sql, now: Date): Promise<PurgeResult> {
+// Runs the retention purge: trash, tombstones, conflicts, sessions, dedupe,
+// audit, then orphan image collection. Image collection fails closed: any
+// scan error deletes nothing and is reported as incomplete.
+export async function runPurge(
+  sql: Sql,
+  now: Date,
+  imageDeps?: { env: Env; fetchImpl: typeof fetch },
+): Promise<PurgeResult> {
   const iso = (msAgo: number) => new Date(now.getTime() - msAgo).toISOString();
   const day = 24 * 3600_000;
   const trashPayloadsPurged = await count(
@@ -60,5 +70,25 @@ export async function runPurge(sql: Sql, now: Date): Promise<PurgeResult> {
      SELECT count(*)::int AS n FROM d`,
     [iso(7 * day)],
   );
-  return { trashPayloadsPurged, tombstoneStubsPurged, conflictsPurged, sessionsPurged, mutationsPurged, auditPurged };
+  let orphanImagesDeleted = 0;
+  let orphanImageGcIncomplete = true;
+  if (imageDeps) {
+    try {
+      const gc = await collectOrphanImages({ sql, now, ...imageDeps });
+      orphanImagesDeleted = gc.deleted;
+      orphanImageGcIncomplete = gc.incomplete;
+    } catch (err) {
+      console.error("orphan image gc error", err);
+    }
+  }
+  return {
+    trashPayloadsPurged,
+    tombstoneStubsPurged,
+    conflictsPurged,
+    sessionsPurged,
+    mutationsPurged,
+    auditPurged,
+    orphanImagesDeleted,
+    orphanImageGcIncomplete,
+  };
 }

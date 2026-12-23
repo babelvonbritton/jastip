@@ -12,6 +12,8 @@ import type {
   RestoreResult,
 } from "@/lib/backup/restore";
 import type { OrdersStore } from "@/lib/orders/store";
+import { downloadBlob } from "@/components/BackupBar";
+import { BackupValidationError } from "@/lib/backup/restore";
 
 type Phase =
   | { step: "idle" }
@@ -97,6 +99,9 @@ export default function RestoreSection({
         mode === "merge"
           ? await store.restoreMerge(phase.data)
           : await store.restoreReplace(phase.data);
+      if (result.safetyBackup) {
+        downloadBlob(result.safetyBackup.blob, result.safetyBackup.filename);
+      }
       await onRestored();
       setPhase({ step: "done", result });
       toast(
@@ -104,8 +109,10 @@ export default function RestoreSection({
           ? `Backup digabungkan: ${result.added.orders} pesanan baru.`
           : `Data diganti dari backup: ${result.added.orders} pesanan.`,
       );
-    } catch {
-      setError(ERROR_MESSAGES.D03);
+    } catch (err) {
+      setError(
+        err instanceof BackupValidationError ? err.message : ERROR_MESSAGES.D03,
+      );
       setPhase({ step: "idle" });
     }
     onLogChanged?.();
@@ -225,8 +232,8 @@ export default function RestoreSection({
             >
               <span className="block text-sm font-bold text-ink">Ganti Semua Data</span>
               <span className="mt-1 block text-xs leading-5 text-muted">
-                Data yang ada dihapus dulu, lalu diganti isi backup. Pengaturan toko dan
-                kurs tetap tersimpan.
+                Data yang ada diganti isi backup setelah backup pengaman data sekarang
+                diunduh otomatis. Pengaturan toko dan kurs tetap tersimpan.
               </span>
             </button>
           </div>
@@ -274,6 +281,12 @@ export default function RestoreSection({
               ? `. Dilewati (sudah ada): ${phase.result.skipped.orders} pesanan, ${phase.result.skipped.invoices} invoice, ${phase.result.skipped.buyers} pelanggan, ${phase.result.skipped.products} produk.`
               : "."}
           </p>
+          {phase.result.safetyBackup ? (
+            <p className="mt-1 text-sm leading-relaxed text-ink2">
+              Backup pengaman data sebelumnya terunduh:{" "}
+              {phase.result.safetyBackup.filename}
+            </p>
+          ) : null}
           <button
             type="button"
             onClick={reset}
@@ -292,7 +305,8 @@ export default function RestoreSection({
         <p className="text-sm leading-relaxed text-ink2">
           Data pesanan, invoice, pelanggan, produk, dan sampah yang ada sekarang akan
           dihapus dan diganti isi backup. Pengaturan toko dan kurs tetap tersimpan.
-          Tindakan ini tidak bisa dibatalkan.
+          Backup pengaman data sekarang akan dibuat dan diunduh otomatis sebelum
+          penggantian.
         </p>
         <div className="mt-4 flex justify-end gap-2">
           <button

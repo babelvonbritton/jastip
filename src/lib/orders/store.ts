@@ -40,6 +40,7 @@ import {
 import {
   legacyArray,
   summarizeBackup,
+  validateReplaceBackup,
   type BackupSummary,
   type RestoreResult,
 } from "../backup/restore";
@@ -2632,8 +2633,11 @@ export class OrdersStore {
 
   async clearAllData(): Promise<void> {
     this.assertWritable();
-    await this.guarded("S01", "data.wipe", () => this.clearAllDataInner());
-    await syncEngine.notifyDatasetReplaced().catch(() => undefined);
+    await this.guarded("S01", "data.wipe", async () => {
+      await syncEngine.markPendingEpochBump();
+      await this.clearAllDataInner();
+    });
+    await syncEngine.notifyDatasetReplaced();
   }
 
   private async clearAllDataInner(): Promise<void> {
@@ -2951,18 +2955,13 @@ export class OrdersStore {
     const result = await this.guarded("D03", "restore.replace", () =>
       this.withProgress(() => this.restoreReplaceInner(data)),
     );
-    await syncEngine.notifyDatasetReplaced().catch(() => undefined);
+    await syncEngine.notifyDatasetReplaced();
     return result;
   }
 
-  private async restoreReplaceInner(data: LegacyBackupData): Promise<RestoreResult> {
-    showProgress({
-      title: "Mengimpor Data...",
-      step: "Menghapus data lama...",
-      percent: 5,
-    });
-    await this.clearAllDataInner();
-    updateProgress({ step: "Menyalin data backup...", percent: 30 });
+  // Validates and normalizes the whole backup in memory; throws before any write.
+  private async prepareReplace(data: LegacyBackupData) {
+    validateReplaceBackup(data);
     const meta = await this.metaRepo.getMeta();
     const pendingImages: { key: string | number; imgData: string }[] = [];
     const pendingProofs: { orderId: number; payId: number; imgData: string }[] = [];
@@ -3073,24 +3072,78 @@ export class OrdersStore {
     meta.nextProductId = Math.max(savedNext("nextProductId"), maxId(products) + 1);
     meta.nextFolderId = Math.max(savedNext("nextFolderId"), maxId(folders) + 1);
 
-    const frozenReplace = freezeOrdersKurs(
+    const frozen = freezeOrdersKurs(
       orders,
       meta.settings.kursJual || 130,
       meta.settings.kursBeli || 125,
     );
-    await this.buyersRepo.putMany(buyers);
-    await this.ordersRepo.putMany(frozenReplace.orders);
-    await this.productsRepo.putMany(products);
-    await this.invoicesRepo.putMany(invoices);
-    for (const f of folders) await this.foldersRepo.put(f);
-    for (const t of trash) await this.trashRepo.put(t);
-    for (const img of pendingImages) await this.imagesRepo.put(img.key, img.imgData);
-    for (const proof of pendingProofs) {
-      await this.imagesRepo.put(proofKey(proof.orderId, proof.payId), proof.imgData);
-    }
-    await this.metaRepo.putMeta(meta);
+    return {
+      meta,
+      orders: frozen.orders,
+      buyers,
+      products,
+      invoices,
+      folders,
+      trash,
+      pendingImages,
+      pendingProofs,
+      added,
+    };
+  }
+
+  private async restoreReplaceInner(data: LegacyBackupData): Promise<RestoreResult> {
+    showProgress({
+      title: "Mengimpor Data...",
+      step: "Memeriksa isi backup...",
+      percent: 5,
+    });
+    const prepared = await this.prepareReplace(data);
+    updateProgress({ step: "Membuat backup pengaman data sekarang...", percent: 15 });
+    const safety = await this.exportZipInner();
+    const safetyBackup = {
+      blob: safety.blob,
+      filename: safety.filename.replace("Jastip_Backup_", "Jastip_Backup_Pengaman_"),
+    };
+    await syncEngine.markPendingEpochBump();
+    showProgress({
+      title: "Mengimpor Data...",
+      step: "Mengganti data...",
+      percent: 60,
+    });
+    await this.inTransaction(
+      ["orders", "invoices", "buyers", "products", "images", "trash", "folders", "activity", "meta"],
+      async () => {
+        await Promise.all([
+          this.ordersRepo.clear(),
+          this.invoicesRepo.clear(),
+          this.buyersRepo.clear(),
+          this.productsRepo.clear(),
+          this.imagesRepo.clear(),
+          this.trashRepo.clear(),
+          this.foldersRepo.clear(),
+          this.activityRepo.clear(),
+        ]);
+        await this.buyersRepo.putMany(prepared.buyers);
+        await this.ordersRepo.putMany(prepared.orders);
+        await this.productsRepo.putMany(prepared.products);
+        await this.invoicesRepo.putMany(prepared.invoices);
+        for (const f of prepared.folders) await this.foldersRepo.put(f);
+        for (const t of prepared.trash) await this.trashRepo.put(t);
+        for (const img of prepared.pendingImages) {
+          await this.imagesRepo.put(img.key, img.imgData);
+        }
+        for (const proof of prepared.pendingProofs) {
+          await this.imagesRepo.put(proofKey(proof.orderId, proof.payId), proof.imgData);
+        }
+        await this.metaRepo.putMeta(prepared.meta);
+      },
+    );
     const addedTotal =
-      added.orders + added.invoices + added.buyers + added.products + added.trash;
+      prepared.added.orders +
+      prepared.added.invoices +
+      prepared.added.buyers +
+      prepared.added.products +
+      prepared.added.trash;
     finishProgress({
       step: "Restore selesai.",
       count: `${addedTotal} data dipulihkan`,
@@ -3098,8 +3151,10 @@ export class OrdersStore {
     await this.logActivity("data", "Backup dipulihkan (diganti)");
     return {
       mode: "replace",
-      added,
+      added: prepared.added,
       skipped: { orders: 0, invoices: 0, buyers: 0, products: 0, trash: 0 },
+      safetyBackup,
     };
   }
+
 }

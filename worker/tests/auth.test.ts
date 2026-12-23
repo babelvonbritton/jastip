@@ -185,3 +185,27 @@ describe("structured error responses", () => {
     expect(await res.json()).toEqual({ error: "internal_error" });
   });
 });
+
+describe("super admin env allowlist", () => {
+  it("demotes a stored super_admin outside the env list to full access", async () => {
+    const h = await makeHarness();
+    const demoted = await h.seedSession("former@example.com", "super_admin");
+    const me = await h.call("GET", "/api/auth/me", { cookie: demoted });
+    expect(me.status).toBe(200);
+    expect((await jsonOf(me)).role).toBe("full_access");
+    const adminRoute = await h.call("GET", "/api/admin/accounts", { cookie: demoted });
+    expect(adminRoute.status).toBe(403);
+    expect((await jsonOf(adminRoute)).error).toBe("super_admin_only");
+    const epoch = await h.call("POST", "/api/sync/epoch", {
+      cookie: demoted,
+      body: {},
+    });
+    expect(epoch.status).toBe(403);
+    const admin = await h.seedSession("owner@example.com", "super_admin");
+    const list = await jsonOf(await h.call("GET", "/api/admin/accounts", { cookie: admin }));
+    const former = list.accounts.find(
+      (a: Record<string, unknown>) => a.email === "former@example.com",
+    );
+    expect(former.role).toBe("full_access");
+  });
+});

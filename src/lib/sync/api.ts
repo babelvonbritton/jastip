@@ -13,7 +13,11 @@ export class SyncApiError extends Error {
 export function syncErrorDetail(err: unknown): string {
   if (err instanceof SyncApiError) {
     const parts = [
-      err.status ? `HTTP ${err.status}` : "tanpa koneksi",
+      err.status
+        ? `HTTP ${err.status}`
+        : err.code === "timeout"
+          ? "timeout"
+          : "tanpa koneksi",
       `server: ${err.code}`,
     ];
     if (typeof err.body.detail === "string" && /^[a-z]+:[A-Za-z_]+(:[a-z_]+)?$/.test(err.body.detail)) {
@@ -27,6 +31,34 @@ export function syncErrorDetail(err: unknown): string {
 }
 
 export type FetchImpl = typeof fetch;
+
+export const API_TIMEOUT_MS = 30_000;
+export const IMAGE_TIMEOUT_MS = 60_000;
+
+// Abort signal that fires after the given budget.
+function timeoutSignal(ms: number): AbortSignal {
+  if (typeof AbortSignal.timeout === "function") return AbortSignal.timeout(ms);
+  const controller = new AbortController();
+  setTimeout(() => {
+    controller.abort(
+      typeof DOMException === "function"
+        ? new DOMException("The operation timed out.", "TimeoutError")
+        : undefined,
+    );
+  }, ms);
+  return controller.signal;
+}
+
+// Whether a rejection came from a timeout abort.
+export function isTimeoutError(err: unknown): boolean {
+  return err instanceof Error && err.name === "TimeoutError";
+}
+
+// Fetch wrapper that aborts requests exceeding the given budget.
+export function withTimeout(fetchImpl: FetchImpl, ms: number): FetchImpl {
+  return (input, init) =>
+    fetchImpl(input, { ...init, signal: init?.signal ?? timeoutSignal(ms) });
+}
 
 async function request<T>(
   fetchImpl: FetchImpl,
@@ -45,10 +77,20 @@ async function request<T>(
           : { "content-type": "application/json", "x-byshu-client": "1" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-  } catch {
-    throw new SyncApiError(0, "offline", {}, path.split("?")[0]);
+  } catch (err) {
+    throw new SyncApiError(
+      0,
+      isTimeoutError(err) ? "timeout" : "offline",
+      {},
+      path.split("?")[0],
+    );
   }
-  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  const data = (await res.json().catch((err: unknown) => {
+    if (isTimeoutError(err)) {
+      throw new SyncApiError(0, "timeout", {}, path.split("?")[0]);
+    }
+    return {};
+  })) as Record<string, unknown>;
   if (!res.ok) {
     throw new SyncApiError(
       res.status,
@@ -121,8 +163,13 @@ export interface AuditWire {
 }
 
 export function createSyncApi(
-  fetchImpl: FetchImpl = (input, init) => fetch(input, init),
+  rawFetch: FetchImpl = (input, init) => fetch(input, init),
+  timeoutMs: number = API_TIMEOUT_MS,
 ) {
+  const fetchImpl = withTimeout(
+    (input, init) => rawFetch(input, init),
+    timeoutMs,
+  );
   return {
     config: () =>
       request<{ enabled: boolean; version: number }>(fetchImpl, "GET", "/api/config"),
@@ -169,6 +216,13 @@ export function createSyncApi(
         "POST",
         "/api/images/presign",
         { hash, bytes },
+      ),
+    confirmImage: (hash: string) =>
+      request<{ confirmed: boolean; exists: boolean }>(
+        fetchImpl,
+        "POST",
+        `/api/images/${hash}/confirm`,
+        {},
       ),
     imageUrl: (hash: string) =>
       request<{ download_url: string }>(
@@ -231,12 +285,18 @@ export function syncErrorMessage(err: unknown, refCode?: string): string {
     switch (err.code) {
       case "offline":
         return `Tidak ada koneksi internet. Coba lagi saat online.${ref}`;
+      case "timeout":
+        return `Koneksi terlalu lama (timeout). Coba lagi saat koneksi stabil.${ref}`;
+      case "pending_epoch":
+        return `Penggantian data cloud menunggu koneksi. Data lama tidak ditarik kembali.${ref}`;
       case "sync_disabled":
         return `Sinkronisasi cloud belum diaktifkan di server.${ref}`;
       case "not_allowlisted":
         return `Akun Google ini tidak terdaftar untuk toko ini.${ref}`;
       case "unauthorized":
         return `Sesi berakhir. Masuk lagi untuk melanjutkan sinkronisasi.${ref}`;
+      case "super_admin_only":
+        return `Penggantian data cloud hanya bisa dilakukan akun super admin. Masuk dengan akun super admin di perangkat ini.${ref}`;
       case "read_only":
         return `Akun hanya lihat tidak bisa mengirim perubahan.${ref}`;
       case "google_auth_failed":
