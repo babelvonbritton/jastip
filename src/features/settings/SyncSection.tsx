@@ -62,6 +62,17 @@ function formatWhen(iso: string | null): string {
     : `${date.toLocaleDateString("id-ID", { day: "numeric", month: "short" })} ${time}`;
 }
 
+// Last-active line for an account row, falling back to last login.
+export function lastActiveText(account: AccountWire): string {
+  if (account.last_active_at) {
+    const label = account.last_active_label ? ` · ${account.last_active_label}` : "";
+    return `Terakhir aktif ${formatWhen(account.last_active_at)}${label}`;
+  }
+  return account.last_login_at
+    ? `Terakhir masuk ${formatWhen(account.last_login_at)}`
+    : "Belum pernah masuk";
+}
+
 function NameChip({ name, role }: { name: string; role?: string }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full bg-green-pale py-1 pl-1 pr-2.5 text-xs font-semibold text-[#065f46]">
@@ -578,11 +589,9 @@ function AccountManagement() {
                   <span className="block truncate text-sm font-semibold text-ink">
                     {account.display_name ?? account.email}
                   </span>
-                  <span className="block truncate text-xs text-muted">
+                  <span className="block break-all text-xs leading-snug text-muted">
                     {account.display_name ? `${account.email} · ` : ""}
-                    {account.last_login_at
-                      ? `Terakhir masuk ${formatWhen(account.last_login_at)}`
-                      : "Belum pernah masuk"}
+                    {lastActiveText(account)}
                   </span>
                 </span>
                 <span
@@ -685,10 +694,14 @@ function AccountManagement() {
 }
 
 // One audit line in plain Indonesian, name chips only.
-function auditText(entry: AuditWire): string {
+export function auditText(entry: AuditWire): string {
   const target = entry.target_name ? chipName(entry.target_name) : "";
   const role = typeof entry.detail?.role === "string" ? roleLabel(entry.detail.role) : "";
   switch (entry.action) {
+    case "masuk":
+      return typeof entry.detail?.device_label === "string" && entry.detail.device_label
+        ? `masuk ke aplikasi (${entry.detail.device_label})`
+        : "masuk ke aplikasi";
     case "account_add":
       return `menambah ${target} sebagai ${role}`;
     case "account_role":
@@ -882,10 +895,7 @@ function AccountDetailModal({
   return (
     <Modal open onClose={onClose} title={name}>
       <p className="text-sm text-muted">
-        {account.email} ·{" "}
-        {account.last_login_at
-          ? `Terakhir masuk ${formatWhen(account.last_login_at)}`
-          : "Belum pernah masuk"}
+        {account.email} · {lastActiveText(account)}
       </p>
       <label
         htmlFor="chip-name"

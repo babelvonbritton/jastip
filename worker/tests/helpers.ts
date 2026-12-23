@@ -84,7 +84,7 @@ export interface Harness {
   setNow(d: Date): void;
   login(email: string): Promise<string>;
   seedSession(email: string, role: string): Promise<string>;
-  call(method: string, path: string, opts?: { cookie?: string; body?: unknown; csrf?: boolean }): Promise<Response>;
+  call(method: string, path: string, opts?: { cookie?: string; body?: unknown; csrf?: boolean; userAgent?: string }): Promise<Response>;
   push(cookie: string, deviceId: string, epoch: number, items: unknown[]): Promise<Response>;
   pull(cookie: string, since?: number): Promise<Record<string, unknown>>;
 }
@@ -162,6 +162,7 @@ export async function makeHarness(envOverrides: Partial<Env> = {}): Promise<Harn
           ...(opts.cookie ? { cookie: opts.cookie } : {}),
           ...(opts.csrf === false ? {} : { "x-byshu-client": "1" }),
           ...(opts.body !== undefined ? { "content-type": "application/json" } : {}),
+          ...(opts.userAgent ? { "user-agent": opts.userAgent } : {}),
         },
         body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
       }),

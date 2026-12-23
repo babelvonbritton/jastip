@@ -12,7 +12,12 @@ import {
   syncErrorMessage,
   SyncApiError,
 } from "@/lib/sync/api";
-import { chipName, conflictDiff } from "@/features/settings/SyncSection";
+import {
+  auditText,
+  chipName,
+  conflictDiff,
+  lastActiveText,
+} from "@/features/settings/SyncSection";
 
 class FakeServer {
   enabled = true;
@@ -24,6 +29,7 @@ class FakeServer {
   prefs: Record<string, unknown> | null = null;
   images = new Map<string, Blob>();
   calls: string[] = [];
+  activityPings = 0;
   offline = false;
   failEpoch = false;
 
@@ -123,6 +129,10 @@ class FakeServer {
       if (this.failEpoch) return json({ error: "internal_error" }, 500);
       this.epoch++;
       return json({ epoch: this.epoch });
+    }
+    if (url === "/api/activity") {
+      this.activityPings++;
+      return json({ ok: true, last_seen_at: new Date().toISOString(), audited: true });
     }
     if (url === "/api/sync/settings") {
       const record = this.records.get("settings:1");
@@ -441,6 +451,64 @@ describe("sync engine", () => {
     await engine.enable();
     expect(engine.getState().phase).toBe("on");
     expect(server.images.size).toBe(1);
+  });
+
+  it("activity ping fires on entry, throttles for 5 minutes, then repeats", async () => {
+    const server = new FakeServer();
+    const db = await freshDb();
+    await db.meta.put(META as never, "meta");
+    const engine = new SyncEngine(server.fetch as typeof fetch);
+    await engine.init(db);
+    expect(server.activityPings).toBe(0);
+    await engine.enable();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(server.activityPings).toBe(1);
+    await engine.syncNow(true);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(server.activityPings).toBe(1);
+    await db.syncMeta.put({
+      key: "lastActivityPingAt",
+      value: Date.now() - 6 * 60_000,
+    });
+    const reloaded = new SyncEngine(server.fetch as typeof fetch);
+    await reloaded.init(db);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(server.activityPings).toBe(2);
+  });
+
+  it("masuk audit line and last-active text read plainly", () => {
+    expect(
+      auditText({
+        id: 1,
+        at: "2026-12-23T14:00:00.000Z",
+        action: "masuk",
+        detail: { device_label: "Chrome · Android" },
+        actor_name: "Admin",
+        actor_email: "owner@example.com",
+        target_name: null,
+        target_email: null,
+      }),
+    ).toBe("masuk ke aplikasi (Chrome · Android)");
+    const base = {
+      email: "owner@example.com",
+      role: "super_admin",
+      display_name: null,
+      chip_name: null,
+      avatar_url: null,
+      added_by: null,
+      created_at: "2026-12-21T00:00:00.000Z",
+      last_login_at: null,
+      last_active_at: null,
+      last_active_label: null,
+    };
+    expect(lastActiveText(base)).toBe("Belum pernah masuk");
+    expect(
+      lastActiveText({
+        ...base,
+        last_active_at: new Date().toISOString(),
+        last_active_label: "Chrome · Android",
+      }),
+    ).toMatch(/^Terakhir aktif hari ini \d{2}[.:]\d{2} · Chrome · Android$/);
   });
 
   it("chip name override wins over Google name and email fallback", () => {

@@ -48,6 +48,7 @@ const KIND_FOR_TABLE: Record<string, SyncKind> = {
 const PUSH_BATCH = 200;
 const DEBOUNCE_MS = 2000;
 const ERROR_LOG_THROTTLE_MS = 10 * 60_000;
+const ACTIVITY_PING_GAP_MS = 5 * 60_000;
 
 export const PENDING_EPOCH_MESSAGE =
   "Data lokal sudah diganti, tetapi data cloud lama belum terhapus. " +
@@ -140,6 +141,7 @@ export class SyncEngine {
   private prefsTimer: ReturnType<typeof setTimeout> | null = null;
   private loggedAt = new Map<string, number>();
   private skipSettingsSnapshot = false;
+  private lastActivityPingAt = 0;
   private pendingEpochBump = false;
   private epochBumpBlocked: { email: string; role: SyncRole } | null = null;
   onDataChanged: (() => void) | null = null;
@@ -258,6 +260,7 @@ export class SyncEngine {
     this.invoiceCounters = await this.metaGet("invoiceCounters", { id: 0, no: 0 });
     const account = await this.metaGet<SyncAccount | null>("account", null);
     const lastSyncAt = await this.metaGet<string | null>("lastSyncAt", null);
+    this.lastActivityPingAt = await this.metaGet("lastActivityPingAt", 0);
     this.pendingEpochBump = await this.metaGet("pendingEpochBump", false);
     this.epochBumpBlocked = await this.metaGet("epochBumpBlocked", null);
     await this.refreshCounts();
@@ -617,6 +620,18 @@ export class SyncEngine {
     return this.syncPromise;
   }
 
+  // Throttled entry ping; background only, never blocks sync.
+  private pingActivity(): void {
+    if (!this.db || !this.switchOn || !this.state.account || !this.deviceId) return;
+    const now = Date.now();
+    if (now - this.lastActivityPingAt < ACTIVITY_PING_GAP_MS) return;
+    this.lastActivityPingAt = now;
+    void this.metaSet("lastActivityPingAt", now).catch(() => undefined);
+    void this.api.activity(this.deviceId).catch((err: unknown) =>
+      this.reportFailure("SYNC_ACTIVITY", "sync.activity", err, { background: true }),
+    );
+  }
+
   private async syncPass(manual: boolean): Promise<void> {
     this.setState({ phase: "syncing", message: this.messageOrPending(null) });
     let stage: ErrorCode = "SYNC_AUTH";
@@ -634,6 +649,7 @@ export class SyncEngine {
       const roleChanged = this.state.account?.role !== account.role;
       this.setState({ account });
       await this.metaSet("account", account);
+      this.pingActivity();
       if (roleChanged && account.role === "read_only") {
         const held = await this.db!.outbox.count();
         if (held > 0) {
