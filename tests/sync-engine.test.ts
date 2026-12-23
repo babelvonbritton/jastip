@@ -30,6 +30,7 @@ class FakeServer {
   images = new Map<string, Blob>();
   calls: string[] = [];
   activityPings = 0;
+  failActivity = false;
   offline = false;
   failEpoch = false;
 
@@ -132,6 +133,7 @@ class FakeServer {
     }
     if (url === "/api/activity") {
       this.activityPings++;
+      if (this.failActivity) return json({ error: "not_found" }, 404);
       return json({ ok: true, last_seen_at: new Date().toISOString(), audited: true });
     }
     if (url === "/api/sync/settings") {
@@ -453,7 +455,7 @@ describe("sync engine", () => {
     expect(server.images.size).toBe(1);
   });
 
-  it("activity ping fires on entry, throttles for 5 minutes, then repeats", async () => {
+  it("activity ping fires on entry, background sync throttles, manual sync always pings", async () => {
     const server = new FakeServer();
     const db = await freshDb();
     await db.meta.put(META as never, "meta");
@@ -463,15 +465,42 @@ describe("sync engine", () => {
     await engine.enable();
     await new Promise((r) => setTimeout(r, 20));
     expect(server.activityPings).toBe(1);
-    await engine.syncNow(true);
+    await engine.syncNow();
     await new Promise((r) => setTimeout(r, 20));
     expect(server.activityPings).toBe(1);
+    await engine.syncNow(true);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(server.activityPings).toBe(2);
     await db.syncMeta.put({
       key: "lastActivityPingAt",
       value: Date.now() - 6 * 60_000,
     });
     const reloaded = new SyncEngine(server.fetch as typeof fetch);
     await reloaded.init(db);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(server.activityPings).toBe(3);
+  });
+
+  it("failed activity ping keeps no throttle timestamp and retries on manual sync", async () => {
+    const server = new FakeServer();
+    server.failActivity = true;
+    const db = await freshDb();
+    await db.meta.put(META as never, "meta");
+    const engine = new SyncEngine(server.fetch as typeof fetch);
+    await engine.init(db);
+    await engine.enable();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(server.activityPings).toBe(1);
+    expect(engine.getState().lastActivityPingAt).toBe(0);
+    expect(await db.syncMeta.get("lastActivityPingAt")).toBeUndefined();
+    server.failActivity = false;
+    await engine.syncNow(true);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(server.activityPings).toBe(2);
+    expect(engine.getState().lastActivityPingAt).toBeGreaterThan(0);
+    const stored = await db.syncMeta.get("lastActivityPingAt");
+    expect(Number(stored?.value)).toBeGreaterThan(0);
+    await engine.syncNow();
     await new Promise((r) => setTimeout(r, 20));
     expect(server.activityPings).toBe(2);
   });
