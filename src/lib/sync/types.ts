@@ -109,6 +109,7 @@ export interface SyncState {
   message: string | null;
   progress: { label: string; done: number; total: number } | null;
   lastError: SyncLastError | null;
+  pendingEpochBump: boolean;
 }
 
 export const INITIAL_SYNC_STATE: SyncState = {
@@ -120,4 +121,5 @@ export const INITIAL_SYNC_STATE: SyncState = {
   message: null,
   progress: null,
   lastError: null,
+  pendingEpochBump: false,
 };

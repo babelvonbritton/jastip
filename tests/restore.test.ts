@@ -4,6 +4,7 @@ import { JastipDatabase } from "@/lib/db/index";
 import { OrdersStore } from "@/lib/orders/store";
 import { DEFAULT_META } from "@/lib/orders/types";
 import type { LegacyBackupData } from "@/lib/db/types";
+import { parseLegacyBackup } from "@/lib/backup/legacy";
 import {
   backupDateFromFilename,
   backupDateRange,
@@ -183,5 +184,53 @@ describe("restore replace (store)", () => {
     expect(after.meta.settings.name).toBe("Toko Contoh");
     const again = await store.loadFull();
     expect(again.orders).toHaveLength(2);
+  });
+
+  it("creates a downloadable safety backup of the current data first", async () => {
+    const { store, db } = await freshStore();
+    await buildLocal(db);
+
+    const result = await store.restoreReplace(makeBackup());
+    expect(result.safetyBackup?.filename).toMatch(
+      /^Jastip_Backup_Pengaman_\d{8}_\d{6}\.zip$/,
+    );
+    const safety = await parseLegacyBackup(
+      new Uint8Array(await result.safetyBackup!.blob.arrayBuffer()),
+    );
+    expect(safety.orders).toHaveLength(1);
+    expect((safety.orders[0] as Record<string, unknown>).code).toBe("PRD-001");
+    expect((await store.loadFull()).orders).toHaveLength(2);
+  });
+
+  it.each([
+    ["non-object order entry", (b: Record<string, unknown>) => { b.orders = [null]; }],
+    ["duplicate order id", (b: Record<string, unknown>) => {
+      b.orders = [...(b.orders as unknown[]), (b.orders as unknown[])[0]];
+    }],
+    ["missing buyers list", (b: Record<string, unknown>) => { delete b.buyers; }],
+    ["orders not a list", (b: Record<string, unknown>) => { b.orders = "rusak"; }],
+    ["invalid product id", (b: Record<string, unknown>) => {
+      b.products = [{ id: "bukan-angka", code: "X", name: "Y" }];
+    }],
+  ])("corrupt backup (%s) leaves existing data untouched", async (_label, corrupt) => {
+    const { store, db } = await freshStore();
+    await buildLocal(db);
+    const backup = makeBackup() as unknown as Record<string, unknown>;
+    corrupt(backup);
+
+    await expect(
+      store.restoreReplace(backup as unknown as LegacyBackupData),
+    ).rejects.toThrow(/Backup tidak valid.*tidak berubah/);
+
+    const after = await store.loadFull();
+    expect(after.orders).toHaveLength(1);
+    expect(after.orders[0].code).toBe("PRD-001");
+    expect(after.invoices).toHaveLength(1);
+    expect(after.buyers).toHaveLength(1);
+    expect(after.products).toHaveLength(1);
+    const log = await store.listErrorLog();
+    const entry = log.find((e) => e.operation === "restore.replace");
+    expect(entry?.code).toBe("D03");
+    expect(entry?.detail).toBeTruthy();
   });
 });

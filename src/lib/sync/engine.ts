@@ -6,8 +6,11 @@ import { DexieErrorLogRepository, reportError } from "../errors/log";
 import { toast } from "../toast";
 import {
   createSyncApi,
+  isTimeoutError,
   syncErrorDetail,
   syncErrorMessage,
+  withTimeout,
+  IMAGE_TIMEOUT_MS,
   SyncApiError,
   type FetchImpl,
   type PushItemWire,
@@ -45,6 +48,17 @@ const KIND_FOR_TABLE: Record<string, SyncKind> = {
 const PUSH_BATCH = 200;
 const DEBOUNCE_MS = 2000;
 const ERROR_LOG_THROTTLE_MS = 10 * 60_000;
+
+export const PENDING_EPOCH_MESSAGE =
+  "Data lokal sudah diganti, tetapi data cloud lama belum terhapus. " +
+  "Penggantian menunggu sinkronisasi aktif dan koneksi internet; " +
+  "sinkronisasi ditahan agar data lama tidak kembali.";
+
+export const SUPER_ADMIN_EPOCH_MESSAGE =
+  "Data lokal sudah diganti, tetapi data cloud belum terhapus karena " +
+  "penggantian data cloud hanya bisa dilakukan akun super admin. " +
+  "Masuk dengan akun super admin di perangkat ini untuk menyelesaikan " +
+  "penggantian; sinkronisasi ditahan agar data lama tidak kembali.";
 
 type Listener = (state: SyncState) => void;
 
@@ -126,11 +140,19 @@ export class SyncEngine {
   private prefsTimer: ReturnType<typeof setTimeout> | null = null;
   private loggedAt = new Map<string, number>();
   private skipSettingsSnapshot = false;
+  private pendingEpochBump = false;
+  private epochBumpBlocked: { email: string; role: SyncRole } | null = null;
   onDataChanged: (() => void) | null = null;
 
-  constructor(fetchImpl: FetchImpl = fetch) {
-    this.fetchImpl = (input, init) => fetchImpl(input, init);
-    this.api = createSyncApi(this.fetchImpl);
+  constructor(
+    fetchImpl: FetchImpl = fetch,
+    opts: { apiTimeoutMs?: number; imageTimeoutMs?: number } = {},
+  ) {
+    this.fetchImpl = withTimeout(
+      (input, init) => fetchImpl(input, init),
+      opts.imageTimeoutMs ?? IMAGE_TIMEOUT_MS,
+    );
+    this.api = createSyncApi(this.fetchImpl, opts.apiTimeoutMs);
   }
 
   getState(): SyncState {
@@ -145,6 +167,26 @@ export class SyncEngine {
   private setState(patch: Partial<SyncState>): void {
     this.state = { ...this.state, ...patch };
     for (const listener of this.listeners) listener(this.state);
+  }
+
+  // Whether the recorded super-admin block applies to the current account.
+  private epochBumpBlockedForCurrent(): boolean {
+    const account = this.state.account;
+    return (
+      !!this.epochBumpBlocked &&
+      !!account &&
+      this.epochBumpBlocked.email === account.email &&
+      this.epochBumpBlocked.role === account.role
+    );
+  }
+
+  // Pending epoch state outranks transient sync messages.
+  private messageOrPending(fallback: string | null): string | null {
+    if (!this.pendingEpochBump) return fallback;
+    return this.epochBumpBlocked &&
+      (!this.state.account || this.epochBumpBlockedForCurrent())
+      ? SUPER_ADMIN_EPOCH_MESSAGE
+      : PENDING_EPOCH_MESSAGE;
   }
 
   reportFailure(
@@ -216,8 +258,11 @@ export class SyncEngine {
     this.invoiceCounters = await this.metaGet("invoiceCounters", { id: 0, no: 0 });
     const account = await this.metaGet<SyncAccount | null>("account", null);
     const lastSyncAt = await this.metaGet<string | null>("lastSyncAt", null);
+    this.pendingEpochBump = await this.metaGet("pendingEpochBump", false);
+    this.epochBumpBlocked = await this.metaGet("epochBumpBlocked", null);
     await this.refreshCounts();
-    this.setState({ account, lastSyncAt });
+    this.setState({ account, lastSyncAt, pendingEpochBump: this.pendingEpochBump });
+    this.setState({ message: this.messageOrPending(null) });
 
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
@@ -289,16 +334,26 @@ export class SyncEngine {
     } catch (err) {
       if (err instanceof SyncApiError && err.code === "unauthorized") {
         this.reportFailure("SYNC_AUTH", "sync.session", err, { background: true });
-        this.setState({ phase: "needs-login", account: null });
+        this.setState({
+          phase: "needs-login",
+          account: null,
+          message: this.messageOrPending(this.state.message),
+        });
         await this.metaSet("account", null);
       } else if (err instanceof SyncApiError && err.code === "sync_disabled") {
         this.reportFailure("SYNC_CONFIG", "sync.session", err, { background: true });
         this.switchOn = false;
         await this.metaSet("switchOn", false);
-        this.setState({ phase: "off", message: syncErrorMessage(err, "SYNC_CONFIG") });
+        this.setState({
+          phase: "off",
+          message: this.messageOrPending(syncErrorMessage(err, "SYNC_CONFIG")),
+        });
       } else {
         this.reportFailure("SYNC_AUTH", "sync.session", err, { background: true });
-        this.setState({ phase: "error", message: syncErrorMessage(err, "SYNC_AUTH") });
+        this.setState({
+          phase: "error",
+          message: this.messageOrPending(syncErrorMessage(err, "SYNC_AUTH")),
+        });
       }
     }
   }
@@ -311,7 +366,10 @@ export class SyncEngine {
       if (!config.enabled) throw new SyncApiError(503, "sync_disabled");
     } catch (err) {
       this.reportFailure("SYNC_CONFIG", "sync.enable", err);
-      this.setState({ phase: "off", message: syncErrorMessage(err, "SYNC_CONFIG") });
+      this.setState({
+        phase: "off",
+        message: this.messageOrPending(syncErrorMessage(err, "SYNC_CONFIG")),
+      });
       return;
     }
     this.switchOn = true;
@@ -322,7 +380,11 @@ export class SyncEngine {
   async disable(): Promise<void> {
     this.switchOn = false;
     if (this.db) await this.metaSet("switchOn", false);
-    this.setState({ phase: "off", message: null, progress: null });
+    this.setState({
+      phase: "off",
+      message: this.messageOrPending(null),
+      progress: null,
+    });
   }
 
   login(): void {
@@ -341,7 +403,11 @@ export class SyncEngine {
       await this.metaSet("switchOn", false);
       await this.metaSet("account", null);
     }
-    this.setState({ phase: "off", account: null, message: null });
+    this.setState({
+      phase: "off",
+      account: null,
+      message: this.messageOrPending(null),
+    });
   }
 
   private async refreshCounts(): Promise<void> {
@@ -552,10 +618,17 @@ export class SyncEngine {
   }
 
   private async syncPass(manual: boolean): Promise<void> {
-    this.setState({ phase: "syncing", message: null });
+    this.setState({ phase: "syncing", message: this.messageOrPending(null) });
     let stage: ErrorCode = "SYNC_AUTH";
     let operation = "sync.session";
     try {
+      if (this.pendingEpochBump) {
+        stage = "SYNC_PUSH";
+        operation = "sync.epoch";
+        if (!(await this.resolvePendingEpochBump(manual))) return;
+        stage = "SYNC_AUTH";
+        operation = "sync.session";
+      }
       const me = await this.api.me();
       const account = accountFromMe(me);
       const roleChanged = this.state.account?.role !== account.role;
@@ -593,7 +666,13 @@ export class SyncEngine {
       const now = new Date().toISOString();
       await this.metaSet("lastSyncAt", now);
       await this.refreshCounts();
-      this.setState({ phase: "on", lastSyncAt: now, progress: null, lastError: null });
+      this.setState({
+        phase: "on",
+        lastSyncAt: now,
+        message: this.messageOrPending(null),
+        progress: null,
+        lastError: null,
+      });
       if (manual) {
         toast(
           pushed + pulled === 0
@@ -605,33 +684,41 @@ export class SyncEngine {
     } catch (err) {
       const imageFailure =
         err instanceof SyncApiError &&
-        (err.code === "image_upload_failed" || err.code === "image_download_failed");
+        (err.code === "image_upload_failed" ||
+          err.code === "image_download_failed" ||
+          err.path.startsWith("/api/images"));
       const code: ErrorCode = imageFailure ? "SYNC_IMAGE" : stage;
       this.reportFailure(code, operation, err, { background: !manual });
       if (err instanceof SyncApiError && err.code === "unauthorized") {
-        this.setState({ phase: "needs-login", account: null, progress: null });
+        this.setState({
+          phase: "needs-login",
+          account: null,
+          message: this.messageOrPending(syncErrorMessage(err, code)),
+          progress: null,
+        });
         await this.metaSet("account", null);
       } else if (err instanceof SyncApiError && err.code === "sync_disabled") {
         this.switchOn = false;
         await this.metaSet("switchOn", false);
         this.setState({
           phase: "off",
-          message: syncErrorMessage(err, "SYNC_CONFIG"),
+          message: this.messageOrPending(syncErrorMessage(err, "SYNC_CONFIG")),
           progress: null,
         });
       } else {
         this.setState({
           phase: "error",
-          message: syncErrorMessage(err, code),
+          message: this.messageOrPending(syncErrorMessage(err, code)),
           progress: null,
         });
-        if (manual) toast(syncErrorMessage(err, code));
+        if (manual) toast(this.messageOrPending(syncErrorMessage(err, code))!);
       }
       await this.refreshCounts();
     }
   }
 
   private async adoptServerSettingsIfNewer(): Promise<void> {
+    this.assertNoPendingEpochBump();
     const { record } = await this.api.serverSettings();
     if (!record || record.deleted === true || !record.payload) return;
     const raw = await this.db!.meta.get("meta");
@@ -724,6 +811,7 @@ export class SyncEngine {
   }
 
   private async pushOutbox(): Promise<number> {
+    this.assertNoPendingEpochBump();
     const db = this.db!;
     let pushed = 0;
     for (;;) {
@@ -868,12 +956,18 @@ export class SyncEngine {
             body: blob,
             headers: { "content-type": blob.type || "image/jpeg" },
           });
-        } catch {
-          throw new SyncApiError(0, "offline", {}, "/api/images/presign");
+        } catch (err) {
+          throw new SyncApiError(
+            0,
+            isTimeoutError(err) ? "timeout" : "offline",
+            {},
+            "/api/images/presign",
+          );
         }
         if (!res.ok) {
           throw new SyncApiError(res.status, "image_upload_failed", {}, "/api/images/presign");
         }
+        await this.api.confirmImage(hash);
       }
       this.imageHashes[imageKey] = hash;
       await this.metaSet("imageHashes", this.imageHashes);
@@ -899,6 +993,7 @@ export class SyncEngine {
   }
 
   private async pullDelta(): Promise<number> {
+    this.assertNoPendingEpochBump();
     const db = this.db!;
     let applied = 0;
     let newConflicts = 0;
@@ -990,6 +1085,42 @@ export class SyncEngine {
     }
   }
 
+  // Fetches image bytes with a transfer timeout and verifies the hash.
+  private async fetchImageBlob(url: string, expectedHash: string): Promise<Blob> {
+    let res: Response;
+    try {
+      res = await this.fetchImpl(url);
+    } catch (err) {
+      throw new SyncApiError(
+        0,
+        isTimeoutError(err) ? "timeout" : "offline",
+        {},
+        "/api/images/:hash/url",
+      );
+    }
+    if (!res.ok) {
+      throw new SyncApiError(
+        res.status,
+        "image_download_failed",
+        {},
+        "/api/images/:hash/url",
+      );
+    }
+    let blob: Blob;
+    try {
+      blob = await res.blob();
+    } catch (err) {
+      if (isTimeoutError(err)) {
+        throw new SyncApiError(0, "timeout", {}, "/api/images/:hash/url");
+      }
+      throw err;
+    }
+    if ((await hashBytes(await blob.arrayBuffer())) !== expectedHash) {
+      throw new SyncApiError(0, "image_hash_mismatch", {}, "/api/images/:hash/url");
+    }
+    return blob;
+  }
+
   private async downloadImages(
     kind: SyncKind,
     id: number,
@@ -1015,16 +1146,9 @@ export class SyncEngine {
         }
       }
       const { download_url } = await this.api.imageUrl(hash);
-      let res: Response;
-      try {
-        res = await this.fetchImpl(download_url);
-      } catch {
-        throw new SyncApiError(0, "offline", {}, "/api/images/:hash/url");
-      }
-      if (!res.ok) {
-        throw new SyncApiError(res.status, "image_download_failed", {}, "/api/images/:hash/url");
-      }
-      const dataUrl = await blobToDataUrl(await res.blob());
+      const dataUrl = await blobToDataUrl(
+        await this.fetchImageBlob(download_url, hash),
+      );
       await this.db!.images.put(dataUrl as never, imageKey as never);
       this.imageHashes[imageKey] = hash;
     }
@@ -1053,16 +1177,9 @@ export class SyncEngine {
     if (typeof payload.logoHash === "string" && payload.logoHash) {
       if (this.imageHashes.logo !== payload.logoHash) {
         const { download_url } = await this.api.imageUrl(payload.logoHash);
-        let res: Response;
-        try {
-          res = await this.fetchImpl(download_url);
-        } catch {
-          throw new SyncApiError(0, "offline", {}, "/api/images/:hash/url");
-        }
-        if (!res.ok) {
-          throw new SyncApiError(res.status, "image_download_failed", {}, "/api/images/:hash/url");
-        }
-        meta.logoData = await blobToDataUrl(await res.blob());
+        meta.logoData = await blobToDataUrl(
+          await this.fetchImageBlob(download_url, payload.logoHash),
+        );
         this.imageHashes.logo = payload.logoHash;
         await this.metaSet("imageHashes", this.imageHashes);
       }
@@ -1132,58 +1249,155 @@ export class SyncEngine {
     if (!this.db) return;
     await this.db.outbox.clear();
     await this.refreshCounts();
-    this.setState({ message: null });
+    this.setState({ message: this.messageOrPending(null) });
   }
 
-  private async adoptServerEpoch(epoch: number): Promise<void> {
+  // Blocks data movement while a dataset replacement waits for its epoch bump.
+  private assertNoPendingEpochBump(): void {
+    if (this.pendingEpochBump) {
+      throw new SyncApiError(0, "pending_epoch", {}, "/api/sync/epoch");
+    }
+  }
+
+  // Persists the pending epoch bump before a local dataset replacement.
+  async markPendingEpochBump(): Promise<boolean> {
+    if (!this.db || this.isReadOnly()) return false;
+    if (!this.switchOn && !this.initialDone && !this.state.account) return false;
+    await this.metaSet("pendingEpochBump", true);
+    this.pendingEpochBump = true;
+    this.setState({ pendingEpochBump: true, message: PENDING_EPOCH_MESSAGE });
+    return true;
+  }
+
+  // Clears tables and writes sync meta in one transaction.
+  private async resetTables(
+    names: string[],
+    meta: Record<string, unknown>,
+  ): Promise<void> {
     const db = this.db!;
-    this.epoch = epoch;
-    this.cursor = 0;
-    this.initialDone = true;
+    const tables = names.map((name) => db.table(name));
     this.suppress++;
     try {
-      await Promise.all([
-        db.orders.clear(),
-        db.buyers.clear(),
-        db.products.clear(),
-        db.invoices.clear(),
-        db.folders.clear(),
-        db.trash.clear(),
-        db.images.clear(),
-        db.outbox.clear(),
-        db.conflicts.clear(),
-        db.syncRev.clear(),
-      ]);
+      await db.transaction("rw", [...tables, db.syncMeta], async () => {
+        await Promise.all(tables.map((table) => table.clear()));
+        await db.syncMeta.bulkPut(
+          Object.entries(meta).map(([key, value]) => ({ key, value })),
+        );
+      });
     } finally {
       this.suppress--;
     }
-    await this.metaSet("epoch", epoch);
-    await this.metaSet("cursor", 0);
-    await this.metaSet("initialDone", true);
+  }
+
+  // Completes a pending epoch bump; the flag clears only after server success.
+  private async completePendingEpochBump(): Promise<void> {
+    const { epoch } = await this.api.bumpEpoch();
+    await this.resetTables(["syncRev", "outbox", "conflicts"], {
+      epoch,
+      cursor: 0,
+      initialDone: false,
+      pendingEpochBump: false,
+      epochBumpBlocked: null,
+    });
+    this.epoch = epoch;
+    this.cursor = 0;
+    this.initialDone = false;
+    this.pendingEpochBump = false;
+    this.epochBumpBlocked = null;
+    this.setState({ pendingEpochBump: false, message: null });
+    await this.refreshCounts();
+  }
+
+  // Adopts a newer server epoch, superseding a held local replacement.
+  private async adoptIfServerEpochAdvanced(): Promise<boolean> {
+    const page = await this.api.pull(this.cursor, 1);
+    if (page.epoch <= this.epoch) return false;
+    this.pendingEpochBump = false;
+    this.epochBumpBlocked = null;
+    await this.metaSet("pendingEpochBump", false);
+    await this.metaSet("epochBumpBlocked", null);
+    this.setState({ pendingEpochBump: false, message: null });
+    await this.adoptServerEpoch(page.epoch);
+    return true;
+  }
+
+  // Resolves a pending epoch bump; false means sync stays held this pass.
+  private async resolvePendingEpochBump(manual: boolean): Promise<boolean> {
+    if (!manual && this.epochBumpBlockedForCurrent()) {
+      const account = accountFromMe(await this.api.me());
+      this.setState({ account });
+      await this.metaSet("account", account);
+      if (this.epochBumpBlockedForCurrent()) {
+        if (await this.adoptIfServerEpochAdvanced()) return true;
+        this.setState({
+          phase: "on",
+          message: SUPER_ADMIN_EPOCH_MESSAGE,
+          progress: null,
+        });
+        return false;
+      }
+    }
+    try {
+      await this.completePendingEpochBump();
+      return true;
+    } catch (err) {
+      if (
+        !(
+          err instanceof SyncApiError &&
+          err.status === 403 &&
+          err.code === "super_admin_only"
+        )
+      ) {
+        throw err;
+      }
+      const account = this.state.account;
+      this.epochBumpBlocked = account
+        ? { email: account.email, role: account.role }
+        : null;
+      await this.metaSet("epochBumpBlocked", this.epochBumpBlocked);
+      this.reportFailure("SYNC_PUSH", "sync.epoch", err, { background: true });
+      if (await this.adoptIfServerEpochAdvanced()) return true;
+      this.setState({
+        phase: "on",
+        message: SUPER_ADMIN_EPOCH_MESSAGE,
+        progress: null,
+      });
+      if (manual) toast(SUPER_ADMIN_EPOCH_MESSAGE);
+      return false;
+    }
+  }
+
+  private async adoptServerEpoch(epoch: number): Promise<void> {
+    this.assertNoPendingEpochBump();
+    await this.resetTables(
+      [
+        "orders",
+        "buyers",
+        "products",
+        "invoices",
+        "folders",
+        "trash",
+        "images",
+        "outbox",
+        "conflicts",
+        "syncRev",
+      ],
+      { epoch, cursor: 0, initialDone: true, imageHashes: {} },
+    );
+    this.epoch = epoch;
+    this.cursor = 0;
+    this.initialDone = true;
+    this.imageHashes = {};
     await this.logActivity("Data diganti dari perangkat lain — salinan lokal diperbarui");
     await this.pullDelta();
     this.onDataChanged?.();
   }
 
   async notifyDatasetReplaced(): Promise<void> {
-    if (!this.db || !this.switchOn || this.isReadOnly()) return;
-    let epoch: number;
-    try {
-      epoch = (await this.api.bumpEpoch()).epoch;
-    } catch (err) {
-      this.reportFailure("SYNC_PUSH", "sync.epoch", err);
-      throw err;
-    }
-    this.epoch = epoch;
-    this.cursor = 0;
-    this.initialDone = false;
-    await this.db.syncRev.clear();
-    await this.db.outbox.clear();
-    await this.db.conflicts.clear();
-    await this.metaSet("epoch", epoch);
-    await this.metaSet("cursor", 0);
-    await this.metaSet("initialDone", false);
-    await this.syncNow();
+    if (!this.db || this.isReadOnly()) return;
+    if (!this.pendingEpochBump && !(await this.markPendingEpochBump())) return;
+    if (this.switchOn && this.state.account) await this.syncNow();
+    if (this.pendingEpochBump) toast(this.messageOrPending(PENDING_EPOCH_MESSAGE)!);
   }
 
   async notifyDatasetMerged(): Promise<void> {

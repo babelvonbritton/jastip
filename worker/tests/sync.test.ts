@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { item, makeHarness, jsonOf } from "./helpers";
+import { sha256HexBytes } from "../src/crypto";
 
 describe("push/pull", () => {
   it("round-trips a record between two devices", async () => {
@@ -55,6 +56,20 @@ describe("push/pull", () => {
     expect((await jsonOf(stale)).epoch).toBe(2);
     const fresh = await h.push(a, "device-a", 2, [item()]);
     expect(fresh.status).toBe(200);
+  });
+
+  it("rejects an epoch bump from full access, allows super admin", async () => {
+    const h = await makeHarness();
+    const full = await h.seedSession("helper@example.com", "full_access");
+    const denied = await h.call("POST", "/api/sync/epoch", { cookie: full, body: {} });
+    expect(denied.status).toBe(403);
+    expect((await jsonOf(denied)).error).toBe("super_admin_only");
+    const pulled = await h.pull(full);
+    expect(pulled.epoch).toBe(1);
+    const admin = await h.seedSession("owner@example.com", "super_admin");
+    const bump = await h.call("POST", "/api/sync/epoch", { cookie: admin, body: {} });
+    expect(bump.status).toBe(200);
+    expect((await jsonOf(bump)).epoch).toBe(2);
   });
 });
 
@@ -200,27 +215,122 @@ describe("id blocks", () => {
 });
 
 describe("images", () => {
-  it("presigns upload once, dedupes by hash, read-only gets download only", async () => {
+  it("confirms after upload, dedupes by hash, read-only gets download only", async () => {
     const h = await makeHarness();
     const a = await h.seedSession("owner@example.com", "super_admin");
     const ro = await h.seedSession("helper@example.com", "read_only");
-    const hash = "a".repeat(64);
-    const first = await jsonOf(await h.call("POST", "/api/images/presign", { cookie: a, body: { hash, bytes: 123 } })
+    const content = new TextEncoder().encode("photo-bytes");
+    const hash = await sha256HexBytes(content);
+    const first = await jsonOf(
+      await h.call("POST", "/api/images/presign", {
+        cookie: a,
+        body: { hash, bytes: content.byteLength },
+      }),
     );
     expect(first.exists).toBe(false);
     expect(first.upload_url).toContain("X-Amz-Signature=");
+    expect(first.upload_url).toContain("content-length%3Bhost");
     expect(first.upload_url).toContain(`byshu-images/images/${hash}`);
-    const second = await jsonOf(await h.call("POST", "/api/images/presign", { cookie: a, body: { hash, bytes: 123 } })
+    const pendingDownload = await h.call("GET", `/api/images/${hash}/url`, { cookie: ro });
+    expect(pendingDownload.status).toBe(409);
+    expect((await jsonOf(pendingDownload)).error).toBe("image_not_confirmed");
+    h.objects.set(`images/${hash}`, content);
+    const confirm = await h.call("POST", `/api/images/${hash}/confirm`, {
+      cookie: a,
+      body: {},
+    });
+    expect(confirm.status).toBe(200);
+    expect((await jsonOf(confirm)).confirmed).toBe(true);
+    const second = await jsonOf(
+      await h.call("POST", "/api/images/presign", {
+        cookie: a,
+        body: { hash, bytes: content.byteLength },
+      }),
     );
     expect(second.exists).toBe(true);
     const roUpload = await h.call("POST", "/api/images/presign", {
       cookie: ro,
-      body: { hash: "b".repeat(64) },
+      body: { hash: "b".repeat(64), bytes: 1 },
     });
     expect(roUpload.status).toBe(403);
     const download = await h.call("GET", `/api/images/${hash}/url`, { cookie: ro });
     expect(download.status).toBe(200);
     expect((await jsonOf(download)).download_url).toContain("X-Amz-Signature=");
+  });
+
+  it("re-presigns after an interrupted upload instead of locking the hash", async () => {
+    const h = await makeHarness();
+    const a = await h.seedSession("owner@example.com", "super_admin");
+    const content = new TextEncoder().encode("interrupted-photo");
+    const hash = await sha256HexBytes(content);
+    const body = { hash, bytes: content.byteLength };
+    const first = await jsonOf(
+      await h.call("POST", "/api/images/presign", { cookie: a, body }),
+    );
+    expect(first.exists).toBe(false);
+    const retry = await jsonOf(
+      await h.call("POST", "/api/images/presign", { cookie: a, body }),
+    );
+    expect(retry.exists).toBe(false);
+    expect(retry.upload_url).toContain("X-Amz-Signature=");
+    h.objects.set(`images/${hash}`, content);
+    const healed = await jsonOf(
+      await h.call("POST", "/api/images/presign", { cookie: a, body }),
+    );
+    expect(healed.exists).toBe(true);
+  });
+
+  it("rejects mismatched content at confirm and allows a clean re-upload", async () => {
+    const h = await makeHarness();
+    const a = await h.seedSession("owner@example.com", "super_admin");
+    const content = new TextEncoder().encode("real-photo");
+    const hash = await sha256HexBytes(content);
+    await h.call("POST", "/api/images/presign", {
+      cookie: a,
+      body: { hash, bytes: content.byteLength },
+    });
+    h.objects.set(`images/${hash}`, new TextEncoder().encode("wrong-bytes!"));
+    const confirm = await h.call("POST", `/api/images/${hash}/confirm`, {
+      cookie: a,
+      body: {},
+    });
+    expect(confirm.status).toBe(422);
+    expect((await jsonOf(confirm)).error).toBe("image_hash_mismatch");
+    expect(h.objects.has(`images/${hash}`)).toBe(false);
+    const retry = await jsonOf(
+      await h.call("POST", "/api/images/presign", {
+        cookie: a,
+        body: { hash, bytes: content.byteLength },
+      }),
+    );
+    expect(retry.exists).toBe(false);
+    h.objects.set(`images/${hash}`, content);
+    const healed = await h.call("POST", `/api/images/${hash}/confirm`, {
+      cookie: a,
+      body: {},
+    });
+    expect(healed.status).toBe(200);
+  });
+
+  it("fails closed with a coded 503 when storage settings are missing", async () => {
+    const h = await makeHarness({ AWS_SECRET_ACCESS_KEY: undefined });
+    const a = await h.seedSession("owner@example.com", "super_admin");
+    const hash = "c".repeat(64);
+    const presign = await h.call("POST", "/api/images/presign", {
+      cookie: a,
+      body: { hash, bytes: 10 },
+    });
+    expect(presign.status).toBe(503);
+    expect((await jsonOf(presign)).error).toBe("image_storage_unavailable");
+    const confirm = await h.call("POST", `/api/images/${hash}/confirm`, {
+      cookie: a,
+      body: {},
+    });
+    expect(confirm.status).toBe(503);
+    const download = await h.call("GET", `/api/images/${hash}/url`, { cookie: a });
+    expect(download.status).toBe(503);
+    const rows = await h.sql.query("SELECT hash FROM images");
+    expect(rows).toHaveLength(0);
   });
 });
 

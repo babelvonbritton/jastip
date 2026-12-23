@@ -15,7 +15,14 @@ import {
 import { applyPush, validateItem } from "./sync/push";
 import { pullDelta } from "./sync/pull";
 import { ID_KINDS, allocateIdBlock } from "./sync/ids";
-import { presignS3 } from "./s3";
+import {
+  ImageStorageUnavailable,
+  MAX_IMAGE_BYTES,
+  claimImage,
+  confirmImage,
+  imageDownloadUrl,
+  type ImageDeps,
+} from "./images";
 import { runPurge, type PurgeResult } from "./purge";
 import { collectUsage } from "./usage";
 
@@ -41,7 +48,12 @@ type Access = "public" | "user" | "full" | "super";
 type Handler = (ctx: Ctx) => Promise<Response>;
 
 const OAUTH_COOKIE = "byshu_oauth";
-const PRESIGN_EXPIRES = 900;
+const IMAGE_HASH = /^[a-f0-9]{64}$/;
+
+// Builds image-lifecycle dependencies from the request context.
+function imageDeps(ctx: Ctx): ImageDeps {
+  return { env: ctx.env, sql: ctx.sql, fetchImpl: ctx.fetchImpl, now: ctx.now };
+}
 
 async function audit(
   sql: Sql,
@@ -267,7 +279,7 @@ export function createApp(deps: Deps): {
     return json(await pullDelta(ctx.sql, since, limit));
   });
 
-  route("POST", "/api/sync/epoch", "full", async (ctx) => {
+  route("POST", "/api/sync/epoch", "super", async (ctx) => {
     const epoch = await ctx.sql.transaction(async (tx) => {
       await tx.query("SELECT pg_advisory_xact_lock($1)", [727272]);
       const rows = await tx.query<{ epoch: number }>(
@@ -278,6 +290,8 @@ export function createApp(deps: Deps): {
       await tx.query("DELETE FROM mutations");
       await tx.query("DELETE FROM id_counters");
       await tx.query("DELETE FROM id_blocks");
+      // Holds images through the orphan grace window for the replacement upload.
+      await tx.query("UPDATE images SET claimed_at = $1", [ctx.now.toISOString()]);
       return Number(rows[0].epoch);
     });
     await audit(ctx.sql, ctx.user.email, "epoch_bump", null, { epoch });
@@ -298,26 +312,50 @@ export function createApp(deps: Deps): {
   route("POST", "/api/images/presign", "full", async (ctx) => {
     const body = await readJson(ctx.req);
     const hash = body?.hash;
-    if (typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash)) return error(400, "bad_hash");
-    const objectKey = `images/${hash}`;
-    const inserted = await ctx.sql.query<{ hash: string }>(
-      `INSERT INTO images (hash, object_key, bytes) VALUES ($1,$2,$3)
-       ON CONFLICT (hash) DO NOTHING RETURNING hash`,
-      [hash, objectKey, typeof body?.bytes === "number" ? body.bytes : null],
-    );
-    if (!inserted[0]) return json({ exists: true, object_key: objectKey });
-    const uploadUrl = await presignS3(ctx.env, "PUT", objectKey, PRESIGN_EXPIRES, ctx.now);
-    return json({ exists: false, object_key: objectKey, upload_url: uploadUrl, expires_in: PRESIGN_EXPIRES });
+    if (typeof hash !== "string" || !IMAGE_HASH.test(hash)) return error(400, "bad_hash");
+    const bytes = body?.bytes;
+    if (!Number.isInteger(bytes) || (bytes as number) < 1 || (bytes as number) > MAX_IMAGE_BYTES) {
+      return error(400, "bad_bytes");
+    }
+    try {
+      return json(await claimImage(imageDeps(ctx), hash, bytes as number));
+    } catch (err) {
+      if (err instanceof ImageStorageUnavailable) {
+        return error(503, "image_storage_unavailable");
+      }
+      throw err;
+    }
+  });
+
+  route("POST", "/api/images/:hash/confirm", "full", async (ctx) => {
+    if (!IMAGE_HASH.test(ctx.params.hash)) return error(400, "bad_hash");
+    try {
+      const outcome = await confirmImage(imageDeps(ctx), ctx.params.hash);
+      if (outcome === "not_found") return error(404, "image_not_found");
+      if (outcome === "missing") return error(409, "image_object_missing");
+      if (outcome === "mismatch") return error(422, "image_hash_mismatch");
+      return json({ confirmed: true, exists: true });
+    } catch (err) {
+      if (err instanceof ImageStorageUnavailable) {
+        return error(503, "image_storage_unavailable");
+      }
+      throw err;
+    }
   });
 
   route("GET", "/api/images/:hash/url", "user", async (ctx) => {
-    const rows = await ctx.sql.query<{ object_key: string }>(
-      "SELECT object_key FROM images WHERE hash = $1",
-      [ctx.params.hash],
-    );
-    if (!rows[0]) return error(404, "image_not_found");
-    const downloadUrl = await presignS3(ctx.env, "GET", rows[0].object_key, PRESIGN_EXPIRES, ctx.now);
-    return json({ download_url: downloadUrl, expires_in: PRESIGN_EXPIRES });
+    if (!IMAGE_HASH.test(ctx.params.hash)) return error(400, "bad_hash");
+    try {
+      const outcome = await imageDownloadUrl(imageDeps(ctx), ctx.params.hash);
+      if (outcome === "not_found") return error(404, "image_not_found");
+      if (outcome === "not_confirmed") return error(409, "image_not_confirmed");
+      return json(outcome);
+    } catch (err) {
+      if (err instanceof ImageStorageUnavailable) {
+        return error(503, "image_storage_unavailable");
+      }
+      throw err;
+    }
   });
 
   route("GET", "/api/conflicts", "user", async (ctx) => {
@@ -550,7 +588,7 @@ export function createApp(deps: Deps): {
       }
     },
     scheduled(): Promise<PurgeResult> {
-      return runPurge(deps.sql, now());
+      return runPurge(deps.sql, now(), { env: deps.env, fetchImpl });
     },
   };
 }

@@ -79,6 +79,8 @@ export interface Harness {
   app: ReturnType<typeof createApp>;
   sql: Sql;
   env: Env;
+  objects: Map<string, Uint8Array>;
+  objectStore: { failDeletes: boolean };
   setNow(d: Date): void;
   login(email: string): Promise<string>;
   seedSession(email: string, role: string): Promise<string>;
@@ -113,8 +115,25 @@ export async function makeHarness(envOverrides: Partial<Env> = {}): Promise<Harn
   const env = testEnv(envOverrides);
   let currentNow = new Date("2026-12-21T00:00:00.000Z");
 
+  const objects = new Map<string, Uint8Array>();
+  const objectStore = { failDeletes: false };
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
+    if (url.startsWith("https://s3.example.com/")) {
+      const key = new URL(url).pathname.replace(/^\/byshu-images\//, "");
+      const method = init?.method ?? "GET";
+      if (method === "DELETE") {
+        if (objectStore.failDeletes) return new Response(null, { status: 500 });
+        objects.delete(key);
+        return new Response(null, { status: 204 });
+      }
+      const stored = objects.get(key);
+      if (!stored) return new Response(null, { status: 404 });
+      return new Response(method === "HEAD" ? null : stored.slice(), {
+        status: 200,
+        headers: { "content-length": String(stored.byteLength) },
+      });
+    }
     if (url.includes("oauth2/v3/certs")) {
       const { jwk } = await googleKeys();
       return Response.json({ keys: [jwk] });
@@ -152,6 +171,8 @@ export async function makeHarness(envOverrides: Partial<Env> = {}): Promise<Harn
     app,
     sql,
     env,
+    objects,
+    objectStore,
     setNow(d) {
       currentNow = d;
     },

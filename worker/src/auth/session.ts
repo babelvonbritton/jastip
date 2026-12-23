@@ -17,10 +17,14 @@ const SLIDING_MS = 30 * 24 * 3600_000;
 const ABSOLUTE_MS = 90 * 24 * 3600_000;
 const TOUCH_AFTER_MS = 24 * 3600_000;
 
-// Resolves the role fresh per request so changes and revocation apply immediately.
+// Resolves the role fresh per request so changes and revocation apply
+// immediately. Super admin comes only from the env allowlist; a stored
+// super_admin role outside it demotes to full access.
 export function effectiveRole(env: Env, email: string, storedRole: string): Role {
   if (superAdminEmails(env).includes(email)) return "super_admin";
-  return storedRole === "full_access" || storedRole === "super_admin" ? storedRole : "read_only";
+  return storedRole === "full_access" || storedRole === "super_admin"
+    ? "full_access"
+    : "read_only";
 }
 
 export async function createSession(
