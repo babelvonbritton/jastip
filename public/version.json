@@ -1,4 +1,4 @@
 {
-  "version": "1.8.1",
-  "notes": "Restore dan import ZIP kini memeriksa isi arsip secara ketat: berkas asing, skrip, atau gambar yang tidak sesuai format ditolak sebelum data disentuh."
+  "version": "1.8.2",
+  "notes": "Foto yang tersinkron kini diverifikasi format gambarnya di server sebelum diterima; berkas bukan gambar ditolak dan dibersihkan."
 }
