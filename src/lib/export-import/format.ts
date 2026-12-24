@@ -1,4 +1,6 @@
 import JSZip from "jszip";
+import { csvCell, unescapeCsvCell } from "../csv";
+import { loadZipGuarded, ZipTooLargeError } from "../zip-guard";
 import type { BuyerChangeLogEntry } from "../orders/types";
 
 export type TransferKind = "customer" | "produk";
@@ -83,10 +85,6 @@ export function buildEnvelope(
   );
 }
 
-function csvCell(value: string | number): string {
-  const s = String(value);
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
 
 export const CUSTOMER_CSV_HEADER =
   "id,name,city,wa,note,custId,createdDate,changeLog";
@@ -451,7 +449,7 @@ export function parseTransferCsv(
     }
     const raw: Record<string, unknown> = {};
     columns.forEach((column, i) => {
-      raw[column] = cells[i];
+      raw[column] = unescapeCsvCell(cells[i]);
     });
     for (const field of ["id", "jpy", "idr", "hargaBeli", "kursBeli", "weight", "kursJual"]) {
       if (field in raw) raw[field] = csvNumber(String(raw[field]), index, field);
@@ -477,6 +475,12 @@ export async function parseTransferFile(
   file: Blob,
   menuKind: TransferKind,
 ): Promise<ParsedTransferFile> {
+  if (file.size > 128 * 1024 * 1024) {
+    throw new TransferError(
+      "File terlalu besar untuk diimport. Tidak ada data yang berubah.",
+      `file: ${file.size} bytes`,
+    );
+  }
   const buffer = await file.arrayBuffer();
   const head = new Uint8Array(buffer.slice(0, 4));
   const isZip =
@@ -500,8 +504,19 @@ export async function parseTransferFile(
   }
   let zip: JSZip;
   try {
-    zip = await JSZip.loadAsync(buffer);
-  } catch {
+    zip = await loadZipGuarded(buffer, {
+      maxCompressedBytes: 128 * 1024 * 1024,
+      maxTotalUncompressedBytes: 256 * 1024 * 1024,
+      maxEntryBytes: 64 * 1024 * 1024,
+      maxEntries: 5000,
+    });
+  } catch (err) {
+    if (err instanceof ZipTooLargeError) {
+      throw new TransferError(
+        "File ZIP terlalu besar untuk diimport. Tidak ada data yang berubah.",
+        err.message,
+      );
+    }
     throw new TransferError(
       "File ZIP rusak dan tidak bisa dibuka. Tidak ada data yang berubah.",
       "zip: load failed",

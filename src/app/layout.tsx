@@ -19,6 +19,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               "try{if(localStorage.getItem('jastip_dark')==='1'){document.documentElement.classList.add('dark')}}catch(e){}",
           }}
         />
+        <meta
+          httpEquiv="Content-Security-Policy"
+          content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+        />
+        <meta name="referrer" content="strict-origin-when-cross-origin" />
         <link rel="manifest" href={withBasePath("/manifest.webmanifest")} />
         <meta name="theme-color" content="#7c2d12" />
         <link rel="icon" href={withBasePath("/favicon.ico")} sizes="any" />

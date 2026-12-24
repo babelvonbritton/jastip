@@ -42,6 +42,7 @@ export default function BerandaShell() {
   const readOnly =
     syncState.account?.role === "read_only" && syncState.phase !== "off";
   const [data, setData] = useState<OrdersData | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>("toko");
   const [activityOpen, setActivityOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
@@ -72,7 +73,14 @@ export default function BerandaShell() {
   } | null>(null);
 
   const refresh = useCallback(async () => {
-    const next = await store.load();
+    let next: OrdersData;
+    try {
+      next = await store.load();
+    } catch (err) {
+      setLoadError(true);
+      throw err;
+    }
+    setLoadError(false);
     setData(next);
     setPaymentOrder((current) =>
       current ? (next.orders.find((o) => o.id === current.id) ?? null) : current,
@@ -98,7 +106,7 @@ export default function BerandaShell() {
   }, [store]);
 
   useEffect(() => {
-    void refresh();
+    void refresh().catch(() => {});
   }, [refresh]);
 
   useEffect(() => {
@@ -191,6 +199,26 @@ export default function BerandaShell() {
     return inv ? lunasIds.has(inv.id) : false;
   }, [data, paymentOrder, lunasIds]);
 
+  const loadFallback = loadError ? (
+    <div className="py-10 text-center">
+      <p className="text-sm font-semibold text-maroon-deep">
+        Data gagal dimuat dari perangkat ini.
+      </p>
+      <p className="mt-1 text-sm text-muted">
+        Data tidak berubah. Coba muat ulang; bila tetap gagal, periksa Log Error di Pengaturan.
+      </p>
+      <button
+        type="button"
+        onClick={() => void refresh().catch(() => {})}
+        className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-maroon px-5 py-2 text-sm font-bold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+      >
+        Coba lagi
+      </button>
+    </div>
+  ) : (
+    <p className="py-10 text-center text-sm text-muted">Memuat...</p>
+  );
+
   return (
     <AppUpdateProvider>
     <MarqueeProvider>
@@ -221,7 +249,7 @@ export default function BerandaShell() {
             onOpenActivityEntry={openActivityEntry}
           />
         ) : (
-          <p className="py-10 text-center text-sm text-muted">Memuat...</p>
+          loadFallback
         )}
       </div>
       <div className={activityOpen ? "animate-screen-enter" : "hidden"}>
@@ -232,7 +260,7 @@ export default function BerandaShell() {
             onOpenEntry={openActivityEntry}
           />
         ) : (
-          <p className="py-10 text-center text-sm text-muted">Memuat...</p>
+          loadFallback
         )}
       </div>
       <div className={activeTab === "toko" && !calcOpen && !trashOpen && !archiveOpen && !activityOpen ? "animate-screen-enter" : "hidden"}>
@@ -267,7 +295,7 @@ export default function BerandaShell() {
                 filterRequest={tokoRequest}
               />
             ) : (
-              <p className="py-10 text-center text-sm text-muted">Memuat...</p>
+              loadFallback
             )}
           </section>
       </div>
@@ -281,7 +309,7 @@ export default function BerandaShell() {
             onBack={() => setCalcOpen(false)}
           />
         ) : (
-          <p className="py-10 text-center text-sm text-muted">Memuat...</p>
+          loadFallback
         )}
       </div>
       <div className={trashOpen ? "animate-screen-enter" : "hidden"}>
@@ -293,7 +321,7 @@ export default function BerandaShell() {
             open={trashOpen}
           />
         ) : (
-          <p className="py-10 text-center text-sm text-muted">Memuat...</p>
+          loadFallback
         )}
       </div>
       <div className={archiveOpen ? "animate-screen-enter" : "hidden"}>
@@ -305,7 +333,7 @@ export default function BerandaShell() {
             open={archiveOpen}
           />
         ) : (
-          <p className="py-10 text-center text-sm text-muted">Memuat...</p>
+          loadFallback
         )}
       </div>
       <div className={activeTab === "invoice" && !trashOpen && !archiveOpen && !activityOpen ? "animate-screen-enter" : "hidden"}>
@@ -321,14 +349,14 @@ export default function BerandaShell() {
               payFilterRequest={invoicePayRequest}
             />
         ) : (
-          <p className="py-10 text-center text-sm text-muted">Memuat...</p>
+          loadFallback
         )}
       </div>
       <div className={activeTab === "omzet" && !trashOpen && !archiveOpen && !activityOpen ? "animate-screen-enter" : "hidden"}>
         {data ? (
           <OmzetScreen data={data} store={store} onRefresh={refresh} onOpenTrash={() => setTrashOpen(true)} />
         ) : (
-          <p className="py-10 text-center text-sm text-muted">Memuat...</p>
+          loadFallback
         )}
       </div>
       <div className={activeTab === "setting" && !trashOpen && !archiveOpen && !activityOpen ? "animate-screen-enter" : "hidden"}>
@@ -344,7 +372,7 @@ export default function BerandaShell() {
             }}
           />
         ) : (
-          <p className="py-10 text-center text-sm text-muted">Memuat...</p>
+          loadFallback
         )}
       </div>
       <BottomNav

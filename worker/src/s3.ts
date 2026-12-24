@@ -53,9 +53,18 @@ export async function presignS3(
   expiresSeconds: number,
   now: Date,
   contentLength?: number,
+  sha256HexDigest?: string,
 ): Promise<string> {
   const s = signing(env, objectKey, now);
-  const signedHeaders = contentLength === undefined ? "host" : "content-length;host";
+  const checksum = sha256HexDigest
+    ? btoa(String.fromCharCode(...(sha256HexDigest.match(/../g) ?? []).map((h) => parseInt(h, 16))))
+    : undefined;
+  const signedHeaders =
+    contentLength === undefined
+      ? "host"
+      : checksum
+        ? "content-length;host;x-amz-checksum-sha256"
+        : "content-length;host";
   s.url.searchParams.set("X-Amz-Algorithm", "AWS4-HMAC-SHA256");
   s.url.searchParams.set("X-Amz-Credential", `${s.accessKey}/${s.scope}`);
   s.url.searchParams.set("X-Amz-Date", s.amzDate);
@@ -64,7 +73,9 @@ export async function presignS3(
   const canonicalHeaders =
     contentLength === undefined
       ? `host:${s.url.host}`
-      : `content-length:${contentLength}\nhost:${s.url.host}`;
+      : checksum
+        ? `content-length:${contentLength}\nhost:${s.url.host}\nx-amz-checksum-sha256:${checksum}`
+        : `content-length:${contentLength}\nhost:${s.url.host}`;
   const canonicalRequest = [
     method,
     s.url.pathname,

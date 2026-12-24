@@ -1,6 +1,7 @@
 import type { Sql } from "./db/types";
 import { idBlockSize, superAdminEmails, syncEnabled, type Env } from "./env";
-import { cookie, error, json, parseCookies, readJson } from "./http";
+import { SECURITY_HEADERS, cookie, error, json, parseCookies, readJson, MAX_PUSH_BODY_BYTES } from "./http";
+import { rateLimit } from "./ratelimit";
 import { randomToken } from "./crypto";
 import { exchangeCode, googleAuthUrl, verifyIdToken } from "./auth/google";
 import {
@@ -81,7 +82,7 @@ function rejectRedirect(
   const extra = detail ? `&sync_detail=${encodeURIComponent(detail)}` : "";
   return new Response(null, {
     status: 302,
-    headers: { location: `${base}${sep}sync_error=${reason}${extra}` },
+    headers: { ...SECURITY_HEADERS, location: `${base}${sep}sync_error=${reason}${extra}` },
   });
 }
 
@@ -121,6 +122,7 @@ export function createApp(deps: Deps): {
     return new Response(null, {
       status: 302,
       headers: {
+        ...SECURITY_HEADERS,
         location: target,
         "set-cookie": cookie(OAUTH_COOKIE, JSON.stringify({ state, verifier, returnTo: safeReturn }), 600),
       },
@@ -190,6 +192,7 @@ export function createApp(deps: Deps): {
     return new Response(null, {
       status: 302,
       headers: {
+        ...SECURITY_HEADERS,
         location: saved.returnTo ?? "/",
         "set-cookie": cookie(SESSION_COOKIE, token, 90 * 24 * 3600),
       },
@@ -248,6 +251,18 @@ export function createApp(deps: Deps): {
     if (!prefs || typeof prefs !== "object" || Array.isArray(prefs)) {
       return error(400, "bad_prefs");
     }
+    const prefEntries = Object.entries(prefs as Record<string, unknown>);
+    if (
+      prefEntries.length > 32 ||
+      prefEntries.some(
+        ([k, v]) =>
+          k.length > 64 ||
+          (typeof v === "string" && v.length > 256) ||
+          (typeof v !== "string" && typeof v !== "number" && typeof v !== "boolean" && v !== null),
+      )
+    ) {
+      return error(400, "bad_prefs");
+    }
     const rows = await ctx.sql.query<{ updated_at: string }>(
       `INSERT INTO user_prefs (email, payload, updated_at) VALUES ($1,$2,$3)
        ON CONFLICT (email) DO UPDATE SET payload = EXCLUDED.payload,
@@ -259,8 +274,8 @@ export function createApp(deps: Deps): {
   });
 
   route("POST", "/api/sync/push", "full", async (ctx) => {
-    const body = await readJson(ctx.req);
-    if (!body || typeof body.device_id !== "string" || !body.device_id) {
+    const body = await readJson(ctx.req, MAX_PUSH_BODY_BYTES);
+    if (!body || typeof body.device_id !== "string" || !body.device_id || body.device_id.length > 128) {
       return error(400, "bad_request");
     }
     if (!Number.isInteger(body.epoch) || !Array.isArray(body.items) || body.items.length > 500) {
@@ -322,7 +337,7 @@ export function createApp(deps: Deps): {
     if (typeof kind !== "string" || !ID_KINDS.includes(kind as (typeof ID_KINDS)[number])) {
       return error(400, "bad_kind");
     }
-    if (typeof deviceId !== "string" || !deviceId) return error(400, "bad_request");
+    if (typeof deviceId !== "string" || !deviceId || deviceId.length > 128) return error(400, "bad_request");
     return json(await allocateIdBlock(ctx.sql, kind, deviceId, idBlockSize(ctx.env)));
   });
 
@@ -588,6 +603,25 @@ export function createApp(deps: Deps): {
         user: { email: "", role: "read_only", displayName: null, chipName: null, avatarUrl: null },
         params,
       };
+      const clientIp =
+        req.headers.get("cf-connecting-ip") ??
+        req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+        "unknown";
+      const limitClass = url.pathname.startsWith("/api/auth/")
+        ? { key: `auth:${clientIp}`, limit: 30 }
+        : url.pathname === "/api/sync/push"
+          ? { key: `push:${clientIp}`, limit: 120 }
+          : url.pathname.startsWith("/api/images/")
+            ? { key: `images:${clientIp}`, limit: 300 }
+            : url.pathname.startsWith("/api/admin/")
+              ? { key: `admin:${clientIp}`, limit: 120 }
+              : { key: `api:${clientIp}`, limit: 600 };
+      const verdict = rateLimit(limitClass.key, limitClass.limit, ctx.now.getTime());
+      if (!verdict.allowed) {
+        return error(429, "rate_limited", {
+          retry_after_seconds: verdict.retryAfterSeconds,
+        });
+      }
       try {
       if (matched.access !== "public") {
         if (req.method !== "GET" && !req.headers.get("x-byshu-client")) {

@@ -954,4 +954,43 @@ describe("sync engine", () => {
   });
 
 
+  it("reconciles a mutation whose enqueue was lost, via the dirty stamp", async () => {
+    const server = new FakeServer();
+    const db = await freshDb();
+    await db.meta.put(META as never, "meta");
+    const engine = new SyncEngine(server.fetch as typeof fetch);
+    await engine.init(db);
+    await engine.enable();
+    // Simulate app death between mutation commit and deferred enqueue:
+    // record carries a dirty stamp, outbox is empty, no syncRev.
+    await db.buyers.put({
+      id: 9,
+      name: "Hilang Enqueue",
+      _syncDirty: new Date().toISOString(),
+    } as never);
+    await db.outbox.clear();
+    await engine.syncNow();
+    expect(server.records.has("buyer:9")).toBe(true);
+    const payload = server.records.get("buyer:9")!.payload as Record<string, unknown>;
+    expect(payload._syncDirty).toBeUndefined();
+    const row = (await db.buyers.get(9)) as unknown as Record<string, unknown>;
+    expect(row._syncDirty).toBeUndefined();
+  });
+
+  it("allocates a fresh id block before the counter reaches the block end", async () => {
+    const server = new FakeServer();
+    server.blocks.set("order", 1000);
+    const db = await freshDb();
+    await db.meta.put({ ...META, nextOrderId: 950 } as never, "meta");
+    await db.syncMeta.put({ key: "initialDone", value: true });
+    await db.syncMeta.put({
+      key: "blocks",
+      value: { order: { start: 1, end: 1000 } },
+    });
+    const engine = new SyncEngine(server.fetch as typeof fetch);
+    await engine.init(db);
+    await engine.enable();
+    const meta = await db.meta.get("meta");
+    expect(Number(meta!.nextOrderId)).toBeGreaterThanOrEqual(1001);
+  });
 });

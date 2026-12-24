@@ -55,14 +55,17 @@ self.addEventListener("install", (event) => {
         const assets = [...new Set([...html.matchAll(/["']([^"']*_next\\/static\\/[^"']+)["']/g)].map((m) => m[1]))];
         await Promise.all(assets.map((u) => cache.add(u).catch(() => {})));
       } catch {}
-      await self.skipWaiting();
     })(),
   );
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
+    caches.keys().then((keys) => {
+      const mine = keys.filter((k) => k.startsWith("jastip-"));
+      const keep = new Set([CACHE, ...mine.slice(-2)]);
+      return Promise.all(keys.filter((k) => !keep.has(k)).map((k) => caches.delete(k)));
+    }).then(() => self.clients.claim()),
   );
 });
 
@@ -78,6 +81,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(event.request)
         .then((res) => {
+          if (!res.ok) return res;
           const scopePath = new URL(self.registration.scope).pathname;
           if (url.pathname === scopePath || url.pathname === scopePath + "index.html") {
             const copy = res.clone();

@@ -1,7 +1,15 @@
+export const SECURITY_HEADERS: Record<string, string> = {
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "referrer-policy": "no-referrer",
+  "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+  "cache-control": "no-store",
+};
+
 export function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json", ...headers },
+    headers: { "content-type": "application/json", ...SECURITY_HEADERS, ...headers },
   });
 }
 
@@ -22,9 +30,20 @@ export function cookie(name: string, value: string, maxAgeSeconds: number): stri
   return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
 }
 
-export async function readJson(req: Request): Promise<Record<string, unknown> | null> {
+export const MAX_BODY_BYTES = 64 * 1024;
+export const MAX_PUSH_BODY_BYTES = 8 * 1024 * 1024;
+
+// Parses a JSON body under a hard byte cap; oversize reads as invalid.
+export async function readJson(
+  req: Request,
+  maxBytes = MAX_BODY_BYTES,
+): Promise<Record<string, unknown> | null> {
+  const declared = Number(req.headers.get("content-length") ?? "0");
+  if (declared > maxBytes) return null;
   try {
-    const body = (await req.json()) as unknown;
+    const text = await req.text();
+    if (new TextEncoder().encode(text).byteLength > maxBytes) return null;
+    const body = JSON.parse(text) as unknown;
     return body && typeof body === "object" && !Array.isArray(body)
       ? (body as Record<string, unknown>)
       : null;

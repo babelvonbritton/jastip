@@ -49,6 +49,7 @@ const PUSH_BATCH = 200;
 const DEBOUNCE_MS = 2000;
 const ERROR_LOG_THROTTLE_MS = 10 * 60_000;
 const ACTIVITY_PING_GAP_MS = 5 * 60_000;
+const ID_BLOCK_LOW_WATER = 100;
 
 export const PENDING_EPOCH_MESSAGE =
   "Data lokal sudah diganti, tetapi data cloud lama belum terhapus. " +
@@ -453,11 +454,15 @@ export class SyncEngine {
       const t = db.table(table);
       t.hook("creating", (primKey, obj, trans) => {
         const id = Number((obj as Record<string, unknown>).id ?? primKey);
-        if (id >= 1) this.defer(() => void this.enqueue(kind, id, false), trans);
+        if (id < 1) return;
+        const stamp = this.stampDirty(obj as Record<string, unknown>);
+        this.defer(() => void this.enqueue(kind, id, false, null, stamp), trans);
       });
-      t.hook("updating", (_mods, primKey, _obj, trans) => {
+      t.hook("updating", (mods, primKey, _obj, trans) => {
         const id = Number(primKey);
-        if (id >= 1) this.defer(() => void this.enqueue(kind, id, false), trans);
+        if (id < 1) return;
+        const stamp = this.stampDirty(mods as Record<string, unknown>);
+        this.defer(() => void this.enqueue(kind, id, false, null, stamp), trans);
       });
       t.hook("deleting", (primKey, obj, trans) => {
         const id = Number(primKey);
@@ -473,6 +478,7 @@ export class SyncEngine {
       const id = Number(entry.origId ?? (entry.data as Record<string, unknown>)?.id);
       if (kind && id >= 1) {
         const data = entry.data as Record<string, unknown>;
+        this.stampDirty(entry);
         const deletedAt = String(entry.deletedAt ?? "");
         this.defer(() => void this.enqueue(kind, id, true, data, deletedAt), trans);
       }
@@ -542,6 +548,74 @@ export class SyncEngine {
       (k) => beforeSettings[k] !== afterSettings[k],
     );
     if (prefsChanged) this.schedulePrefsPush();
+  }
+
+  // Marks a record dirty in the same write as the mutation itself.
+  private stampDirty(target: Record<string, unknown>): string | undefined {
+    if (!this.canRecord()) return undefined;
+    const stamp = new Date().toISOString();
+    target._syncDirty = stamp;
+    return stamp;
+  }
+
+  // Re-queues mutations whose enqueue was lost, from dirty stamps.
+  private async reconcileOutbox(): Promise<void> {
+    const db = this.db!;
+    const queued = new Map(
+      (await db.outbox.toArray()).map((e) => [e.key, e.updatedAt]),
+    );
+    const revs = new Map((await db.syncRev.toArray()).map((r) => [r.key, r]));
+    const want = async (
+      kind: SyncKind,
+      id: number,
+      deleted: boolean,
+      payload: Record<string, unknown> | null,
+      stamp: string,
+    ) => {
+      const key = recordKey(kind, id);
+      const held = queued.get(key);
+      if (held && held >= stamp) return;
+      await this.enqueueInner(kind, id, deleted, payload, stamp);
+      queued.set(key, stamp);
+    };
+    for (const [table, kind] of Object.entries(KIND_FOR_TABLE)) {
+      const rows = (await db.table(table).toArray()) as Record<string, unknown>[];
+      for (const row of rows) {
+        const id = Number(row.id);
+        if (id < 1) continue;
+        const key = recordKey(kind, id);
+        const dirty = typeof row._syncDirty === "string" ? row._syncDirty : "";
+        const rev = revs.get(key);
+        const rowStamp = recordUpdatedAt(row);
+        if (dirty && (!rev || dirty > rev.updatedAt || rev.deleted)) {
+          await want(kind, id, false, null, dirty);
+        } else if (rev && !rev.deleted && rowStamp > rev.updatedAt) {
+          await want(kind, id, false, null, rowStamp);
+        } else if (!rev && this.initialDone && !queued.has(key)) {
+          await want(kind, id, false, null, recordUpdatedAt(row));
+        }
+      }
+    }
+    for (const entry of await db.trash.toArray()) {
+      const e = entry as unknown as Record<string, unknown>;
+      const kind = e.kind as SyncKind;
+      const id = Number(e.origId ?? (e.data as Record<string, unknown>)?.id);
+      if (!kind || id < 1) continue;
+      const key = recordKey(kind, id);
+      const deletedAt = String(e.deletedAt ?? "");
+      const dirty = typeof e._syncDirty === "string" ? e._syncDirty : "";
+      const rev = revs.get(key);
+      if ((dirty || deletedAt) && (!rev || !rev.deleted || deletedAt > rev.updatedAt)) {
+        await want(kind, id, true, e.data as Record<string, unknown>, dirty || deletedAt);
+      }
+    }
+    const rawMeta = await db.meta.get("meta");
+    const meta = normalizeMeta(rawMeta as Record<string, unknown> | undefined);
+    const stamp = settingsStamp(meta);
+    const settingsRev = revs.get(recordKey("settings", 1));
+    if (!settingsRev || stamp > settingsRev.updatedAt) {
+      await want("settings", 1, false, null, stamp);
+    }
   }
 
   private canRecord(): boolean {
@@ -692,6 +766,7 @@ export class SyncEngine {
         stage = "SYNC_PUSH";
         operation = "sync.push";
         await this.ensureIdBlocks();
+        await this.reconcileOutbox();
         pushed = await this.pushOutbox();
       }
       stage = "SYNC_PULL";
@@ -881,6 +956,7 @@ export class SyncEngine {
         if (current && current.mutationId === entry.mutationId) {
           await db.outbox.delete(entry.key);
         }
+        await this.clearDirty(entry);
         pushed++;
         if (result.status === "conflict_lost" || result.status === "conflict_won") {
           await this.logActivity(
@@ -909,6 +985,22 @@ export class SyncEngine {
     return pushed;
   }
 
+  // Clears the dirty stamp a successful push has covered.
+  private async clearDirty(entry: SyncOutboxEntry): Promise<void> {
+    if (entry.kind === "settings") return;
+    const table = entry.deleted ? this.db!.trash : this.db!.table(TABLE_FOR[entry.kind]);
+    const key = entry.deleted ? `${entry.kind}:${entry.id}` : entry.id;
+    const row = (await table.get(key as never)) as Record<string, unknown> | undefined;
+    const dirty = row?._syncDirty;
+    if (typeof dirty !== "string" || dirty > entry.updatedAt) return;
+    this.suppress++;
+    try {
+      await table.update(key as never, { _syncDirty: undefined } as never);
+    } finally {
+      this.suppress--;
+    }
+  }
+
   private async buildPushItem(entry: SyncOutboxEntry): Promise<PushItemWire> {
     const db = this.db!;
     const rev = await db.syncRev.get(entry.key);
@@ -916,14 +1008,14 @@ export class SyncEngine {
     if (entry.kind === "settings") {
       payload = await this.settingsPayload();
     } else if (entry.deleted) {
-      payload = entry.payload ? { ...entry.payload } : null;
+      payload = entry.payload ? stripSyncImages(entry.payload) : null;
       if (payload) await this.attachImageRefs(entry.kind, entry.id, payload);
     } else {
       const row = (await db
         .table(TABLE_FOR[entry.kind])
         .get(entry.id)) as Record<string, unknown> | undefined;
       if (row) {
-        payload = { ...row };
+        payload = stripSyncImages(row);
         await this.attachImageRefs(entry.kind, entry.id, payload);
       }
     }
@@ -988,7 +1080,14 @@ export class SyncEngine {
           res = await this.fetchImpl(presign.upload_url, {
             method: "PUT",
             body: blob,
-            headers: { "content-type": blob.type || "image/jpeg" },
+            headers: {
+              "content-type": blob.type || "image/jpeg",
+              "x-amz-checksum-sha256": btoa(
+                String.fromCharCode(
+                  ...(hash.match(/../g) ?? []).map((h) => parseInt(h, 16)),
+                ),
+              ),
+            },
           });
         } catch (err) {
           throw new SyncApiError(
@@ -1093,7 +1192,7 @@ export class SyncEngine {
             id: `${kind}:${id}`,
             kind,
             origId: id,
-            data: stripSyncImages(payload),
+            data: normalizePulledPayload(payload, id),
             deletedAt,
             expiresAt: new Date(
               new Date(deletedAt).getTime() + 7 * 24 * 3600_000,
@@ -1102,7 +1201,7 @@ export class SyncEngine {
           } as never);
         }
       } else if (payload) {
-        await db.table(TABLE_FOR[kind]).put(stripSyncImages(payload) as never);
+        await db.table(TABLE_FOR[kind]).put(normalizePulledPayload(payload, id) as never);
         await db.trash.delete(`${kind}:${id}`);
         await this.downloadImages(kind, id, payload);
       }
@@ -1461,7 +1560,7 @@ export class SyncEngine {
     let metaChanged = false;
     for (const kind of ID_KINDS) {
       let block = this.blocks[kind];
-      if (!block || counters[kind] > block.end) {
+      if (!block || counters[kind] > block.end - ID_BLOCK_LOW_WATER) {
         const allocated = await this.api.idBlock(kind, this.deviceId);
         block = { start: allocated.range_start, end: allocated.range_end };
         this.blocks[kind] = block;
@@ -1497,8 +1596,8 @@ export class SyncEngine {
     const block = this.blocks.invoice;
     const noBlock = this.blocks.invoice_no;
     if (
-      (block && this.invoiceCounters.id > block.end) ||
-      (noBlock && this.invoiceCounters.no > noBlock.end)
+      (block && this.invoiceCounters.id > block.end - ID_BLOCK_LOW_WATER) ||
+      (noBlock && this.invoiceCounters.no > noBlock.end - ID_BLOCK_LOW_WATER)
     ) {
       void this.syncNow();
     }
@@ -1586,7 +1685,52 @@ function stripSyncImages(
 ): Record<string, unknown> {
   const copy = { ...payload };
   delete copy._syncImages;
+  delete copy._syncDirty;
   return copy;
+}
+
+const BLOCKED_PAYLOAD_KEYS = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+  "_syncDirty",
+]);
+
+// Deep-cleans a pulled payload under size and shape caps.
+function cleanPulledValue(value: unknown, depth: number): unknown {
+  if (depth > 6) return null;
+  if (typeof value === "string") return value.slice(0, 50_000);
+  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
+  if (typeof value === "boolean" || value === null) return value;
+  if (Array.isArray(value)) {
+    return value.slice(0, 1000).map((v) => cleanPulledValue(v, depth + 1));
+  }
+  if (typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [key, v] of Object.entries(value as Record<string, unknown>).slice(0, 200)) {
+      if (BLOCKED_PAYLOAD_KEYS.has(key)) continue;
+      out[key] = cleanPulledValue(v, depth + 1);
+    }
+    return out;
+  }
+  return null;
+}
+
+// Normalizes a pulled record payload before it lands in IndexedDB.
+function normalizePulledPayload(
+  payload: Record<string, unknown>,
+  id: number,
+): Record<string, unknown> {
+  const clean = cleanPulledValue(stripSyncImages(payload), 0) as Record<
+    string,
+    unknown
+  >;
+  clean.id = id;
+  for (const key of ["img", "logoData", "proofImg"]) {
+    const v = clean[key];
+    if (typeof v === "string" && /^https?:\/\//i.test(v)) clean[key] = "";
+  }
+  return clean;
 }
 
 // Which record owns an images-table key.
