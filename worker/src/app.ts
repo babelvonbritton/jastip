@@ -366,6 +366,7 @@ export function createApp(deps: Deps): {
       if (outcome === "not_found") return error(404, "image_not_found");
       if (outcome === "missing") return error(409, "image_object_missing");
       if (outcome === "mismatch") return error(422, "image_hash_mismatch");
+      if (outcome === "not_raster") return error(422, "image_not_raster");
       return json({ confirmed: true, exists: true });
     } catch (err) {
       if (err instanceof ImageStorageUnavailable) {

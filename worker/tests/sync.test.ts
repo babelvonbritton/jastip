@@ -219,7 +219,7 @@ describe("images", () => {
     const h = await makeHarness();
     const a = await h.seedSession("owner@example.com", "super_admin");
     const ro = await h.seedSession("helper@example.com", "read_only");
-    const content = new TextEncoder().encode("photo-bytes");
+    const content = new Uint8Array([0xff,0xd8,0xff,0xe0,1,2,3,4,5,6,7,8,9,10,11,12]);
     const hash = await sha256HexBytes(content);
     const first = await jsonOf(
       await h.call("POST", "/api/images/presign", {
@@ -261,7 +261,7 @@ describe("images", () => {
   it("re-presigns after an interrupted upload instead of locking the hash", async () => {
     const h = await makeHarness();
     const a = await h.seedSession("owner@example.com", "super_admin");
-    const content = new TextEncoder().encode("interrupted-photo");
+    const content = new Uint8Array([0xff,0xd8,0xff,0xe0,9,9,9,9,9,9,9,9,9,9,9,9]);
     const hash = await sha256HexBytes(content);
     const body = { hash, bytes: content.byteLength };
     const first = await jsonOf(
@@ -283,13 +283,13 @@ describe("images", () => {
   it("rejects mismatched content at confirm and allows a clean re-upload", async () => {
     const h = await makeHarness();
     const a = await h.seedSession("owner@example.com", "super_admin");
-    const content = new TextEncoder().encode("real-photo");
+    const content = new Uint8Array([0xff,0xd8,0xff,0xe0,5,5,5,5,5,5,5,5,5,5,5,5]);
     const hash = await sha256HexBytes(content);
     await h.call("POST", "/api/images/presign", {
       cookie: a,
       body: { hash, bytes: content.byteLength },
     });
-    h.objects.set(`images/${hash}`, new TextEncoder().encode("wrong-bytes!"));
+    h.objects.set(`images/${hash}`, new Uint8Array([0xff,0xd8,0xff,0xe0,7,7,7,7,7,7,7,7,7,7,7,7]));
     const confirm = await h.call("POST", `/api/images/${hash}/confirm`, {
       cookie: a,
       body: {},
@@ -310,6 +310,67 @@ describe("images", () => {
       body: {},
     });
     expect(healed.status).toBe(200);
+  });
+
+  it("rejects non-raster objects at confirm and removes object and claim", async () => {
+    const h = await makeHarness();
+    const a = await h.seedSession("owner@example.com", "super_admin");
+    const payloads = [
+      new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 3, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0]),
+      new TextEncoder().encode('<svg onload="alert(1)"></svg>'),
+      new TextEncoder().encode("#!/bin/sh\necho hi\n"),
+    ];
+    for (const payload of payloads) {
+      const hash = await sha256HexBytes(payload);
+      await h.call("POST", "/api/images/presign", {
+        cookie: a,
+        body: { hash, bytes: payload.byteLength },
+      });
+      h.objects.set(`images/${hash}`, payload);
+      const confirm = await h.call("POST", `/api/images/${hash}/confirm`, {
+        cookie: a,
+        body: {},
+      });
+      expect(confirm.status).toBe(422);
+      expect((await jsonOf(confirm)).error).toBe("image_not_raster");
+      expect(h.objects.has(`images/${hash}`)).toBe(false);
+      const rows = await h.sql.query("SELECT hash FROM images WHERE hash = $1", [hash]);
+      expect(rows).toHaveLength(0);
+      const download = await h.call("GET", `/api/images/${hash}/url`, { cookie: a });
+      expect(download.status).toBe(404);
+    }
+    expect(h.objectStore.ranges).toContain("bytes=0-15");
+  });
+
+  it("fails closed when the sniff fetch fails, keeping the pending claim", async () => {
+    const h = await makeHarness();
+    const a = await h.seedSession("owner@example.com", "super_admin");
+    const content = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+    const hash = await sha256HexBytes(content);
+    await h.call("POST", "/api/images/presign", {
+      cookie: a,
+      body: { hash, bytes: content.byteLength },
+    });
+    h.objects.set(`images/${hash}`, content);
+    h.objectStore.failGets = true;
+    const confirm = await h.call("POST", `/api/images/${hash}/confirm`, {
+      cookie: a,
+      body: {},
+    });
+    expect(confirm.status).toBe(503);
+    expect((await jsonOf(confirm)).error).toBe("image_storage_unavailable");
+    expect(h.objects.has(`images/${hash}`)).toBe(true);
+    const rows = await h.sql.query<{ status: string }>(
+      "SELECT status FROM images WHERE hash = $1",
+      [hash],
+    );
+    expect(rows[0]?.status).toBe("pending");
+    h.objectStore.failGets = false;
+    const retry = await h.call("POST", `/api/images/${hash}/confirm`, {
+      cookie: a,
+      body: {},
+    });
+    expect(retry.status).toBe(200);
   });
 
   it("fails closed with a coded 503 when storage settings are missing", async () => {

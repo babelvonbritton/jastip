@@ -99,15 +99,21 @@ export async function s3Request(
   method: "HEAD" | "GET" | "DELETE",
   objectKey: string,
   now: Date,
+  range?: string,
 ): Promise<Response> {
   const s = signing(env, objectKey, now);
   const emptyHash = await sha256Hex("");
-  const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+  const signedHeaders = range
+    ? "host;range;x-amz-content-sha256;x-amz-date"
+    : "host;x-amz-content-sha256;x-amz-date";
+  const canonicalHeaders = range
+    ? `host:${s.url.host}\nrange:${range}\nx-amz-content-sha256:${emptyHash}\nx-amz-date:${s.amzDate}`
+    : `host:${s.url.host}\nx-amz-content-sha256:${emptyHash}\nx-amz-date:${s.amzDate}`;
   const canonicalRequest = [
     method,
     s.url.pathname,
     "",
-    `host:${s.url.host}\nx-amz-content-sha256:${emptyHash}\nx-amz-date:${s.amzDate}`,
+    canonicalHeaders,
     "",
     signedHeaders,
     emptyHash,
@@ -121,6 +127,7 @@ export async function s3Request(
       authorization,
       "x-amz-content-sha256": emptyHash,
       "x-amz-date": s.amzDate,
+      ...(range ? { range } : {}),
     },
   });
 }
