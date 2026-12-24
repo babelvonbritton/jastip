@@ -13,7 +13,6 @@ import type {
 } from "@/lib/backup/restore";
 import type { OrdersStore } from "@/lib/orders/store";
 import { downloadBlob } from "@/components/BackupBar";
-import { BackupValidationError } from "@/lib/backup/restore";
 
 type Phase =
   | { step: "idle" }
@@ -77,8 +76,12 @@ export default function RestoreSection({
     try {
       const { summary, data } = await store.previewRestore(file);
       setPhase({ step: "preview", summary, data });
-    } catch {
-      setError(ERROR_MESSAGES.D03);
+    } catch (err) {
+      setError(
+        err instanceof Error && "detail" in err
+          ? err.message
+          : ERROR_MESSAGES.D03,
+      );
       setPhase({ step: "idle" });
     } finally {
       if (fileRef.current) fileRef.current.value = "";
@@ -111,7 +114,9 @@ export default function RestoreSection({
       );
     } catch (err) {
       setError(
-        err instanceof BackupValidationError ? err.message : ERROR_MESSAGES.D03,
+        err instanceof Error && "detail" in err
+          ? err.message
+          : ERROR_MESSAGES.D03,
       );
       setPhase({ step: "idle" });
     }

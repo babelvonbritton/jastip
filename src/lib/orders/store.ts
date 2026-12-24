@@ -30,6 +30,7 @@ import type {
   LegacyTrashEntry,
 } from "../db/types";
 import { buildLegacyBackup, parseLegacyBackup } from "../backup/legacy";
+import { isSafeRasterDataUrl } from "./images";
 import {
   failProgress,
   finishProgress,
@@ -2174,6 +2175,9 @@ export class OrdersStore {
   }
 
   private async saveLogoInner(dataUrl: string): Promise<void> {
+    if (!isSafeRasterDataUrl(dataUrl)) {
+      throw new Error("Logo harus gambar raster yang valid.");
+    }
     const meta = await this.metaRepo.getMeta();
     meta.logoData = dataUrl;
     meta.settingsUpdatedAt = new Date().toISOString();

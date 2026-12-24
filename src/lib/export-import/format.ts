@@ -1,6 +1,12 @@
 import JSZip from "jszip";
 import { csvCell, unescapeCsvCell } from "../csv";
-import { loadZipGuarded, ZipTooLargeError } from "../zip-guard";
+import {
+  decodeTextEntry,
+  loadZipGuarded,
+  ZipEntryRejectedError,
+  ZipTooLargeError,
+} from "../zip-guard";
+import { sniffRasterImage } from "../orders/images";
 import type { BuyerChangeLogEntry } from "../orders/types";
 
 export type TransferKind = "customer" | "produk";
@@ -169,12 +175,13 @@ export function dataUrlToBytes(dataUrl: string): { bytes: Uint8Array; ext: strin
   const match = /^data:image\/([a-z0-9.+-]+);base64,(.*)$/s.exec(dataUrl);
   if (!match) return null;
   const subtype = match[1].toLowerCase();
-  const ext = subtype === "jpeg" ? "jpg" : subtype === "svg+xml" ? "svg" : subtype;
+  if (!["jpeg", "png", "webp", "gif"].includes(subtype)) return null;
   try {
     const binary = atob(match[2]);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return { bytes, ext };
+    if (sniffRasterImage(bytes) !== subtype) return null;
+    return { bytes, ext: subtype === "jpeg" ? "jpg" : subtype };
   } catch {
     return null;
   }
@@ -183,10 +190,11 @@ export function dataUrlToBytes(dataUrl: string): { bytes: Uint8Array; ext: strin
 export function bytesToDataUrl(bytes: Uint8Array, filename: string): string {
   const ext = filename.split(".").pop()?.toLowerCase() ?? "";
   const mime = IMAGE_MIME[ext];
-  if (!mime) {
+  const kind = ext === "jpg" ? "jpeg" : ext;
+  if (!mime || sniffRasterImage(bytes) !== kind) {
     throw new TransferError(
-      `Format gambar ${filename} tidak didukung. Tidak ada data yang berubah.`,
-      `image: unsupported extension .${ext}`,
+      `Isi berkas gambar ${filename} tidak sesuai formatnya. Tidak ada data yang berubah.`,
+      `image: content mismatch for .${ext}`,
     );
   }
   let binary = "";
@@ -486,7 +494,18 @@ export async function parseTransferFile(
   const isZip =
     head[0] === 0x50 && head[1] === 0x4b && head[2] === 0x03 && head[3] === 0x04;
   if (!isZip) {
-    const text = new TextDecoder().decode(buffer);
+    let text: string;
+    try {
+      text = decodeTextEntry(new Uint8Array(buffer), "file");
+    } catch (err) {
+      if (err instanceof ZipEntryRejectedError) {
+        throw new TransferError(
+          "Isi file bukan teks JSON/CSV yang valid. Tidak ada data yang berubah.",
+          err.detail,
+        );
+      }
+      throw err;
+    }
     if (text.trimStart().startsWith("{")) {
       const records = parseEnvelope(text, menuKind);
       const withPhoto =
@@ -504,13 +523,27 @@ export async function parseTransferFile(
   }
   let zip: JSZip;
   try {
-    zip = await loadZipGuarded(buffer, {
-      maxCompressedBytes: 128 * 1024 * 1024,
-      maxTotalUncompressedBytes: 256 * 1024 * 1024,
-      maxEntryBytes: 64 * 1024 * 1024,
-      maxEntries: 5000,
-    });
+    zip = await loadZipGuarded(
+      buffer,
+      {
+        maxCompressedBytes: 128 * 1024 * 1024,
+        maxTotalUncompressedBytes: 256 * 1024 * 1024,
+        maxEntryBytes: 64 * 1024 * 1024,
+        maxEntries: 5000,
+      },
+      (name, dir) => {
+        if (dir) return menuKind === "produk" && name === "images/";
+        if (/^(customer|produk)\.(json|csv)$/.test(name)) return true;
+        return (
+          menuKind === "produk" &&
+          /^images\/[^/]+\.(jpg|jpeg|png|webp|gif)$/i.test(name)
+        );
+      },
+    );
   } catch (err) {
+    if (err instanceof ZipEntryRejectedError) {
+      throw new TransferError(err.message, err.detail);
+    }
     if (err instanceof ZipTooLargeError) {
       throw new TransferError(
         "File ZIP terlalu besar untuk diimport. Tidak ada data yang berubah.",
@@ -535,13 +568,33 @@ export async function parseTransferFile(
       "zip: no json entry",
     );
   }
-  const records = parseEnvelope(await entry.async("string"), menuKind);
+  for (const csvEntry of Object.values(zip.files).filter(
+    (e) => !e.dir && e.name.toLowerCase().endsWith(".csv"),
+  )) {
+    try {
+      decodeTextEntry(await csvEntry.async("uint8array"), csvEntry.name);
+    } catch (err) {
+      if (err instanceof ZipEntryRejectedError) {
+        throw new TransferError(err.message, err.detail);
+      }
+      throw err;
+    }
+  }
+  let jsonText: string;
+  try {
+    jsonText = decodeTextEntry(await entry.async("uint8array"), entry.name);
+  } catch (err) {
+    if (err instanceof ZipEntryRejectedError) {
+      throw new TransferError(err.message, err.detail);
+    }
+    throw err;
+  }
+  const records = parseEnvelope(jsonText, menuKind);
   const images = new Map<string, string>();
   if (menuKind === "produk") {
     for (const record of records as ProductRecord[]) {
       if (!record.image || images.has(record.image)) continue;
-      const imageEntry =
-        zip.file(`images/${record.image}`) ?? zip.file(record.image);
+      const imageEntry = zip.file(`images/${record.image}`);
       if (!imageEntry) {
         throw new TransferError(
           `Gambar ${record.image} tidak ditemukan di dalam ZIP. Tidak ada data yang berubah.`,

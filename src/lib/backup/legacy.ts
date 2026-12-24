@@ -1,5 +1,6 @@
 import JSZip from "jszip";
-import { loadZipGuarded } from "../zip-guard";
+import { decodeTextEntry, loadZipGuarded } from "../zip-guard";
+import { isSafeRasterDataUrl } from "../orders/images";
 import type {
   LegacyBackupData,
   LegacyOrder,
@@ -86,19 +87,25 @@ export async function buildLegacyBackup(
 export async function parseLegacyBackup(
   input: Blob | Uint8Array | ArrayBuffer,
 ): Promise<LegacyBackupData> {
-  const zip = await loadZipGuarded(input, {
-    maxCompressedBytes: 256 * 1024 * 1024,
-    maxTotalUncompressedBytes: 512 * 1024 * 1024,
-    maxEntryBytes: 512 * 1024 * 1024,
-    maxEntries: 100,
-  });
+  const zip = await loadZipGuarded(
+    input,
+    {
+      maxCompressedBytes: 256 * 1024 * 1024,
+      maxTotalUncompressedBytes: 512 * 1024 * 1024,
+      maxEntryBytes: 512 * 1024 * 1024,
+      maxEntries: 100,
+    },
+    (name, dir) => !dir && name === LEGACY_BACKUP_ENTRY,
+  );
   const entry = zip.file(LEGACY_BACKUP_ENTRY);
   if (!entry) {
     throw new Error(
       `File backup tidak ditemukan di dalam ZIP (mencari ${LEGACY_BACKUP_ENTRY}).`,
     );
   }
-  return parseLegacyBackupJson(await entry.async("string"));
+  return parseLegacyBackupJson(
+    decodeTextEntry(await entry.async("uint8array"), LEGACY_BACKUP_ENTRY),
+  );
 }
 
 export function parseLegacyBackupJson(text: string): LegacyBackupData {
@@ -121,5 +128,47 @@ export function parseLegacyBackupJson(text: string): LegacyBackupData {
   if (data.trash !== undefined && !Array.isArray(data.trash)) {
     throw new Error("Backup tidak valid: trash bukan daftar.");
   }
+  assertSafeInlineImages(data);
   return { ...data, trash: data.trash ?? [] };
+}
+
+// Refuses script-bearing or non-raster inline images anywhere in a backup.
+function assertSafeInlineImages(data: LegacyBackupData): void {
+  const bad = (where: string): never => {
+    throw new Error(
+      `Backup berisi gambar yang tidak aman di ${where}. Restore dibatalkan, data yang ada tidak berubah.`,
+    );
+  };
+  const check = (value: unknown, where: string) => {
+    if (value !== undefined && value !== null && !isSafeRasterDataUrl(value)) {
+      bad(where);
+    }
+  };
+  const checkOrder = (order: Record<string, unknown>, where: string) => {
+    check(order.img, `${where}.img`);
+    if (Array.isArray(order.payments)) {
+      order.payments.forEach((payment, i) => {
+        if (payment && typeof payment === "object") {
+          check(
+            (payment as Record<string, unknown>).proofImg,
+            `${where}.payments[${i}].proofImg`,
+          );
+        }
+      });
+    }
+  };
+  data.orders.forEach((order, i) =>
+    checkOrder(order as unknown as Record<string, unknown>, `orders[${i}]`),
+  );
+  data.products.forEach((product, i) =>
+    check(product.img, `products[${i}].img`),
+  );
+  (data.trash ?? []).forEach((entry, i) => {
+    const inner = entry.data as unknown as Record<string, unknown> | undefined;
+    if (inner) checkOrder(inner, `trash[${i}].data`);
+  });
+  const meta = (data as unknown as Record<string, unknown>).meta;
+  if (meta && typeof meta === "object") {
+    check((meta as Record<string, unknown>).logoData, "meta.logoData");
+  }
 }
