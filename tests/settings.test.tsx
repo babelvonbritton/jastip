@@ -276,7 +276,7 @@ describe("settings store", () => {
     const { store } = await freshStore();
     await store.load();
     await store.saveSettings({ name: "Toko Uji", kursJual: 140 });
-    await store.saveLogo("data:image/png;base64,AAAA");
+    await store.saveLogo("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=");
     await store.clearAllData();
     const counts = await store.counts();
     expect(counts).toEqual({ orders: 0, invoices: 0, buyers: 0, products: 0, trash: 0 });
@@ -284,7 +284,7 @@ describe("settings store", () => {
     expect(after.orders).toHaveLength(0);
     expect(after.meta.settings.name).toBe("Toko Uji");
     expect(after.meta.settings.kursJual).toBe(140);
-    expect(after.meta.logoData).toBe("data:image/png;base64,AAAA");
+    expect(after.meta.logoData).toBe("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=");
     expect(after.meta.nextOrderId).toBe(1);
     expect(after.meta.nextInvId).toBe(1);
     expect(after.meta.nextBuyerId).toBe(1);
@@ -409,7 +409,7 @@ describe("SettingsView", () => {
 
   it("Hapus Logo asks for confirmation before clearing the logo", async () => {
     const { store } = await freshStore();
-    await store.saveLogo("data:image/png;base64,AAAA");
+    await store.saveLogo("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=");
     const data = await store.load();
     render(<SettingsView data={data} store={store} onRefresh={async () => {}} onOpenArchive={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Hapus Logo" }));

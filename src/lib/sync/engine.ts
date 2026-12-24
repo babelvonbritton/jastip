@@ -4,6 +4,7 @@ import { normalizeMeta } from "../db/repositories";
 import type { ErrorCode } from "../errors/codes";
 import { DexieErrorLogRepository, reportError } from "../errors/log";
 import { toast } from "../toast";
+import { sniffRasterImage } from "../orders/images";
 import {
   createSyncApi,
   isTimeoutError,
@@ -1248,7 +1249,11 @@ export class SyncEngine {
       }
       throw err;
     }
-    if ((await hashBytes(await blob.arrayBuffer())) !== expectedHash) {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    if (!sniffRasterImage(bytes)) {
+      throw new SyncApiError(0, "image_not_raster", {}, "/api/images/:hash/url");
+    }
+    if ((await hashBytes(bytes.buffer as ArrayBuffer)) !== expectedHash) {
       throw new SyncApiError(0, "image_hash_mismatch", {}, "/api/images/:hash/url");
     }
     return blob;

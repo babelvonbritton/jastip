@@ -673,8 +673,8 @@ describe("sync engine", () => {
       const server = new FakeServer();
       server.epoch = 2;
       const hash =
-        "0111dbc398b94eacda6759809c050530868ee7e313b3381c2f95ce8b55331c50";
-      server.images.set(hash, new Blob(["jpeg-bytes"], { type: "image/jpeg" }));
+        "1412c823dddce56e0f0ed27c1a2fcf269f4dac8c0cf9b02241e0fbfd861187ed";
+      server.images.set(hash, new Blob([new Uint8Array([0xff, 0xd8, 0xff]), "jpeg-bytes"], { type: "image/jpeg" }));
       server.records.set("order:9", {
         kind: "order",
         id: 9,
@@ -808,7 +808,7 @@ describe("sync engine", () => {
     server.epoch = 2;
     const hash =
       "0111dbc398b94eacda6759809c050530868ee7e313b3381c2f95ce8b55331c50";
-    server.images.set(hash, new Blob(["tampered"], { type: "image/jpeg" }));
+    server.images.set(hash, new Blob([new Uint8Array([0xff, 0xd8, 0xff]), "tampered"], { type: "image/jpeg" }));
     server.records.set("order:9", {
       kind: "order",
       id: 9,

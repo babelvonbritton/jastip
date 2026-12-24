@@ -65,3 +65,49 @@ export function compressImage(
     }
   });
 }
+
+export type RasterImageKind = "jpeg" | "png" | "webp" | "gif";
+
+// Identifies a raster image by magic bytes; SVG and other script-bearing
+// formats intentionally return null.
+export function sniffRasterImage(bytes: Uint8Array): RasterImageKind | null {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "jpeg";
+  }
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+    bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a
+  ) {
+    return "png";
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
+  ) {
+    return "webp";
+  }
+  if (
+    bytes.length >= 6 &&
+    bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38
+  ) {
+    return "gif";
+  }
+  return null;
+}
+
+// True only for a base64 raster data URL whose bytes match its declared type.
+export function isSafeRasterDataUrl(value: unknown): boolean {
+  if (typeof value !== "string" || value === "") return value === "";
+  const match = /^data:image\/(jpeg|png|webp|gif);base64,([A-Za-z0-9+/=\s]+)$/.exec(value);
+  if (!match) return false;
+  try {
+    const payload = match[2].replace(/\s/g, "");
+    const head = atob(payload.slice(0, Math.min(64, payload.length - (payload.length % 4))));
+    const bytes = Uint8Array.from(head, (c) => c.charCodeAt(0));
+    return sniffRasterImage(bytes) === match[1];
+  } catch {
+    return false;
+  }
+}

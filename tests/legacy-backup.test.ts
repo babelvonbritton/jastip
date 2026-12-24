@@ -135,7 +135,7 @@ describe("legacy backup format", () => {
     const zip = new JSZip();
     zip.file("other.json", "{}");
     const bytes = await zip.generateAsync({ type: "uint8array" });
-    await expect(parseLegacyBackup(bytes)).rejects.toThrow("backup.json");
+    await expect(parseLegacyBackup(bytes)).rejects.toThrow("tidak seharusnya ada");
   });
 
   it("rejects invalid JSON and a backup without orders", () => {
