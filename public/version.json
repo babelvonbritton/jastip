@@ -1,4 +1,4 @@
 {
-  "version": "1.7.2",
-  "notes": "Aktivitas masuk dan terakhir aktif kini langsung terbarui setelah sinkronisasi."
+  "version": "1.8.0",
+  "notes": "Keamanan dan kehandalan ditingkatkan lagi: perubahan tidak lagi bisa hilang diam-diam saat aplikasi tertutup, server membatasi beban dan memvalidasi data masuk, ekspor CSV aman dari formula, dan pembaruan aplikasi kini menunggu persetujuan."
 }
