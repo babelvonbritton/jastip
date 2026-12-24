@@ -81,7 +81,7 @@ export interface Harness {
   sql: Sql;
   env: Env;
   objects: Map<string, Uint8Array>;
-  objectStore: { failDeletes: boolean };
+  objectStore: { failDeletes: boolean; failGets: boolean; ranges: string[] };
   setNow(d: Date): void;
   login(email: string): Promise<string>;
   seedSession(email: string, role: string): Promise<string>;
@@ -118,7 +118,7 @@ export async function makeHarness(envOverrides: Partial<Env> = {}): Promise<Harn
   let currentNow = new Date("2026-12-21T00:00:00.000Z");
 
   const objects = new Map<string, Uint8Array>();
-  const objectStore = { failDeletes: false };
+  const objectStore = { failDeletes: false, failGets: false, ranges: [] as string[] };
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.startsWith("https://s3.example.com/")) {
@@ -129,8 +129,24 @@ export async function makeHarness(envOverrides: Partial<Env> = {}): Promise<Harn
         objects.delete(key);
         return new Response(null, { status: 204 });
       }
+      if (method === "GET" && objectStore.failGets) {
+        return new Response(null, { status: 500 });
+      }
       const stored = objects.get(key);
       if (!stored) return new Response(null, { status: 404 });
+      const range = new Headers(init?.headers).get("range");
+      if (method === "GET" && range) {
+        objectStore.ranges.push(range);
+        const match = /^bytes=(\d+)-(\d+)$/.exec(range);
+        if (!match || Number(match[1]) >= stored.byteLength) {
+          return new Response(null, { status: 416 });
+        }
+        const slice = stored.slice(Number(match[1]), Number(match[2]) + 1);
+        return new Response(slice, {
+          status: 206,
+          headers: { "content-length": String(slice.byteLength) },
+        });
+      }
       return new Response(method === "HEAD" ? null : stored.slice(), {
         status: 200,
         headers: { "content-length": String(stored.byteLength) },

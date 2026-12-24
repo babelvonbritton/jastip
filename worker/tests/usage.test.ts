@@ -11,7 +11,7 @@ describe("usage", () => {
       item({ id: 2, kind: "buyer", payload: { id: 2, name: "B" } }),
       item({ id: 3, deleted: true, payload: { id: 3 } }),
     ]);
-    const content = new Uint8Array(12345).fill(7);
+    const content = new Uint8Array(12345).fill(7); content.set([0xff,0xd8,0xff,0xe0]);
     const hash = await sha256HexBytes(content);
     await h.call("POST", "/api/images/presign", {
       cookie: admin,

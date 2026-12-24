@@ -39,5 +39,6 @@
   "1.7.1": "Catatan akses kini mencatat aktivitas masuk aplikasi, dan daftar akun menampilkan terakhir aktif beserta perangkatnya.",
   "1.7.2": "Aktivitas masuk dan terakhir aktif kini langsung terbarui setelah sinkronisasi.",
   "1.8.0": "Keamanan dan kehandalan ditingkatkan lagi: perubahan tidak lagi bisa hilang diam-diam saat aplikasi tertutup, server membatasi beban dan memvalidasi data masuk, ekspor CSV aman dari formula, dan pembaruan aplikasi kini menunggu persetujuan.",
-  "1.8.1": "Restore dan import ZIP kini memeriksa isi arsip secara ketat: berkas asing, skrip, atau gambar yang tidak sesuai format ditolak sebelum data disentuh."
+  "1.8.1": "Restore dan import ZIP kini memeriksa isi arsip secara ketat: berkas asing, skrip, atau gambar yang tidak sesuai format ditolak sebelum data disentuh.",
+  "1.8.2": "Foto yang tersinkron kini diverifikasi format gambarnya di server sebelum diterima; berkas bukan gambar ditolak dan dibersihkan."
 }

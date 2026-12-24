@@ -1,6 +1,7 @@
 import { sha256HexBytes } from "./crypto";
 import type { Sql } from "./db/types";
 import { s3Configured, type Env } from "./env";
+import { isRasterImage } from "./raster";
 import { presignS3, s3Request } from "./s3";
 
 export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
@@ -44,10 +45,11 @@ async function storage(
   deps: ImageDeps,
   method: "HEAD" | "GET" | "DELETE",
   objectKey: string,
+  range?: string,
 ): Promise<Response> {
   if (!s3Configured(deps.env)) throw new ImageStorageUnavailable();
   try {
-    return await s3Request(deps.env, deps.fetchImpl, method, objectKey, deps.now);
+    return await s3Request(deps.env, deps.fetchImpl, method, objectKey, deps.now, range);
   } catch {
     throw new ImageStorageUnavailable();
   }
@@ -59,10 +61,30 @@ async function deleteObject(deps: ImageDeps, objectKey: string): Promise<void> {
   if (!res.ok && res.status !== 404) throw new ImageStorageUnavailable();
 }
 
-type VerifyOutcome = "confirmed" | "missing" | "mismatch";
+type VerifyOutcome = "confirmed" | "missing" | "mismatch" | "not_raster";
 
-// Verifies the stored object's bytes against its hash, then marks confirmed.
+// Removes a rejected object and its pending claim so nothing is held.
+async function discardPending(deps: ImageDeps, row: ImageRow): Promise<void> {
+  await deleteObject(deps, row.object_key);
+  await deps.sql.query(
+    "DELETE FROM images WHERE hash = $1 AND status = 'pending'",
+    [row.hash],
+  );
+}
+
+// Sniffs the leading bytes, verifies the hash, then marks confirmed.
 async function verifyAndConfirm(deps: ImageDeps, row: ImageRow): Promise<VerifyOutcome> {
+  const head = await storage(deps, "GET", row.object_key, "bytes=0-15");
+  if (head.status === 404) return "missing";
+  if (head.status === 416) {
+    await discardPending(deps, row);
+    return "not_raster";
+  }
+  if (!head.ok) throw new ImageStorageUnavailable();
+  if (!isRasterImage(new Uint8Array(await head.arrayBuffer()))) {
+    await discardPending(deps, row);
+    return "not_raster";
+  }
   const res = await storage(deps, "GET", row.object_key);
   if (res.status === 404) return "missing";
   if (!res.ok) throw new ImageStorageUnavailable();
@@ -147,7 +169,7 @@ export async function claimImage(deps: ImageDeps, hash: string, bytes: number) {
 export async function confirmImage(
   deps: ImageDeps,
   hash: string,
-): Promise<"confirmed" | "not_found" | "missing" | "mismatch"> {
+): Promise<"confirmed" | "not_found" | "missing" | "mismatch" | "not_raster"> {
   if (!s3Configured(deps.env)) throw new ImageStorageUnavailable();
   const row = await getImage(deps.sql, hash);
   if (!row) return "not_found";
