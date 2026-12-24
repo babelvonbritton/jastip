@@ -10,6 +10,7 @@ export default function PwaRegister() {
     navigator.serviceWorker
       .register(withBasePath("/sw.js"))
       .catch((err) => console.warn("Service worker tidak terdaftar:", err));
+    void navigator.storage?.persist?.().catch(() => false);
   }, []);
 
   return null;

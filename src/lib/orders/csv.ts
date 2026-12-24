@@ -1,5 +1,6 @@
 import type { Buyer, InvoiceRef, Order } from "./types";
 import { itemModal, itemSell, todayLocal } from "./money";
+import { csvCell, csvQuotedCell } from "../csv";
 
 export const CSV_HEADER =
   "No,Customer,Kode,Qty,¥,Kurs Jual,Kurs Beli,Harga Rp,Biaya Tambahan,Modal Rp,Profit,Status,Tanggal,Berat,Catatan";
@@ -16,8 +17,8 @@ export function buildSelectedCsv(
     rows.push(
       [
         i + 1,
-        `"${o.buyerName}"`,
-        `"${o.code || ""}"`,
+        csvQuotedCell(o.buyerName),
+        csvQuotedCell(o.code || ""),
         isX.qty,
         "¥" + (o.jpy || 0),
         o.kursJualCustom > 0 ? o.kursJualCustom : kursJual,
@@ -26,10 +27,10 @@ export function buildSelectedCsv(
         isX.extra,
         modal,
         isX.sell + isX.extra - modal,
-        `"${o.status}"`,
-        `"${o.date || ""}"`,
+        csvQuotedCell(o.status),
+        csvQuotedCell(o.date || ""),
         o.weight || 0,
-        `"${o.note || ""}"`,
+        csvQuotedCell(o.note || ""),
       ].join(","),
     );
   });
@@ -43,12 +44,6 @@ export function buildSelectedCsv(
 export const FULL_CSV_HEADER =
   "No Invoice,Batch,Customer,Customer ID,Kode,Qty,Harga Yen,Kurs Jual,Kurs Beli,Harga Rp,Biaya Tambahan,Modal,Profit Kurs,Status,Tanggal,Keterangan,Berat,Dibayar,Status Log,Diskon Modal (%)";
 
-function csvEscape(value: unknown): string {
-  const s = value == null ? "" : String(value);
-  return s.includes(",") || s.includes('"') || s.includes("\n") || s.includes("\r")
-    ? '"' + s.replace(/"/g, '""') + '"'
-    : s;
-}
 
 function toDisplayDate(iso: string): string {
   if (!iso) return "";
@@ -97,7 +92,7 @@ export function buildFullCsv(
       JSON.stringify(o.statusLog || []),
       o.diskonModal || 0,
     ]
-      .map(csvEscape)
+      .map((v) => csvCell(v as string | number))
       .join(",");
   };
 

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { createApp } from "../src/app";
+import { resetRateLimits } from "../src/ratelimit";
 import type { Sql } from "../src/db/types";
 import type { Env } from "../src/env";
 import { base64Url, sha256Hex } from "../src/crypto";
@@ -92,6 +93,7 @@ export interface Harness {
 let sharedDb: PGlite | null = null;
 
 export async function makeHarness(envOverrides: Partial<Env> = {}): Promise<Harness> {
+  resetRateLimits();
   if (!sharedDb) {
     sharedDb = new PGlite();
     const { applyMigrations, loadMigrations } = await import(

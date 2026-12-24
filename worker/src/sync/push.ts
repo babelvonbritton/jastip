@@ -34,6 +34,59 @@ interface RecordRow {
   payload: Record<string, unknown> | null;
 }
 
+const MAX_PAYLOAD_BYTES = 256 * 1024;
+const MAX_STRING = 50_000;
+const HASH = /^[a-f0-9]{64}$/;
+const BLOCKED_KEYS = new Set(["__proto__", "constructor", "prototype", "_syncDirty"]);
+
+// Deep-cleans one payload value under size and shape caps.
+function cleanValue(value: unknown, depth: number): unknown {
+  if (depth > 6) return null;
+  if (typeof value === "string") return value.slice(0, MAX_STRING);
+  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
+  if (typeof value === "boolean" || value === null) return value;
+  if (Array.isArray(value)) {
+    return value.slice(0, 1000).map((v) => cleanValue(v, depth + 1));
+  }
+  if (typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [key, v] of Object.entries(value as Record<string, unknown>).slice(0, 200)) {
+      if (BLOCKED_KEYS.has(key)) continue;
+      out[key] = cleanValue(v, depth + 1);
+    }
+    return out;
+  }
+  return null;
+}
+
+// Normalizes a record payload; null rejects the item.
+export function normalizePayload(
+  payload: Record<string, unknown> | null,
+): Record<string, unknown> | null {
+  if (payload === null) return null;
+  if (JSON.stringify(payload).length > MAX_PAYLOAD_BYTES) return null;
+  const clean = cleanValue(payload, 0) as Record<string, unknown>;
+  const refs = clean._syncImages;
+  if (refs && typeof refs === "object" && !Array.isArray(refs)) {
+    const kept: Record<string, string> = {};
+    for (const [name, hash] of Object.entries(refs as Record<string, unknown>)) {
+      if (typeof hash === "string" && HASH.test(hash)) kept[name] = hash;
+    }
+    if (Object.keys(kept).length > 0) clean._syncImages = kept;
+    else delete clean._syncImages;
+  } else {
+    delete clean._syncImages;
+  }
+  for (const key of ["img", "logoData", "proofImg"]) {
+    const v = clean[key];
+    if (typeof v === "string" && /^https?:\/\//i.test(v)) clean[key] = "";
+  }
+  if (typeof clean.logoHash === "string" && !HASH.test(clean.logoHash)) {
+    delete clean.logoHash;
+  }
+  return clean;
+}
+
 // Validates one push item's shape before anything is applied.
 export function validateItem(raw: unknown): PushItem | null {
   if (!raw || typeof raw !== "object") return null;
@@ -44,6 +97,10 @@ export function validateItem(raw: unknown): PushItem | null {
   if (!Number.isInteger(i.base_rev) || (i.base_rev as number) < 0) return null;
   if (typeof i.updated_at !== "string" || Number.isNaN(Date.parse(i.updated_at))) return null;
   if (i.payload !== null && (typeof i.payload !== "object" || Array.isArray(i.payload))) return null;
+  const payload = normalizePayload(
+    (i.payload as Record<string, unknown> | null) ?? null,
+  );
+  if (i.payload !== null && payload === null) return null;
   return {
     client_mutation_id: i.client_mutation_id,
     kind: i.kind as string,
@@ -51,7 +108,7 @@ export function validateItem(raw: unknown): PushItem | null {
     base_rev: i.base_rev as number,
     updated_at: i.updated_at,
     deleted: i.deleted === true,
-    payload: (i.payload as Record<string, unknown> | null) ?? null,
+    payload,
   };
 }
 

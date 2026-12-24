@@ -3,7 +3,7 @@ import type { Sql } from "./db/types";
 import { s3Configured, type Env } from "./env";
 import { presignS3, s3Request } from "./s3";
 
-export const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
+export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 export const ORPHAN_GRACE_MS = 7 * 24 * 3600_000;
 export const ORPHAN_GC_LIMIT = 500;
 const PRESIGN_EXPIRES = 900;
@@ -108,6 +108,7 @@ async function pendingUpload(
     PRESIGN_EXPIRES,
     deps.now,
     bytes,
+    hash,
   );
   return {
     exists: false,

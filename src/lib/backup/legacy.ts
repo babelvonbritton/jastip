@@ -1,4 +1,5 @@
 import JSZip from "jszip";
+import { loadZipGuarded } from "../zip-guard";
 import type {
   LegacyBackupData,
   LegacyOrder,
@@ -85,7 +86,12 @@ export async function buildLegacyBackup(
 export async function parseLegacyBackup(
   input: Blob | Uint8Array | ArrayBuffer,
 ): Promise<LegacyBackupData> {
-  const zip = await JSZip.loadAsync(input);
+  const zip = await loadZipGuarded(input, {
+    maxCompressedBytes: 256 * 1024 * 1024,
+    maxTotalUncompressedBytes: 512 * 1024 * 1024,
+    maxEntryBytes: 512 * 1024 * 1024,
+    maxEntries: 100,
+  });
   const entry = zip.file(LEGACY_BACKUP_ENTRY);
   if (!entry) {
     throw new Error(

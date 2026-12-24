@@ -1,4 +1,5 @@
 import JSZip from "jszip";
+import { csvCell } from "../csv";
 import { version as APP_VERSION } from "../../../package.json";
 import { formatDisplayTime } from "../errors/diagnostics";
 import type { ErrorLogEntry } from "../errors/log";
@@ -65,10 +66,6 @@ export function logFilename(kind: LogKind, date = new Date()): string {
   return `${kind}-byshu-${ymd}.zip`;
 }
 
-function csvCell(value: string | number): string {
-  const text = String(value);
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}
 
 // Builds the export ZIP: <kind>.json envelope + <kind>.csv rows.
 export async function buildLogZip(

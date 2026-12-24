@@ -1,5 +1,6 @@
 import { itemModal, itemSell } from "../orders/money";
 import type { Buyer, InvoiceRef, Order } from "../orders/types";
+import { csvQuotedCell } from "../csv";
 
 export interface ProfitOfInv {
   tJPY: number;
@@ -459,7 +460,7 @@ export function buildBatchCsv(
       const { sell, extra, qty } = itemSell(o, kursJual);
       const modal = itemModal(o, kb);
       const pk = sell + extra - modal;
-      const q = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+      const q = csvQuotedCell;
       rows.push(
         [
           q("#INV" + inv.invNo),
@@ -482,8 +483,7 @@ export function buildBatchCsv(
 }
 
 export function buildMutationCsv(entries: MutationEntry[]): string {
-  const q = (v: string | number | null | undefined) =>
-    `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const q = csvQuotedCell;
   const rows = [
     "Customer,Invoice,Tanggal Input,Waktu Input,Waktu Pembayaran,Item,Tipe,Metode,Jumlah,Status,Catatan",
   ];
