@@ -30,6 +30,7 @@ import {
   type StatusFilter,
 } from "@/lib/orders/types";
 import OrderCard from "./OrderCard";
+import PesananImportBar from "./PesananImportBar";
 import { batchDisplayName, batchKeyOf } from "@/lib/dashboard";
 import CustomersView from "@/features/buyers/CustomersView";
 import ProductsView from "@/features/products/ProductsView";
@@ -378,6 +379,7 @@ export default function OrdersScreen({
         />
       ) : (
         <>
+          <PesananImportBar store={store} onRefresh={onRefresh} />
           <div className="relative mt-3" data-testid="status-strip">
             <div
               ref={statusScroll.scrollRef}

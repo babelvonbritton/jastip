@@ -107,6 +107,16 @@ import {
   type ParsedInvoiceFile,
 } from "../export-import/invoice-batch";
 import {
+  matchPesananBuyer,
+  parsePesananFile,
+  pesananCandidateOrderIds,
+  pesananImageHashNames,
+  pesananLanding,
+  planPesananImport,
+  type ParsedPesananFile,
+  type PesananRecord,
+} from "../export-import/pesanan";
+import {
   planCustomerImport,
   planProductImport,
   type FieldDiff,
@@ -160,6 +170,20 @@ export interface InvoiceImportPreview {
   conflicts: ImportConflictView[];
   records: InvoiceBatchRecord[];
   hasItems: boolean;
+  images: Map<string, string>;
+}
+
+// Parsed pesanan import awaiting conflict decisions.
+export interface PesananImportPreview {
+  fileName: string;
+  source: ParsedPesananFile["source"];
+  batch: string;
+  total: number;
+  newCount: number;
+  identicalCount: number;
+  newBuyerCount: number;
+  conflicts: ImportConflictView[];
+  records: PesananRecord[];
   images: Map<string, string>;
 }
 
@@ -3025,6 +3049,287 @@ export class OrdersStore {
     await this.logActivity(
       "data",
       `Import invoice: ${summary.added} baru, ${summary.updated} diperbarui, ${summary.skipped} dilewati`,
+    );
+    return summary;
+  }
+
+  // Photo filenames of existing orders the import records may match.
+  private async existingPesananImages(
+    orders: Order[],
+    buyers: Buyer[],
+    kursJual: number,
+    records: PesananRecord[],
+  ): Promise<Map<number, string>> {
+    const ordersById = new Map(orders.map((o) => [o.id, o]));
+    return itemPhotoFilenames(
+      pesananCandidateOrderIds(orders, buyers, kursJual, records),
+      async (orderId) =>
+        (await this.imagesRepo.get(orderId)) || ordersById.get(orderId)?.img || "",
+    );
+  }
+
+  async previewPesananImport(file: File): Promise<PesananImportPreview> {
+    return this.guarded("IMPORT_PESANAN", "import.pesanan", () =>
+      this.withTransferProgress(() => this.previewPesananImportInner(file)),
+    );
+  }
+
+  private async previewPesananImportInner(file: File): Promise<PesananImportPreview> {
+    this.assertImportAllowed();
+    showProgress({
+      title: "Mengimport pesanan",
+      step: `Membaca ${file.name}`,
+      percent: 5,
+      stages: [
+        `Membaca ${file.name}`,
+        "Memeriksa format file",
+        "Memeriksa data",
+        "Menunggu keputusan konflik",
+      ],
+      stageIndex: 0,
+    });
+    const parsed = await parsePesananFile(file);
+    updateProgress({
+      step: `Format ${parsed.source.toUpperCase()} ditemukan, ${parsed.records.length} pesanan`,
+      percent: 45,
+      stageIndex: 1,
+    });
+    const [orders, buyers, invoices, meta] = await Promise.all([
+      this.ordersRepo.listAll(),
+      this.buyersRepo.listAll(),
+      this.invoicesRepo.listAll(),
+      this.metaRepo.getMeta(),
+    ]);
+    const kursJual = meta.settings.kursJual || 130;
+    const plan = planPesananImport(
+      orders,
+      buyers,
+      invoices,
+      kursJual,
+      parsed.records,
+      parsed.source,
+      parsed.source === "csv"
+        ? undefined
+        : await this.existingPesananImages(orders, buyers, kursJual, parsed.records),
+      await pesananImageHashNames(parsed.images),
+    );
+    updateProgress({
+      step: `Memeriksa data: ${plan.news.length} baru, ${plan.conflicts.length + plan.identical} sudah ada`,
+      percent: 80,
+      stageIndex: 2,
+    });
+    updateProgress({ step: "Menunggu keputusan konflik", percent: 100, stageIndex: 3 });
+    hideProgress();
+    return {
+      fileName: file.name,
+      source: parsed.source,
+      batch: parsed.batch,
+      total: parsed.records.length,
+      newCount: plan.news.length,
+      identicalCount: plan.identical,
+      newBuyerCount: plan.newBuyers.length,
+      conflicts: plan.conflicts.map((c) => ({ key: c.key, title: c.title, diffs: c.diffs })),
+      records: parsed.records,
+      images: parsed.images,
+    };
+  }
+
+  async applyPesananImport(
+    preview: PesananImportPreview,
+    choices: Record<string, ImportChoice>,
+  ): Promise<ImportSummary> {
+    return this.guarded("IMPORT_PESANAN", "import.pesanan", () =>
+      this.withTransferProgress(() => this.applyPesananImportInner(preview, choices)),
+    );
+  }
+
+  private async applyPesananImportInner(
+    preview: PesananImportPreview,
+    choices: Record<string, ImportChoice>,
+  ): Promise<ImportSummary> {
+    this.assertImportAllowed();
+    showProgress({
+      title: "Mengimport pesanan",
+      step: "Memeriksa ulang data",
+      percent: 10,
+      stages: ["Memeriksa ulang data", "Menyimpan hasil import", "Selesai"],
+      stageIndex: 0,
+    });
+    const [orders, buyers, products, invoices, meta] = await Promise.all([
+      this.ordersRepo.listAll(),
+      this.buyersRepo.listAll(),
+      this.productsRepo.listAll(),
+      this.invoicesRepo.listAll(),
+      this.metaRepo.getMeta(),
+    ]);
+    const kursJual = meta.settings.kursJual || 130;
+    const plan = planPesananImport(
+      orders,
+      buyers,
+      invoices,
+      kursJual,
+      preview.records,
+      preview.source,
+      preview.source === "csv"
+        ? undefined
+        : await this.existingPesananImages(orders, buyers, kursJual, preview.records),
+      await pesananImageHashNames(preview.images),
+    );
+    meta.nextOrderId = Math.max(
+      meta.nextOrderId,
+      orders.reduce((m, o) => Math.max(m, o.id), 0) + 1,
+    );
+    meta.nextBuyerId = Math.max(
+      meta.nextBuyerId,
+      buyers.reduce((m, b) => Math.max(m, b.id), 0) + 1,
+    );
+    const applied: { record: PesananRecord; existing?: Order }[] = [
+      ...plan.news.map((record) => ({ record })),
+      ...plan.conflicts
+        .filter((c) => choices[c.key] === "file")
+        .map((c) => ({ record: c.incoming, existing: c.existing })),
+    ];
+    const buyerPuts: Buyer[] = [];
+    const knownBuyers = [...buyers];
+    const buyerFor = (record: PesananRecord): Buyer => {
+      const matched = matchPesananBuyer(knownBuyers, record);
+      if (matched) return matched;
+      const id = meta.nextBuyerId++;
+      const custIdTaken =
+        record.custId &&
+        knownBuyers.some(
+          (b) => b.custId.trim().toLowerCase() === record.custId.trim().toLowerCase(),
+        );
+      const buyer: Buyer = {
+        id,
+        name: record.buyerName,
+        city: record.buyerCity,
+        wa: record.wa,
+        note: "",
+        custId: record.custId && !custIdTaken ? record.custId : custIdFor(id),
+        createdDate: todayLocal(),
+        changeLog: [],
+      };
+      knownBuyers.push(buyer);
+      buyerPuts.push(buyer);
+      return buyer;
+    };
+    const orderPuts: Order[] = [];
+    const imagePuts: { id: number; dataUrl: string }[] = [];
+    const imageDeletes: number[] = [];
+    const touchedInvoices = new Map<number, InvoiceRef>();
+    for (const { record, existing } of applied) {
+      const buyer = buyerFor(record);
+      const landing = existing?.invNo
+        ? { invNo: existing.invNo, batch: null }
+        : pesananLanding(record, knownBuyers, invoices);
+      const id = existing ? existing.id : meta.nextOrderId++;
+      if (record.image) {
+        const dataUrl = preview.images.get(record.image) ?? "";
+        if (!dataUrl || !isSafeRasterDataUrl(dataUrl)) {
+          throw new TransferError(
+            `Foto pesanan ${record.code || record.name || record.id} untuk ${record.buyerName} (${record.image}) tidak ditemukan atau rusak. Tidak ada data yang berubah.`,
+            `import: missing or corrupt image ${record.image} for pesanan ${record.id}`,
+          );
+        }
+        imagePuts.push({ id, dataUrl });
+      } else if (existing && preview.source !== "csv") {
+        imageDeletes.push(id);
+      }
+      const payments =
+        record.payments.length > 0
+          ? record.payments
+          : record.paid > 0
+            ? [
+                {
+                  id: 1,
+                  amount: record.paid,
+                  type: "DP" as const,
+                  date: record.date,
+                  note: "",
+                  status: "COMPLETED" as const,
+                },
+              ]
+            : [];
+      const product = record.code
+        ? products.find((p) => p.code.trim().toLowerCase() === record.code.trim().toLowerCase())
+        : undefined;
+      orderPuts.push({
+        id,
+        code: record.code,
+        name: record.name,
+        buyerId: buyer.id,
+        buyerName: record.buyerName,
+        buyerCity: record.buyerCity,
+        reseller:
+          preview.source === "csv" && existing ? existing.reseller || "" : record.reseller,
+        productId: product?.id ?? existing?.productId ?? null,
+        qty: record.qty,
+        jpy: record.jpy,
+        idr: record.idr,
+        currency: record.currency,
+        kursJualCustom:
+          record.kursJualCustom > 0
+            ? record.kursJualCustom
+            : record.currency === "jpy" && record.jpy > 0 && record.unitSell > 0
+              ? record.unitSell / record.jpy
+              : record.extraFeeJpy > 0 && record.extraFee > 0
+                ? record.extraFee / record.extraFeeJpy
+                : 0,
+        kursBeli:
+          preview.source === "csv" && existing ? existing.kursBeli : record.kursBeli,
+        hargaBeli:
+          preview.source === "csv" && existing ? existing.hargaBeli : record.hargaBeli,
+        diskonModal:
+          preview.source === "csv" && existing
+            ? existing.diskonModal
+            : record.diskonModal,
+        extraFeeJpy: record.extraFeeJpy,
+        extraFeeIdr: record.extraFeeIdr,
+        extraFeeCurrency: record.extraFeeCurrency,
+        weight: preview.source === "csv" && existing ? existing.weight : record.weight,
+        status: record.status,
+        date: record.date,
+        note: preview.source === "csv" && existing ? existing.note : record.note,
+        invNo: landing.invNo,
+        batch: landing.batch,
+        payments,
+        statusLog:
+          record.statusLog.length > 0
+            ? record.statusLog
+            : (existing?.statusLog ?? []),
+        img: "",
+        archived: existing?.archived ?? false,
+        archivedAt: existing?.archivedAt,
+      });
+      if (landing.invNo) {
+        const invoice = invoices.find((inv) => inv.invNo === landing.invNo && !inv.merged);
+        if (invoice && !invoice.orderIds.includes(id)) {
+          invoice.orderIds = [...invoice.orderIds, id];
+          touchedInvoices.set(invoice.id, invoice);
+        }
+      }
+    }
+    const updated = applied.filter((a) => a.existing).length;
+    updateProgress({ step: "Menyimpan hasil import", percent: 55, stageIndex: 1 });
+    await this.inTransaction(["orders", "buyers", "invoices", "images", "meta"], async () => {
+      if (buyerPuts.length > 0) await this.buyersRepo.putMany(buyerPuts);
+      if (orderPuts.length > 0) await this.putOrders(orderPuts);
+      for (const put of imagePuts) await this.imagesRepo.put(put.id, put.dataUrl);
+      for (const id of imageDeletes) await this.imagesRepo.delete(id);
+      for (const invoice of touchedInvoices.values()) await this.invoicesRepo.put(invoice);
+      await this.metaRepo.putMeta(meta);
+    });
+    const summary = {
+      added: plan.news.length,
+      updated,
+      skipped: plan.identical + (plan.conflicts.length - updated),
+    };
+    updateProgress({ step: "Selesai", percent: 100, stageIndex: 2 });
+    hideProgress();
+    await this.logActivity(
+      "data",
+      `Import pesanan: ${summary.added} baru, ${summary.updated} diperbarui, ${summary.skipped} dilewati`,
     );
     return summary;
   }
