@@ -1,4 +1,4 @@
 {
-  "version": "1.8.3",
-  "notes": "Export dan import invoice per batch dari menu Invoice untuk akun akses penuh dan super admin."
+  "version": "1.8.4",
+  "notes": "Export invoice per batch kini menyertakan foto item sebagai file gambar di dalam ZIP, dan import memulihkannya ke item yang dibuat ulang."
 }
