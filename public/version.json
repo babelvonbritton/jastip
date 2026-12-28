@@ -1,4 +1,4 @@
 {
-  "version": "1.8.4",
-  "notes": "Export invoice per batch kini menyertakan foto item sebagai file gambar di dalam ZIP, dan import memulihkannya ke item yang dibuat ulang."
+  "version": "1.8.5",
+  "notes": "Import invoice per batch menerima ZIP export format lama, termasuk foto itemnya yang bernama kode."
 }
