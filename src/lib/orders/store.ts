@@ -97,8 +97,10 @@ import {
   type TransferKind,
 } from "../export-import/format";
 import {
+  attachInvoiceItemPhotos,
   buildInvoiceBatchRecord,
   buildInvoiceBatchZip,
+  itemPhotoFilenames,
   parseInvoiceFile,
   planInvoiceImport,
   type InvoiceBatchRecord,
@@ -158,6 +160,7 @@ export interface InvoiceImportPreview {
   conflicts: ImportConflictView[];
   records: InvoiceBatchRecord[];
   hasItems: boolean;
+  images: Map<string, string>;
 }
 
 export interface OrdersData {
@@ -2401,7 +2404,7 @@ export class OrdersStore {
       percent: 5,
       stages: [
         "Membaca data invoice",
-        "Menyusun invoice.json dan invoice.csv",
+        "Menyusun invoice.json, invoice.csv, dan foto item",
         "Mengompres ZIP",
         "Menyimpan file",
       ],
@@ -2427,12 +2430,26 @@ export class OrdersStore {
         ),
       );
     updateProgress({
-      step: "Menyusun invoice.json dan invoice.csv",
+      step: "Menyusun invoice.json, invoice.csv, dan foto item",
       percent: 30,
       stageIndex: 1,
       count: `${records.length} invoice`,
     });
-    const { blob, filename } = await buildInvoiceBatchZip(batch, records, {
+    const { images, failedIds } = await attachInvoiceItemPhotos(
+      records,
+      async (orderId) =>
+        (await this.imagesRepo.get(orderId)) || ordersById.get(orderId)?.img || "",
+    );
+    for (const orderId of failedIds) {
+      void reportErrorToLog(
+        this.errorsRepo,
+        "EXPORT_INVOICE",
+        "export.invoice-batch",
+        new Error("ImageDecodeError"),
+        `image decode failed for order id ${orderId}`,
+      );
+    }
+    const { blob, filename } = await buildInvoiceBatchZip(batch, records, images, {
       onCompressProgress: (p) =>
         updateProgress({
           step: "Mengompres ZIP",
@@ -2443,7 +2460,33 @@ export class OrdersStore {
     updateProgress({ step: "Menyimpan file", percent: 100, stageIndex: 3 });
     hideProgress();
     await this.logActivity("data", `Export invoice batch ${batch}: ${records.length} invoice`);
-    return { blob, filename, count: records.length, failed: 0, sizeBytes: blob.size };
+    return {
+      blob,
+      filename,
+      count: records.length,
+      failed: failedIds.length,
+      sizeBytes: blob.size,
+    };
+  }
+
+  // Photo filenames of existing items the import records may replace.
+  private async existingInvoiceImages(
+    invoices: InvoiceRef[],
+    orders: Order[],
+    records: InvoiceBatchRecord[],
+  ): Promise<Map<number, string>> {
+    const keys = new Set(records.map((r) => `${r.invNo}::${r.batch.trim().toLowerCase()}`));
+    const orderIds = invoices
+      .filter((inv) =>
+        keys.has(`${inv.invNo}::${(inv.batch || `#INV${inv.invNo}`).trim().toLowerCase()}`),
+      )
+      .flatMap((inv) => inv.orderIds);
+    const ordersById = new Map(orders.map((o) => [o.id, o]));
+    return itemPhotoFilenames(
+      orderIds,
+      async (orderId) =>
+        (await this.imagesRepo.get(orderId)) || ordersById.get(orderId)?.img || "",
+    );
   }
 
   private incomingProductImages(preview: {
@@ -2759,6 +2802,9 @@ export class OrdersStore {
       meta.settings.kursJual || 130,
       parsed.records,
       parsed.hasItems,
+      parsed.hasItems
+        ? await this.existingInvoiceImages(invoices, orders, parsed.records)
+        : undefined,
     );
     updateProgress({
       step: `Memeriksa data: ${plan.news.length} baru, ${plan.conflicts.length + plan.identical} sudah ada`,
@@ -2777,6 +2823,7 @@ export class OrdersStore {
       conflicts: plan.conflicts.map((c) => ({ key: c.key, title: c.title, diffs: c.diffs })),
       records: parsed.records,
       hasItems: parsed.hasItems,
+      images: parsed.images,
     };
   }
 
@@ -2813,6 +2860,9 @@ export class OrdersStore {
       meta.settings.kursJual || 130,
       preview.records,
       preview.hasItems,
+      preview.hasItems
+        ? await this.existingInvoiceImages(invoices, orders, preview.records)
+        : undefined,
     );
     meta.nextOrderId = Math.max(
       meta.nextOrderId,
@@ -2830,6 +2880,7 @@ export class OrdersStore {
     const orderPuts: Order[] = [];
     const orderDeletes: number[] = [];
     const invoicePuts: InvoiceRef[] = [];
+    const imagePuts: { id: number; dataUrl: string }[] = [];
 
     const buildOrders = (record: InvoiceBatchRecord, invNo: number): number[] => {
       const buyer =
@@ -2837,6 +2888,16 @@ export class OrdersStore {
         buyers.find((b) => b.name === record.buyerName);
       return record.items.map((item) => {
         const id = meta.nextOrderId++;
+        if (item.image) {
+          const dataUrl = preview.images.get(item.image) ?? "";
+          if (!dataUrl || !isSafeRasterDataUrl(dataUrl)) {
+            throw new TransferError(
+              `Foto item ${item.code || item.name || item.id} pada #INV${record.invNo} (${item.image}) tidak ditemukan atau rusak. Tidak ada data yang berubah.`,
+              `import: missing or corrupt image ${item.image} for invoice ${record.invNo} item ${item.id}`,
+            );
+          }
+          imagePuts.push({ id, dataUrl });
+        }
         orderPuts.push({
           id,
           code: item.code,
@@ -2946,6 +3007,7 @@ export class OrdersStore {
     updateProgress({ step: "Menyimpan hasil import", percent: 55, stageIndex: 1 });
     await this.inTransaction(["orders", "invoices", "images", "meta"], async () => {
       if (orderPuts.length > 0) await this.putOrders(orderPuts);
+      for (const put of imagePuts) await this.imagesRepo.put(put.id, put.dataUrl);
       for (const oid of orderDeletes) {
         await this.ordersRepo.deleteRecordOnly(oid);
         await this.imagesRepo.delete(oid);

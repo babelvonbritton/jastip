@@ -111,3 +111,14 @@ export function isSafeRasterDataUrl(value: unknown): boolean {
     return false;
   }
 }
+
+// SHA-256 hex of image bytes; the dedupe key both directions.
+export async function sha256Hex(bytes: Uint8Array | ArrayBuffer): Promise<string> {
+  const digest = await globalThis.crypto.subtle.digest(
+    "SHA-256",
+    bytes instanceof Uint8Array ? (bytes as BufferSource) : bytes,
+  );
+  return [...new Uint8Array(digest)]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}

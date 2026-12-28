@@ -1,6 +1,7 @@
 import JSZip from "jszip";
 import { csvCell } from "../csv";
 import { invoiceTotals } from "../invoices/totals";
+import { sha256Hex } from "../orders/images";
 import { itemSell } from "../orders/money";
 import type { InvoiceRef, Order } from "../orders/types";
 
@@ -20,6 +21,7 @@ export interface InvoiceBatchItem {
   date: string;
   note: string;
   payments: Order["payments"];
+  image: string;
 }
 
 export interface InvoiceBatchRecord {
@@ -78,6 +80,7 @@ export function buildInvoiceBatchRecord(
   inv: InvoiceRef,
   items: Order[],
   kursJual: number,
+  imageOf?: (order: Order) => string,
 ): InvoiceBatchRecord {
   const t = invoiceTotals(inv, items, kursJual);
   const paid = t.paid + t.ongkirPaid;
@@ -119,6 +122,7 @@ export function buildInvoiceBatchRecord(
         date: o.date || "",
         note: o.note || "",
         payments: o.payments ?? [],
+        image: imageOf?.(o) ?? "",
       };
     }),
   };
@@ -157,10 +161,60 @@ export function buildInvoiceBatchCsv(records: InvoiceBatchRecord[]): string {
   return "﻿" + rows.join("\r\n") + "\r\n";
 }
 
-// ZIP with invoice.json envelope + invoice.csv for one batch.
+// Decodes one item photo to its content-hash filename and bytes.
+async function decodeItemPhoto(
+  dataUrl: string,
+): Promise<{ filename: string; bytes: Uint8Array } | null> {
+  const decoded = dataUrlToBytes(dataUrl);
+  if (!decoded) return null;
+  return {
+    filename: `${await sha256Hex(decoded.bytes)}.${decoded.ext}`,
+    bytes: decoded.bytes,
+  };
+}
+
+// Attaches item photos as hash-named files; identical photos share one file.
+export async function attachInvoiceItemPhotos(
+  records: InvoiceBatchRecord[],
+  loadPhoto: (orderId: number) => Promise<string>,
+): Promise<{ images: Map<string, Uint8Array>; failedIds: number[] }> {
+  const images = new Map<string, Uint8Array>();
+  const failedIds: number[] = [];
+  for (const record of records) {
+    for (const item of record.items) {
+      const dataUrl = await loadPhoto(item.id);
+      if (!dataUrl) continue;
+      const photo = await decodeItemPhoto(dataUrl);
+      if (!photo) {
+        failedIds.push(item.id);
+        continue;
+      }
+      item.image = photo.filename;
+      if (!images.has(photo.filename)) images.set(photo.filename, photo.bytes);
+    }
+  }
+  return { images, failedIds };
+}
+
+// Hash filenames of existing item photos, for merge comparison.
+export async function itemPhotoFilenames(
+  orderIds: number[],
+  loadPhoto: (orderId: number) => Promise<string>,
+): Promise<Map<number, string>> {
+  const filenames = new Map<number, string>();
+  for (const orderId of orderIds) {
+    const dataUrl = await loadPhoto(orderId);
+    const photo = dataUrl ? await decodeItemPhoto(dataUrl) : null;
+    filenames.set(orderId, photo?.filename ?? "");
+  }
+  return filenames;
+}
+
+// ZIP with invoice.json envelope + invoice.csv + item photos for one batch.
 export async function buildInvoiceBatchZip(
   batch: string,
   records: InvoiceBatchRecord[],
+  images: Map<string, Uint8Array>,
   options: { date?: Date; onCompressProgress?: (percent: number) => void } = {},
 ): Promise<{ blob: Blob; filename: string; totals: InvoiceBatchTotals }> {
   const totals = invoiceBatchTotals(records);
@@ -184,6 +238,9 @@ export async function buildInvoiceBatchZip(
   const zip = new JSZip();
   zip.file("invoice.json", envelope, entryOptions);
   zip.file("invoice.csv", buildInvoiceBatchCsv(records), entryOptions);
+  for (const [name, bytes] of images) {
+    zip.file(`images/${name}`, bytes, entryOptions);
+  }
   const blob = await zip.generateAsync(
     {
       type: "blob",
@@ -196,7 +253,13 @@ export async function buildInvoiceBatchZip(
   return { blob, filename: invoiceBatchFilename(batch, options.date), totals };
 }
 
-import { parseCsvRows, TransferError } from "./format";
+import {
+  bytesToDataUrl,
+  dataUrlToBytes,
+  MAX_IMAGE_BYTES,
+  parseCsvRows,
+  TransferError,
+} from "./format";
 import { unescapeCsvCell as unescapeCell } from "../csv";
 import { decodeTextEntry, loadZipGuarded, ZipEntryRejectedError, ZipTooLargeError } from "../zip-guard";
 import { STATUSES, type OrderStatus } from "../orders/types";
@@ -207,6 +270,7 @@ export interface ParsedInvoiceFile {
   batch: string;
   records: InvoiceBatchRecord[];
   hasItems: boolean;
+  images: Map<string, string>;
 }
 
 const MAX_INVOICE_RECORDS = 20000;
@@ -259,6 +323,10 @@ function validateItem(raw: unknown, index: number, at: number): InvoiceBatchItem
       note: str(pay, "note", index, 500),
     };
   });
+  const image = str(r, "image", index, 300).trim().replace(/^images\//, "");
+  if (image && !/^[A-Za-z0-9][A-Za-z0-9._-]*\.(jpg|jpeg|png|webp|gif)$/i.test(image)) {
+    throw bad(index, `items[${at}].image`, "harus nama file gambar saja");
+  }
   return {
     id: num(r, "id", index),
     code: str(r, "code", index, 500),
@@ -275,6 +343,7 @@ function validateItem(raw: unknown, index: number, at: number): InvoiceBatchItem
     date: str(r, "date", index, 32),
     note: str(r, "note", index, 2000),
     payments,
+    image,
   };
 }
 
@@ -419,10 +488,28 @@ export async function parseInvoiceFile(file: Blob): Promise<ParsedInvoiceFile> {
     }
     if (text.trimStart().startsWith("{")) {
       const parsed = parseInvoiceEnvelope(text);
-      return { source: "json", batch: parsed.batch, records: parsed.records, hasItems: true };
+      if (parsed.records.some((r) => r.items.some((item) => item.image))) {
+        throw new TransferError(
+          "File JSON ini menyebut foto item, tapi fotonya hanya ada di file ZIP export. Import file ZIP-nya. Tidak ada data yang berubah.",
+          "json: item image refs without zip",
+        );
+      }
+      return {
+        source: "json",
+        batch: parsed.batch,
+        records: parsed.records,
+        hasItems: true,
+        images: new Map(),
+      };
     }
     const records = parseInvoiceCsv(text);
-    return { source: "csv", batch: records[0]?.batch ?? "", records, hasItems: false };
+    return {
+      source: "csv",
+      batch: records[0]?.batch ?? "",
+      records,
+      hasItems: false,
+      images: new Map(),
+    };
   }
   let zip: JSZip;
   try {
@@ -432,9 +519,13 @@ export async function parseInvoiceFile(file: Blob): Promise<ParsedInvoiceFile> {
         maxCompressedBytes: 128 * 1024 * 1024,
         maxTotalUncompressedBytes: 256 * 1024 * 1024,
         maxEntryBytes: 64 * 1024 * 1024,
-        maxEntries: 100,
+        maxEntries: 5000,
       },
-      (name, dir) => !dir && /^invoice\.(json|csv)$/.test(name),
+      (name, dir) => {
+        if (dir) return name === "images/";
+        if (/^invoice\.(json|csv)$/.test(name)) return true;
+        return /^images\/[^/]+\.(jpg|jpeg|png|webp|gif)$/i.test(name);
+      },
     );
   } catch (err) {
     if (err instanceof ZipEntryRejectedError) throw new TransferError(err.message, err.detail);
@@ -464,7 +555,52 @@ export async function parseInvoiceFile(file: Blob): Promise<ParsedInvoiceFile> {
     throw err;
   }
   const parsed = parseInvoiceEnvelope(text);
-  return { source: "zip", batch: parsed.batch, records: parsed.records, hasItems: true };
+  const images = new Map<string, string>();
+  for (const record of parsed.records) {
+    for (const item of record.items) {
+      if (!item.image || images.has(item.image)) continue;
+      const label = `Foto item ${item.code || item.name || item.id} pada #INV${record.invNo}`;
+      const imageEntry = zip.file(`images/${item.image}`);
+      if (!imageEntry) {
+        throw new TransferError(
+          `${label} (${item.image}) tidak ditemukan di dalam ZIP. Tidak ada data yang berubah.`,
+          `zip: missing image ${item.image} for invoice ${record.invNo} item ${item.id}`,
+        );
+      }
+      const bytes = await imageEntry.async("uint8array");
+      if (bytes.length > MAX_IMAGE_BYTES) {
+        throw new TransferError(
+          `${label} (${item.image}) terlalu besar. Tidak ada data yang berubah.`,
+          `zip: image ${item.image} is ${bytes.length} bytes`,
+        );
+      }
+      const stem = item.image.replace(/\.[^.]+$/, "");
+      if (/^[0-9a-f]{64}$/.test(stem) && (await sha256Hex(bytes)) !== stem) {
+        throw new TransferError(
+          `${label} (${item.image}) rusak: isinya tidak cocok dengan nama berkasnya. Tidak ada data yang berubah.`,
+          `zip: image hash mismatch for ${item.image}`,
+        );
+      }
+      try {
+        images.set(item.image, bytesToDataUrl(bytes, item.image));
+      } catch (err) {
+        if (err instanceof TransferError) {
+          throw new TransferError(
+            `${label} (${item.image}) rusak: isi berkas tidak sesuai format gambarnya. Tidak ada data yang berubah.`,
+            err.detail,
+          );
+        }
+        throw err;
+      }
+    }
+  }
+  return {
+    source: "zip",
+    batch: parsed.batch,
+    records: parsed.records,
+    hasItems: true,
+    images,
+  };
 }
 
 export interface InvoiceImportConflict {
@@ -484,7 +620,7 @@ export interface InvoiceImportPlan {
 function recordFingerprint(r: InvoiceBatchRecord): string {
   return JSON.stringify([
     r.buyerName, r.buyerCity, r.month, r.date, r.ongkir, r.diskon, r.manualPrice,
-    r.note, r.items.map((i) => [i.code, i.name, i.qty, i.currency, i.jpy, i.idr, i.status, i.payments.map((p) => p.amount)]),
+    r.note, r.items.map((i) => [i.code, i.name, i.qty, i.currency, i.jpy, i.idr, i.status, i.image, i.payments.map((p) => p.amount)]),
   ]);
 }
 
@@ -495,6 +631,7 @@ export function planInvoiceImport(
   kursJual: number,
   records: InvoiceBatchRecord[],
   hasItems: boolean,
+  existingImages?: Map<number, string>,
 ): InvoiceImportPlan {
   const byKey = new Map(existing.map((inv) => [invoiceIdentity(inv.invNo, inv.batch || `#INV${inv.invNo}`), inv]));
   const ordersById = new Map(orders.map((o) => [o.id, o]));
@@ -512,6 +649,7 @@ export function planInvoiceImport(
       found,
       found.orderIds.map((id) => ordersById.get(id)).filter((o): o is Order => Boolean(o)),
       kursJual,
+      (o) => existingImages?.get(o.id) ?? "",
     );
     const comparable = hasItems ? record : { ...record, items: current.items };
     if (recordFingerprint(current) === recordFingerprint(comparable)) {
@@ -530,6 +668,19 @@ export function planInvoiceImport(
     ];
     for (const [field, label, mine, file] of fields) {
       if (mine !== file) diffs.push({ field, label, mine, file });
+    }
+    const minePhotos = current.items.filter((i) => i.image).length;
+    const filePhotos = comparable.items.filter((i) => i.image).length;
+    if (
+      current.items.map((i) => i.image).join() !==
+      comparable.items.map((i) => i.image).join()
+    ) {
+      diffs.push({
+        field: "image",
+        label: "Foto item",
+        mine: `${minePhotos} foto`,
+        file: `${filePhotos} foto`,
+      });
     }
     if (diffs.length === 0) diffs.push({ field: "items", label: "Item", mine: `${current.itemCount} item`, file: `${record.itemCount} item` });
     conflicts.push({

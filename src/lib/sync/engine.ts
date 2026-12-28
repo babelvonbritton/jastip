@@ -4,7 +4,7 @@ import { normalizeMeta } from "../db/repositories";
 import type { ErrorCode } from "../errors/codes";
 import { DexieErrorLogRepository, reportError } from "../errors/log";
 import { toast } from "../toast";
-import { sniffRasterImage } from "../orders/images";
+import { sha256Hex, sniffRasterImage } from "../orders/images";
 import {
   createSyncApi,
   isTimeoutError,
@@ -74,14 +74,6 @@ function randomId(): string {
   const c = globalThis.crypto;
   if (c && "randomUUID" in c) return c.randomUUID();
   return `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
-}
-
-// SHA-256 hex of image bytes; the dedupe key both directions.
-export async function hashBytes(bytes: ArrayBuffer): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
-  return [...new Uint8Array(digest)]
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
 }
 
 // Data URL to Blob for the presigned upload.
@@ -1099,7 +1091,7 @@ export class SyncEngine {
 
   private async uploadImage(imageKey: string, dataUrl: string): Promise<string> {
     const blob = dataUrlToBlob(dataUrl);
-    const hash = await hashBytes(await blob.arrayBuffer());
+    const hash = await sha256Hex(await blob.arrayBuffer());
     if (this.imageHashes[imageKey] !== hash) {
       const presign = await this.api.presignUpload(hash, blob.size);
       if (!presign.exists) {
@@ -1283,7 +1275,7 @@ export class SyncEngine {
     if (!sniffRasterImage(bytes)) {
       throw new SyncApiError(0, "image_not_raster", {}, "/api/images/:hash/url");
     }
-    if ((await hashBytes(bytes.buffer as ArrayBuffer)) !== expectedHash) {
+    if ((await sha256Hex(bytes)) !== expectedHash) {
       throw new SyncApiError(0, "image_hash_mismatch", {}, "/api/images/:hash/url");
     }
     return blob;
@@ -1305,7 +1297,7 @@ export class SyncEngine {
       if (this.imageHashes[imageKey] === hash) continue;
       const existing = await this.db!.images.get(imageKey);
       if (existing) {
-        const existingHash = await hashBytes(
+        const existingHash = await sha256Hex(
           await dataUrlToBlob(existing as string).arrayBuffer(),
         );
         if (existingHash === hash) {

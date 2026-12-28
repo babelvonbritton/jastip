@@ -268,3 +268,216 @@ describe("import invoice per batch", () => {
     expect(preview.total).toBe(1);
   });
 });
+
+const PNG_1PX =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=";
+
+// Same raster format, different bytes and hash.
+function variantPng(): string {
+  const bytes = Buffer.from(PNG_1PX.split(",")[1], "base64");
+  bytes[bytes.length - 13] ^= 0xff;
+  return `data:image/png;base64,${bytes.toString("base64")}`;
+}
+
+describe("foto item export/import invoice per batch", () => {
+  let store: OrdersStore;
+  let db: JastipDatabase;
+
+  beforeEach(async () => {
+    db = new JastipDatabase(`jastip-invoice-batch-foto-${++dbName}`);
+    await db.open();
+    store = OrdersStore.create(db);
+    await db.orders.put(order({}) as never);
+    await db.orders.put(order({ id: 2, invNo: 202, payments: [] }) as never);
+    await db.invoices.put(invoice({}) as never);
+    await db.invoices.put(invoice({ id: 2, invNo: 202, orderIds: [2], ongkir: 0, diskon: 0 }) as never);
+  });
+
+  afterEach(async () => {
+    setRole(null);
+    await db.delete();
+  });
+
+  it("exports item photos as deduped images/ files, never base64 in JSON", async () => {
+    await db.images.put(PNG_1PX, 1);
+    await db.images.put(PNG_1PX, 2);
+    const result = await store.exportInvoiceBatch("#18 Des2026 - Batch 1");
+    expect(result.failed).toBe(0);
+    const zip = await JSZip.loadAsync(await result.blob.arrayBuffer());
+    const names = Object.keys(zip.files).sort();
+    const imageNames = names.filter((n) => n.startsWith("images/") && !n.endsWith("/"));
+    expect(imageNames).toHaveLength(1);
+    expect(imageNames[0]).toMatch(/^images\/[0-9a-f]{64}\.png$/);
+    const json = await zip.file("invoice.json")!.async("string");
+    expect(json).not.toContain("base64");
+    expect(json).not.toContain("data:image");
+    const envelope = JSON.parse(json);
+    const filename = imageNames[0].slice("images/".length);
+    expect(envelope.records[0].items[0].image).toBe(filename);
+    expect(envelope.records[1].items[0].image).toBe(filename);
+    const bytes = await zip.file(imageNames[0])!.async("uint8array");
+    expect(Buffer.from(bytes).toString("base64")).toBe(PNG_1PX.split(",")[1]);
+  });
+
+  it("round-trips photos byte-identical onto recreated items", async () => {
+    await db.images.put(PNG_1PX, 1);
+    await db.images.put(variantPng(), 2);
+    const exported = await store.exportInvoiceBatch("#18 Des2026 - Batch 1");
+    const zip = await JSZip.loadAsync(await exported.blob.arrayBuffer());
+    expect(Object.keys(zip.files).filter((n) => n.startsWith("images/") && !n.endsWith("/"))).toHaveLength(2);
+    const db2 = new JastipDatabase(`jastip-invoice-batch-foto-${++dbName}`);
+    await db2.open();
+    const target = OrdersStore.create(db2);
+    const preview = await target.previewInvoiceImport(
+      new File([exported.blob], exported.filename, { type: "application/zip" }),
+    );
+    expect(preview.newCount).toBe(2);
+    const summary = await target.applyInvoiceImport(preview, {});
+    expect(summary).toEqual({ added: 2, updated: 0, skipped: 0 });
+    const invoices = (await db2.invoices.toArray()) as unknown as InvoiceRef[];
+    const byInvNo = new Map(invoices.map((inv) => [inv.invNo, inv]));
+    expect(await db2.images.get(byInvNo.get(201)!.orderIds[0])).toBe(PNG_1PX);
+    expect(await db2.images.get(byInvNo.get(202)!.orderIds[0])).toBe(variantPng());
+    await db2.delete();
+  });
+
+  it("re-importing its own export with photos is identical, not a conflict", async () => {
+    await db.images.put(PNG_1PX, 1);
+    const exported = await store.exportInvoiceBatch("#18 Des2026 - Batch 1");
+    const preview = await store.previewInvoiceImport(
+      new File([exported.blob], exported.filename, { type: "application/zip" }),
+    );
+    expect(preview.conflicts).toHaveLength(0);
+    expect(preview.identicalCount).toBe(2);
+  });
+
+  it("photo-only difference is a conflict and file choice restores the photo", async () => {
+    await db.images.put(PNG_1PX, 1);
+    const exported = await store.exportInvoiceBatch("#18 Des2026 - Batch 1");
+    await db.images.delete(1);
+    const preview = await store.previewInvoiceImport(
+      new File([exported.blob], exported.filename, { type: "application/zip" }),
+    );
+    expect(preview.conflicts).toHaveLength(1);
+    expect(preview.conflicts[0].diffs).toContainEqual({
+      field: "image",
+      label: "Foto item",
+      mine: "0 foto",
+      file: "1 foto",
+    });
+    const summary = await store.applyInvoiceImport(preview, {
+      [preview.conflicts[0].key]: "file",
+    });
+    expect(summary.updated).toBe(1);
+    const inv = ((await db.invoices.toArray()) as unknown as InvoiceRef[]).find((i) => i.invNo === 201)!;
+    expect(await db.images.get(inv.orderIds[0])).toBe(PNG_1PX);
+  });
+
+  it("missing referenced image rejects the whole import, nothing changes", async () => {
+    await db.images.put(PNG_1PX, 1);
+    const exported = await store.exportInvoiceBatch("#18 Des2026 - Batch 1");
+    const zip = await JSZip.loadAsync(await exported.blob.arrayBuffer());
+    const rebuilt = new JSZip();
+    rebuilt.file("invoice.json", await zip.file("invoice.json")!.async("uint8array"));
+    rebuilt.file("invoice.csv", await zip.file("invoice.csv")!.async("uint8array"));
+    const file = new File([await rebuilt.generateAsync({ type: "blob" })], "invoice.zip", {
+      type: "application/zip",
+    });
+    await expect(store.previewInvoiceImport(file)).rejects.toThrow(
+      /Foto item PRD-001 pada #INV201 .* tidak ditemukan di dalam ZIP/,
+    );
+    expect(await db.orders.count()).toBe(2);
+    expect(await db.invoices.count()).toBe(2);
+  });
+
+  it("corrupt referenced image rejects the whole import", async () => {
+    await db.images.put(PNG_1PX, 1);
+    const exported = await store.exportInvoiceBatch("#18 Des2026 - Batch 1");
+    const zip = await JSZip.loadAsync(await exported.blob.arrayBuffer());
+    const imageName = Object.keys(zip.files).find((n) => n.startsWith("images/") && !n.endsWith("/"))!;
+    for (const payload of ["bukan gambar", Buffer.from(variantPng().split(",")[1], "base64")]) {
+      const rebuilt = new JSZip();
+      rebuilt.file("invoice.json", await zip.file("invoice.json")!.async("uint8array"));
+      rebuilt.file("invoice.csv", await zip.file("invoice.csv")!.async("uint8array"));
+      rebuilt.file(imageName, payload);
+      const file = new File([await rebuilt.generateAsync({ type: "blob" })], "invoice.zip", {
+        type: "application/zip",
+      });
+      await expect(store.previewInvoiceImport(file)).rejects.toThrow(/rusak/);
+    }
+    expect(await db.orders.count()).toBe(2);
+  });
+
+  it("foreign entries beside images/ are still rejected", async () => {
+    await db.images.put(PNG_1PX, 1);
+    const exported = await store.exportInvoiceBatch("#18 Des2026 - Batch 1");
+    const zip = await JSZip.loadAsync(await exported.blob.arrayBuffer());
+    for (const foreign of ["images/evil.svg", "images/sub/x.png", "images/x.png.exe", "worker.js"]) {
+      const rebuilt = new JSZip();
+      for (const name of Object.keys(zip.files).filter((n) => !n.endsWith("/"))) {
+        rebuilt.file(name, await zip.file(name)!.async("uint8array"));
+      }
+      rebuilt.file(foreign, "x");
+      const file = new File([await rebuilt.generateAsync({ type: "blob" })], "invoice.zip", {
+        type: "application/zip",
+      });
+      await expect(store.previewInvoiceImport(file)).rejects.toThrow(/tidak seharusnya/);
+    }
+  });
+
+  it("old export without images/ or image field still imports", async () => {
+    const envelope = {
+      app: "byshu",
+      kind: "invoice",
+      version: 1,
+      batch: "Batch Lama",
+      records: [
+        {
+          id: 9, invNo: 301, batch: "Batch Lama", month: "2026-11", date: "2026-11-20",
+          buyerId: null, buyerName: "Pembeli Lama", buyerCity: "Kota Uji", kursJual: 130,
+          status: "Belum Lunas", itemCount: 1, subtotal: 130000, ongkir: 0, diskon: 0,
+          manualPrice: null, grandTotal: 130000, paid: 0, sisa: 130000, note: "",
+          items: [
+            {
+              id: 9, code: "PRD-LAMA", name: "Produk Lama", qty: 1, currency: "jpy",
+              jpy: 1000, idr: 0, unitSell: 130000, sell: 130000, extraFee: 0,
+              total: 130000, status: "DELIVERED", date: "2026-11-20", note: "", payments: [],
+            },
+          ],
+        },
+      ],
+    };
+    const zip = new JSZip();
+    zip.file("invoice.json", JSON.stringify(envelope));
+    const preview = await store.previewInvoiceImport(
+      new File([await zip.generateAsync({ type: "blob" })], "invoice.zip", {
+        type: "application/zip",
+      }),
+    );
+    expect(preview.newCount).toBe(1);
+    const summary = await store.applyInvoiceImport(preview, {});
+    expect(summary.added).toBe(1);
+    const inv = ((await db.invoices.toArray()) as unknown as InvoiceRef[]).find((i) => i.invNo === 301)!;
+    expect(await db.images.get(inv.orderIds[0])).toBeUndefined();
+  });
+
+  it("bare JSON naming item photos is refused, ZIP required", async () => {
+    await db.images.put(PNG_1PX, 1);
+    const exported = await store.exportInvoiceBatch("#18 Des2026 - Batch 1");
+    const zip = await JSZip.loadAsync(await exported.blob.arrayBuffer());
+    const json = await zip.file("invoice.json")!.async("string");
+    await expect(
+      store.previewInvoiceImport(new File([json], "invoice.json", { type: "application/json" })),
+    ).rejects.toThrow(/hanya ada di file ZIP/);
+  });
+
+  it("undecodable stored photo is counted failed, item exports without it", async () => {
+    await db.images.put("data:image/png;base64,AAAA", 1);
+    const result = await store.exportInvoiceBatch("#18 Des2026 - Batch 1");
+    expect(result.failed).toBe(1);
+    const zip = await JSZip.loadAsync(await result.blob.arrayBuffer());
+    expect(Object.keys(zip.files).sort()).toEqual(["invoice.csv", "invoice.json"]);
+    const envelope = JSON.parse(await zip.file("invoice.json")!.async("string"));
+    expect(envelope.records[0].items[0].image).toBe("");
+  });
+});

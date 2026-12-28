@@ -54,7 +54,7 @@ export class TransferError extends Error {
 }
 
 const MAX_RECORDS = 20000;
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const IMAGE_MIME: Record<string, string> = {
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
