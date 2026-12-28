@@ -61,7 +61,7 @@ function invoice(partial: Partial<InvoiceRef> = {}): InvoiceRef {
     batch: "Batch Uji",
     month: "2026-03",
     date: "2026-03-25",
-    note: "Transfer ke BCA 123456789",
+    note: "Transfer ke bank contoh",
     orderIds: [7, 8],
     ...partial,
   };
@@ -250,7 +250,7 @@ describe("buildWaText", () => {
     expect(txt).toContain("Total: *Rp300.000*");
     expect(txt).toContain("Dibayar: Rp350.000");
     expect(txt).toContain("Sisa: *Rp0*");
-    expect(txt).toContain("Catatan: Transfer ke BCA 123456789");
+    expect(txt).toContain("Catatan: Transfer ke bank contoh");
     expect(txt).toContain("WA:  · Terima kasih!");
   });
 

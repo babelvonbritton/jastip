@@ -188,6 +188,8 @@ export function normalizeMeta(raw: Record<string, unknown> | undefined): MetaRec
         ? (settings.orderSort as AppSettings["orderSort"])
         : "updated-desc",
       batchPrintMode: settings.batchPrintMode === "3col" ? "3col" : "all",
+      invoiceNoteTemplate:
+        typeof settings.invoiceNoteTemplate === "string" ? settings.invoiceNoteTemplate : "",
     },
   } as MetaRecord;
 }

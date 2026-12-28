@@ -91,7 +91,7 @@ const inv: InvoiceRef = {
   batch: "Batch Uji",
   month: "2026-03",
   date: "2026-03-25",
-  note: "Transfer ke BCA 123456789",
+  note: "Transfer ke bank contoh",
   orderIds: [7, 8],
 };
 
@@ -166,7 +166,7 @@ describe("InvoicePrintPaper (old-format export/print paper)", () => {
     expect(screen.getByText("DP")).toBeTruthy();
     // "LUNAS" twice: the ledger badge and the totals LUNAS grand row.
     expect(screen.getAllByText("LUNAS").length).toBe(2);
-    const note = screen.getByText("Transfer ke BCA 123456789");
+    const note = screen.getByText("Transfer ke bank contoh");
     expect(note.closest("div")?.className).toContain("bg-amber-pale");
     const footer = container.querySelector(
       "#invoice-print-paper > :last-child",

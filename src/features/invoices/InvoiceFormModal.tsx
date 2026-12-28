@@ -20,7 +20,6 @@ const labelCls = "mb-1 block text-xs font-semibold text-ink2";
 const primaryBtn =
   "min-h-11 w-full rounded-full bg-maroon px-4 py-2.5 text-sm font-semibold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:bg-maroon-dark";
 
-const DEFAULT_NOTE = "Transfer ke BCA *** (YAYU)";
 
 type SectionKey = "customer" | "biaya" | "info" | "pesanan";
 
@@ -151,7 +150,7 @@ export default function InvoiceFormModal({
       setOriginal(null);
       const now = new Date();
       setMonth(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`);
-      setNote(DEFAULT_NOTE);
+      setNote(data.meta.settings.invoiceNoteTemplate ?? "");
       setCheckedIds(new Set(pre));
     } else {
       const inv = form.invoice;
@@ -556,7 +555,7 @@ export default function InvoiceFormModal({
               className={`${inputCls} min-h-20 resize-y`}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="Transfer ke BCA 123456789 a/n Toko..."
+              placeholder="Catatan pembayaran untuk invoice ini"
             />
           </div>
         </Section>

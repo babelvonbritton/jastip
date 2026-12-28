@@ -44,5 +44,6 @@
   "1.8.3": "Export dan import invoice per batch dari menu Invoice untuk akun akses penuh dan super admin.",
   "1.8.4": "Export invoice per batch kini menyertakan foto item sebagai file gambar di dalam ZIP, dan import memulihkannya ke item yang dibuat ulang.",
   "1.8.5": "Import invoice per batch menerima ZIP export format lama, termasuk foto itemnya yang bernama kode.",
-  "1.8.6": "Menu Pesanan kini punya tombol Import Pesanan untuk akun akses penuh dan super admin: menerima ZIP, JSON, atau CSV export pesanan termasuk foto, dan meminta keputusanmu dulu untuk pesanan yang sudah ada sebelum apa pun berubah."
+  "1.8.6": "Menu Pesanan kini punya tombol Import Pesanan untuk akun akses penuh dan super admin: menerima ZIP, JSON, atau CSV export pesanan termasuk foto, dan meminta keputusanmu dulu untuk pesanan yang sudah ada sebelum apa pun berubah.",
+  "1.8.7": "Template catatan invoice kini tersimpan di Pengaturan toko dan ikut tersinkron, tidak lagi tertanam di aplikasi."
 }

@@ -1,4 +1,4 @@
 {
-  "version": "1.8.6",
-  "notes": "Menu Pesanan kini punya tombol Import Pesanan untuk akun akses penuh dan super admin: menerima ZIP, JSON, atau CSV export pesanan termasuk foto, dan meminta keputusanmu dulu untuk pesanan yang sudah ada sebelum apa pun berubah."
+  "version": "1.8.7",
+  "notes": "Template catatan invoice kini tersimpan di Pengaturan toko dan ikut tersinkron, tidak lagi tertanam di aplikasi."
 }

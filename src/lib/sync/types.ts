@@ -82,7 +82,7 @@ export const PREF_KEYS = [
 ] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 
-export const SHOP_SETTING_KEYS = ["name", "wa", "city", "tag", "kursJual", "kursBeli"] as const;
+export const SHOP_SETTING_KEYS = ["name", "wa", "city", "tag", "kursJual", "kursBeli", "invoiceNoteTemplate"] as const;
 
 export type SyncPhase =
   | "off"

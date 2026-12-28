@@ -125,6 +125,8 @@ export default function SettingsView({
   const [wa, setWa] = useState(settings.wa);
   const [city, setCity] = useState(settings.city);
   const [tag, setTag] = useState(settings.tag);
+  const [noteTemplate, setNoteTemplate] = useState(settings.invoiceNoteTemplate ?? "");
+  const [showNoteTemplate, setShowNoteTemplate] = useState(false);
   const [logo, setLogo] = useState(data.meta.logoData || "");
   const [logoConfirm, setLogoConfirm] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
@@ -135,6 +137,7 @@ export default function SettingsView({
     wa !== settings.wa ||
     city !== settings.city ||
     tag !== settings.tag ||
+    noteTemplate !== (settings.invoiceNoteTemplate ?? "") ||
     logo !== (data.meta.logoData || "");
 
   const [kj, setKj] = useState(String(settings.kursJual));
@@ -201,7 +204,7 @@ export default function SettingsView({
     if (!profileDirty || savingProfile) return;
     setSavingProfile(true);
     try {
-      await store.saveSettings({ name, wa, city, tag });
+      await store.saveSettings({ name, wa, city, tag, invoiceNoteTemplate: noteTemplate });
       if (logo !== (data.meta.logoData || "")) await store.saveLogo(logo);
       setSavedFlash(true);
       window.setTimeout(() => setSavedFlash(false), 2000);
@@ -490,6 +493,30 @@ export default function SettingsView({
                 onChange={(e) => setTag(e.target.value)}
                 placeholder="Tagline toko"
               />
+            </div>
+            <div>
+              <label className={labelCls} htmlFor="s-note-template">
+                Template Catatan Invoice
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="s-note-template"
+                  disabled={readOnly}
+                  type={showNoteTemplate ? "text" : "password"}
+                  autoComplete="off"
+                  className={inputCls}
+                  value={noteTemplate}
+                  onChange={(e) => setNoteTemplate(e.target.value)}
+                  placeholder="Info pembayaran untuk invoice baru"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowNoteTemplate((v) => !v)}
+                  className="min-h-11 shrink-0 rounded-lg border border-line bg-cream px-3 text-xs font-semibold text-ink motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+                >
+                  {showNoteTemplate ? "Sembunyikan" : "Lihat"}
+                </button>
+              </div>
             </div>
           </div>
           <div data-mutation className="mt-4 flex items-center gap-3">

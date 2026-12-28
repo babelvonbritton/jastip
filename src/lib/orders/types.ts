@@ -204,6 +204,7 @@ export interface AppSettings {
   tourBerandaSeen: boolean;
   orderSort: OrderSortMode;
   batchPrintMode: BatchPrintMode;
+  invoiceNoteTemplate: string;
 }
 
 export type BatchPrintMode = "all" | "3col";
@@ -242,6 +243,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   tourBerandaSeen: false,
   orderSort: "updated-desc",
   batchPrintMode: "all",
+  invoiceNoteTemplate: "",
 };
 
 export const DEFAULT_META: MetaRecord = {

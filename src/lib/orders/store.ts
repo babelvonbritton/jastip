@@ -316,6 +316,21 @@ export function errorAlreadyReported(err: unknown): boolean {
   return !!err && typeof err === "object" && REPORTED in err;
 }
 
+// Captures the payment note already used on existing invoices into shop settings.
+export function captureInvoiceNoteTemplate(meta: MetaRecord, invoices: InvoiceRef[]): boolean {
+  if (meta.settings.invoiceNoteTemplate) return false;
+  const counts = new Map<string, number>();
+  for (const inv of invoices) {
+    const note = (inv.note ?? "").trim();
+    if (/\d[\d\s.-]{7,}\d/.test(note)) counts.set(note, (counts.get(note) ?? 0) + 1);
+  }
+  const best = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  if (!best) return false;
+  meta.settings = { ...meta.settings, invoiceNoteTemplate: best };
+  meta.settingsUpdatedAt = new Date().toISOString();
+  return true;
+}
+
 export class OrdersStore {
   private db?: JastipDatabase;
 
@@ -457,6 +472,7 @@ export class OrdersStore {
       this.trashRepo.count(),
       this.activityRepo.list(),
     ]);
+    if (captureInvoiceNoteTemplate(meta, invoices)) await this.metaRepo.putMeta(meta);
     const frozen = freezeOrdersKurs(
       orders,
       meta.settings.kursJual || 130,
@@ -486,6 +502,7 @@ export class OrdersStore {
       this.trashRepo.count(),
       this.activityRepo.list(),
     ]);
+    if (captureInvoiceNoteTemplate(meta, invoices)) await this.metaRepo.putMeta(meta);
     const frozen = freezeOrdersKurs(
       orders,
       meta.settings.kursJual || 130,
