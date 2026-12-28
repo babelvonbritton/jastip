@@ -1,4 +1,4 @@
 {
-  "version": "1.8.2",
-  "notes": "Foto yang tersinkron kini diverifikasi format gambarnya di server sebelum diterima; berkas bukan gambar ditolak dan dibersihkan."
+  "version": "1.8.3",
+  "notes": "Export dan import invoice per batch dari menu Invoice untuk akun akses penuh dan super admin."
 }
