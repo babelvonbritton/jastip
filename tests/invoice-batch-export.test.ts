@@ -461,6 +461,57 @@ describe("foto item export/import invoice per batch", () => {
     expect(await db.images.get(inv.orderIds[0])).toBeUndefined();
   });
 
+  // ZIP in the older single-file layout: code-based photo name, prefixed ref.
+  async function oldFormatZip(photo: Uint8Array): Promise<File> {
+    const envelope = {
+      app: "byshu",
+      kind: "invoice",
+      version: 1,
+      batch: "Batch Lama",
+      records: [
+        {
+          id: 9, invNo: 301, batch: "Batch Lama", month: "2026-11", date: "2026-11-20",
+          buyerId: null, buyerName: "Pembeli Lama", buyerCity: "Kota Uji", kursJual: 130,
+          status: "Belum Lunas", itemCount: 1, subtotal: 130000, ongkir: 0, diskon: 0,
+          manualPrice: null, grandTotal: 130000, paid: 0, sisa: 130000, note: "",
+          items: [
+            {
+              id: 9101, code: "ABC-1", name: "Produk Lama", qty: 1, currency: "jpy",
+              jpy: 1000, idr: 0, unitSell: 130000, sell: 130000, extraFee: 0,
+              total: 130000, status: "DELIVERED", date: "2026-11-20", note: "",
+              payments: [], image: "images/ABC-1-9101.png",
+            },
+          ],
+        },
+      ],
+    };
+    const zip = new JSZip();
+    zip.file("invoice.json", JSON.stringify(envelope));
+    zip.file("images/ABC-1-9101.png", photo);
+    return new File([await zip.generateAsync({ type: "blob" })], "invoice.zip", {
+      type: "application/zip",
+    });
+  }
+
+  it("imports older single-file ZIP (code-named photo, prefixed ref) byte-identical", async () => {
+    const photo = Buffer.from(PNG_1PX.split(",")[1], "base64");
+    const preview = await store.previewInvoiceImport(await oldFormatZip(photo));
+    expect(preview.newCount).toBe(1);
+    expect(preview.conflicts).toHaveLength(0);
+    const summary = await store.applyInvoiceImport(preview, {});
+    expect(summary).toEqual({ added: 1, updated: 0, skipped: 0 });
+    const inv = ((await db.invoices.toArray()) as unknown as InvoiceRef[]).find((i) => i.invNo === 301)!;
+    const restored = await db.images.get(inv.orderIds[0]);
+    expect(restored).toBe(PNG_1PX);
+    expect(Buffer.from(restored!.split(",")[1], "base64").equals(photo)).toBe(true);
+  });
+
+  it("code-named photo still fails the raster sniff when corrupt", async () => {
+    const file = await oldFormatZip(new TextEncoder().encode("bukan gambar"));
+    await expect(store.previewInvoiceImport(file)).rejects.toThrow(/rusak/);
+    expect(await db.invoices.count()).toBe(2);
+  });
+
   it("bare JSON naming item photos is refused, ZIP required", async () => {
     await db.images.put(PNG_1PX, 1);
     const exported = await store.exportInvoiceBatch("#18 Des2026 - Batch 1");

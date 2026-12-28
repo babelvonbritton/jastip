@@ -42,5 +42,6 @@
   "1.8.1": "Restore dan import ZIP kini memeriksa isi arsip secara ketat: berkas asing, skrip, atau gambar yang tidak sesuai format ditolak sebelum data disentuh.",
   "1.8.2": "Foto yang tersinkron kini diverifikasi format gambarnya di server sebelum diterima; berkas bukan gambar ditolak dan dibersihkan.",
   "1.8.3": "Export dan import invoice per batch dari menu Invoice untuk akun akses penuh dan super admin.",
-  "1.8.4": "Export invoice per batch kini menyertakan foto item sebagai file gambar di dalam ZIP, dan import memulihkannya ke item yang dibuat ulang."
+  "1.8.4": "Export invoice per batch kini menyertakan foto item sebagai file gambar di dalam ZIP, dan import memulihkannya ke item yang dibuat ulang.",
+  "1.8.5": "Import invoice per batch menerima ZIP export format lama, termasuk foto itemnya yang bernama kode."
 }

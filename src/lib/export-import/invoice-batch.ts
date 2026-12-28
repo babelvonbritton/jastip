@@ -469,6 +469,8 @@ export function parseInvoiceCsv(text: string): InvoiceBatchRecord[] {
 }
 
 // Reads an invoice batch ZIP, bare JSON, or bare CSV with strict allowlist.
+// Item photo refs may be bare hash names or prefixed code-based names; the
+// hash-vs-filename check applies only to hash names, the raster sniff always.
 export async function parseInvoiceFile(file: Blob): Promise<ParsedInvoiceFile> {
   if (file.size > 128 * 1024 * 1024) {
     throw new TransferError("File terlalu besar untuk diimport. Tidak ada data yang berubah.", `file: ${file.size} bytes`);
