@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppIcon, type IconName } from "./icons";
 import { useSyncState } from "@/lib/sync/useSyncState";
+import { isEffectivelyReadOnly } from "@/lib/sync/types";
 
 export type TabId = "beranda" | "toko" | "invoice" | "omzet" | "setting";
 
@@ -108,7 +109,7 @@ export default function BottomNav({
 }) {
   const [open, setOpen] = useState(false);
   const syncState = useSyncState();
-  const readOnly = syncState.account?.role === "read_only" && syncState.phase !== "off";
+  const readOnly = isEffectivelyReadOnly(syncState);
   const dockRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const domeRef = useRef({ cx: null as number | null, raf: 0 });

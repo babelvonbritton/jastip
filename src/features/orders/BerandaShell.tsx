@@ -34,13 +34,13 @@ import OrderFormModal, { type OrderFormState } from "./OrderFormModal";
 import PaymentModal from "./PaymentModal";
 import { syncEngine } from "@/lib/sync/engine";
 import { useSyncState } from "@/lib/sync/useSyncState";
+import { isEffectivelyReadOnly } from "@/lib/sync/types";
 
 export default function BerandaShell() {
   const db = useMemo(() => createJastipDatabase(), []);
   const store = useMemo(() => OrdersStore.create(db), [db]);
   const syncState = useSyncState();
-  const readOnly =
-    syncState.account?.role === "read_only" && syncState.phase !== "off";
+  const readOnly = isEffectivelyReadOnly(syncState);
   const [data, setData] = useState<OrdersData | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>("toko");

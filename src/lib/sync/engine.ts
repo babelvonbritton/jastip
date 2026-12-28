@@ -146,6 +146,8 @@ export class SyncEngine {
   private lastActivityPingAt = 0;
   private activityPingInFlight = false;
   private pendingEpochBump = false;
+  private everSynced = false;
+  private lastKnownRole: SyncRole | null = null;
   private epochBumpBlocked: { email: string; role: SyncRole } | null = null;
   onDataChanged: (() => void) | null = null;
 
@@ -229,8 +231,27 @@ export class SyncEngine {
     );
   }
 
+  // Read-only follows the last known role once this device has synced.
   isReadOnly(): boolean {
-    return this.switchOn && this.state.account?.role === "read_only";
+    const role =
+      this.state.account?.role ?? (this.everSynced ? this.lastKnownRole : null);
+    return role === "read_only";
+  }
+
+  // Persists the verified account and its role for later gating.
+  private async recordAccount(account: SyncAccount): Promise<void> {
+    this.everSynced = true;
+    this.lastKnownRole = account.role;
+    this.setState({
+      account,
+      everSynced: true,
+      lastKnownRole: account.role,
+    });
+    await Promise.all([
+      this.metaSet("account", account),
+      this.metaSet("everSynced", true),
+      this.metaSet("lastKnownRole", account.role),
+    ]);
   }
 
   isOn(): boolean {
@@ -262,6 +283,14 @@ export class SyncEngine {
     this.imageHashes = await this.metaGet("imageHashes", {});
     this.invoiceCounters = await this.metaGet("invoiceCounters", { id: 0, no: 0 });
     const account = await this.metaGet<SyncAccount | null>("account", null);
+    this.everSynced = await this.metaGet("everSynced", false);
+    this.lastKnownRole = await this.metaGet<SyncRole | null>("lastKnownRole", null);
+    if (!this.everSynced && (account || this.initialDone)) {
+      this.everSynced = true;
+      this.lastKnownRole = account?.role ?? this.lastKnownRole;
+      await this.metaSet("everSynced", true);
+      if (this.lastKnownRole) await this.metaSet("lastKnownRole", this.lastKnownRole);
+    }
     const lastSyncAt = await this.metaGet<string | null>("lastSyncAt", null);
     this.lastActivityPingAt = await this.metaGet("lastActivityPingAt", 0);
     this.pendingEpochBump = await this.metaGet("pendingEpochBump", false);
@@ -269,6 +298,8 @@ export class SyncEngine {
     await this.refreshCounts();
     this.setState({
       account,
+      everSynced: this.everSynced,
+      lastKnownRole: this.lastKnownRole,
       lastSyncAt,
       pendingEpochBump: this.pendingEpochBump,
       lastActivityPingAt: this.lastActivityPingAt,
@@ -339,8 +370,8 @@ export class SyncEngine {
   private async verifySession(): Promise<void> {
     try {
       const me = await this.api.me();
-      this.setState({ account: accountFromMe(me), phase: "on", message: null });
-      await this.metaSet("account", this.state.account);
+      await this.recordAccount(accountFromMe(me));
+      this.setState({ phase: "on", message: null });
       await this.syncNow();
     } catch (err) {
       if (err instanceof SyncApiError && err.code === "unauthorized") {
@@ -740,8 +771,7 @@ export class SyncEngine {
       const me = await this.api.me();
       const account = accountFromMe(me);
       const roleChanged = this.state.account?.role !== account.role;
-      this.setState({ account });
-      await this.metaSet("account", account);
+      await this.recordAccount(account);
       this.pingActivity(manual);
       if (roleChanged && account.role === "read_only") {
         const held = await this.db!.outbox.count();

@@ -33,7 +33,7 @@ interface TransferFailure {
   at: string;
 }
 
-function SuccessCheck() {
+export function SuccessCheck() {
   return (
     <svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true" className="mx-auto">
       <circle cx="26" cy="26" r="24" fill="#0d9488" />
@@ -50,7 +50,7 @@ function SuccessCheck() {
 }
 
 // One number box in a success summary.
-function SummaryBox({ value, label }: { value: number; label: string }) {
+export function SummaryBox({ value, label }: { value: number; label: string }) {
   return (
     <div className="flex-1 rounded-xl border border-line bg-paper px-1.5 py-2.5 text-center">
       <b className="block text-[19px] leading-tight text-maroon-deep">{value}</b>
@@ -59,7 +59,7 @@ function SummaryBox({ value, label }: { value: number; label: string }) {
   );
 }
 
-function formatSize(bytes: number): string {
+export function formatSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / (1024 * 1024)).toLocaleString("id-ID", { maximumFractionDigits: 1 })} MB`;
 }

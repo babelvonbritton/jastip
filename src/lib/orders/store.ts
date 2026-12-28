@@ -97,6 +97,14 @@ import {
   type TransferKind,
 } from "../export-import/format";
 import {
+  buildInvoiceBatchRecord,
+  buildInvoiceBatchZip,
+  parseInvoiceFile,
+  planInvoiceImport,
+  type InvoiceBatchRecord,
+  type ParsedInvoiceFile,
+} from "../export-import/invoice-batch";
+import {
   planCustomerImport,
   planProductImport,
   type FieldDiff,
@@ -137,6 +145,19 @@ export interface ImportSummary {
   added: number;
   updated: number;
   skipped: number;
+}
+
+// Parsed invoice import awaiting conflict decisions.
+export interface InvoiceImportPreview {
+  fileName: string;
+  source: ParsedInvoiceFile["source"];
+  batch: string;
+  total: number;
+  newCount: number;
+  identicalCount: number;
+  conflicts: ImportConflictView[];
+  records: InvoiceBatchRecord[];
+  hasItems: boolean;
 }
 
 export interface OrdersData {
@@ -2360,6 +2381,71 @@ export class OrdersStore {
     return { blob, filename, count: records.length, failed, sizeBytes: blob.size };
   }
 
+  // Per-batch invoice export, full-access and super admin only.
+  async exportInvoiceBatch(batch: string): Promise<TransferExportResult> {
+    return this.guarded("EXPORT_INVOICE", "export.invoice-batch", () =>
+      this.withTransferProgress(() => this.exportInvoiceBatchInner(batch)),
+    );
+  }
+
+  private async exportInvoiceBatchInner(batch: string): Promise<TransferExportResult> {
+    if (syncEngine.isReadOnly()) {
+      throw new TransferError(
+        "Akun hanya lihat tidak boleh export invoice batch.",
+        "read_only account",
+      );
+    }
+    showProgress({
+      title: "Mengexport invoice batch",
+      step: "Membaca data invoice",
+      percent: 5,
+      stages: [
+        "Membaca data invoice",
+        "Menyusun invoice.json dan invoice.csv",
+        "Mengompres ZIP",
+        "Menyimpan file",
+      ],
+      stageIndex: 0,
+    });
+    const [invoices, orders, meta] = await Promise.all([
+      this.invoicesRepo.listAll(),
+      this.ordersRepo.listAll(),
+      this.metaRepo.getMeta(),
+    ]);
+    const kursJual = meta.settings.kursJual || 130;
+    const ordersById = new Map(orders.map((o) => [o.id, o]));
+    const records = invoices
+      .filter((inv) => (inv.batch || `#INV${inv.invNo}`) === batch)
+      .sort((a, b) => a.invNo - b.invNo)
+      .map((inv) =>
+        buildInvoiceBatchRecord(
+          inv,
+          inv.orderIds
+            .map((id) => ordersById.get(id))
+            .filter((o): o is NonNullable<typeof o> => Boolean(o)),
+          kursJual,
+        ),
+      );
+    updateProgress({
+      step: "Menyusun invoice.json dan invoice.csv",
+      percent: 30,
+      stageIndex: 1,
+      count: `${records.length} invoice`,
+    });
+    const { blob, filename } = await buildInvoiceBatchZip(batch, records, {
+      onCompressProgress: (p) =>
+        updateProgress({
+          step: "Mengompres ZIP",
+          percent: 35 + Math.round(p * 0.55),
+          stageIndex: 2,
+        }),
+    });
+    updateProgress({ step: "Menyimpan file", percent: 100, stageIndex: 3 });
+    hideProgress();
+    await this.logActivity("data", `Export invoice batch ${batch}: ${records.length} invoice`);
+    return { blob, filename, count: records.length, failed: 0, sizeBytes: blob.size };
+  }
+
   private incomingProductImages(preview: {
     source: ParsedTransferFile["source"];
     records: CustomerRecord[] | ProductRecord[];
@@ -2633,6 +2719,252 @@ export class OrdersStore {
       updated,
       skipped: plan.identical + (plan.conflicts.length - updated),
     };
+  }
+
+
+  async previewInvoiceImport(file: File): Promise<InvoiceImportPreview> {
+    return this.guarded("IMPORT_INVOICE", "import.invoice", () =>
+      this.withTransferProgress(() => this.previewInvoiceImportInner(file)),
+    );
+  }
+
+  private async previewInvoiceImportInner(file: File): Promise<InvoiceImportPreview> {
+    this.assertImportAllowed();
+    showProgress({
+      title: "Mengimport invoice",
+      step: `Membaca ${file.name}`,
+      percent: 5,
+      stages: [
+        `Membaca ${file.name}`,
+        "Memeriksa format file",
+        "Memeriksa data",
+        "Menunggu keputusan konflik",
+      ],
+      stageIndex: 0,
+    });
+    const parsed = await parseInvoiceFile(file);
+    updateProgress({
+      step: `Format ${parsed.source.toUpperCase()} ditemukan, ${parsed.records.length} invoice`,
+      percent: 45,
+      stageIndex: 1,
+    });
+    const [invoices, orders, meta] = await Promise.all([
+      this.invoicesRepo.listAll(),
+      this.ordersRepo.listAll(),
+      this.metaRepo.getMeta(),
+    ]);
+    const plan = planInvoiceImport(
+      invoices,
+      orders,
+      meta.settings.kursJual || 130,
+      parsed.records,
+      parsed.hasItems,
+    );
+    updateProgress({
+      step: `Memeriksa data: ${plan.news.length} baru, ${plan.conflicts.length + plan.identical} sudah ada`,
+      percent: 80,
+      stageIndex: 2,
+    });
+    updateProgress({ step: "Menunggu keputusan konflik", percent: 100, stageIndex: 3 });
+    hideProgress();
+    return {
+      fileName: file.name,
+      source: parsed.source,
+      batch: parsed.batch,
+      total: parsed.records.length,
+      newCount: plan.news.length,
+      identicalCount: plan.identical,
+      conflicts: plan.conflicts.map((c) => ({ key: c.key, title: c.title, diffs: c.diffs })),
+      records: parsed.records,
+      hasItems: parsed.hasItems,
+    };
+  }
+
+  async applyInvoiceImport(
+    preview: InvoiceImportPreview,
+    choices: Record<string, ImportChoice>,
+  ): Promise<ImportSummary> {
+    return this.guarded("IMPORT_INVOICE", "import.invoice", () =>
+      this.withTransferProgress(() => this.applyInvoiceImportInner(preview, choices)),
+    );
+  }
+
+  private async applyInvoiceImportInner(
+    preview: InvoiceImportPreview,
+    choices: Record<string, ImportChoice>,
+  ): Promise<ImportSummary> {
+    this.assertImportAllowed();
+    showProgress({
+      title: "Mengimport invoice",
+      step: "Memeriksa ulang data",
+      percent: 10,
+      stages: ["Memeriksa ulang data", "Menyimpan hasil import", "Selesai"],
+      stageIndex: 0,
+    });
+    const [invoices, orders, buyers, meta] = await Promise.all([
+      this.invoicesRepo.listAll(),
+      this.ordersRepo.listAll(),
+      this.buyersRepo.listAll(),
+      this.metaRepo.getMeta(),
+    ]);
+    const plan = planInvoiceImport(
+      invoices,
+      orders,
+      meta.settings.kursJual || 130,
+      preview.records,
+      preview.hasItems,
+    );
+    meta.nextOrderId = Math.max(
+      meta.nextOrderId,
+      orders.reduce((m, o) => Math.max(m, o.id), 0) + 1,
+    );
+    meta.nextInvId = Math.max(
+      meta.nextInvId,
+      invoices.reduce((m, inv) => Math.max(m, inv.id), 0) + 1,
+    );
+    const usedInvNos = new Set(invoices.map((inv) => inv.invNo));
+    const linkedElsewhere = new Map<number, number>();
+    for (const inv of invoices) {
+      for (const oid of inv.orderIds) linkedElsewhere.set(oid, (linkedElsewhere.get(oid) ?? 0) + 1);
+    }
+    const orderPuts: Order[] = [];
+    const orderDeletes: number[] = [];
+    const invoicePuts: InvoiceRef[] = [];
+
+    const buildOrders = (record: InvoiceBatchRecord, invNo: number): number[] => {
+      const buyer =
+        buyers.find((b) => b.id === record.buyerId) ??
+        buyers.find((b) => b.name === record.buyerName);
+      return record.items.map((item) => {
+        const id = meta.nextOrderId++;
+        orderPuts.push({
+          id,
+          code: item.code,
+          name: item.name,
+          buyerId: buyer?.id ?? null,
+          buyerName: record.buyerName,
+          buyerCity: record.buyerCity,
+          reseller: "",
+          productId: null,
+          qty: item.qty,
+          jpy: item.jpy,
+          idr: item.idr,
+          currency: item.currency,
+          kursJualCustom:
+            item.currency === "jpy" && item.jpy > 0 && item.unitSell > 0
+              ? item.unitSell / item.jpy
+              : 0,
+          kursBeli: 0,
+          hargaBeli: 0,
+          diskonModal: 0,
+          extraFeeJpy: 0,
+          extraFeeIdr: item.extraFee,
+          extraFeeCurrency: "idr",
+          weight: 0,
+          status: item.status as Order["status"],
+          date: item.date,
+          note: item.note,
+          invNo,
+          batch: null,
+          payments: item.payments,
+          statusLog: [],
+          img: "",
+        });
+        return id;
+      });
+    };
+
+    const toInvoice = (
+      record: InvoiceBatchRecord,
+      id: number,
+      invNo: number,
+      orderIds: number[],
+      existing?: InvoiceRef,
+    ): InvoiceRef => {
+      const itemPaid = record.items.reduce(
+        (a, item) => a + item.payments.reduce((b, p) => b + p.amount, 0),
+        0,
+      );
+      const ongkirPaid = preview.hasItems ? Math.max(0, record.paid - itemPaid) : 0;
+      return {
+        id,
+        invNo,
+        buyerId:
+          buyers.find((b) => b.id === record.buyerId)?.id ??
+          buyers.find((b) => b.name === record.buyerName)?.id ??
+          existing?.buyerId ??
+          0,
+        buyerName: record.buyerName,
+        buyerCity: record.buyerCity,
+        kursJual: record.kursJual || meta.settings.kursJual || 130,
+        ongkir: record.ongkir,
+        ongkir2: 0,
+        ongkir3: 0,
+        manualPrice: record.manualPrice,
+        diskon: record.diskon,
+        batch: record.batch,
+        month: record.month || record.date.slice(0, 7),
+        date: record.date,
+        note: record.note,
+        orderIds,
+        ongkirPayments: preview.hasItems
+          ? ongkirPaid > 0
+            ? [{ id: 1, amount: ongkirPaid, date: record.date, note: "", status: "COMPLETED" as const, at: new Date().toISOString() }]
+            : []
+          : (existing?.ongkirPayments ?? []),
+        folderId: existing?.folderId ?? null,
+      };
+    };
+
+    for (const record of plan.news) {
+      const syncIds = syncEngine.nextInvoiceIds();
+      const id = syncIds?.id ?? meta.nextInvId++;
+      let invNo = record.invNo;
+      if (usedInvNos.has(invNo)) invNo = syncIds?.invNo ?? this.nextInvNo([...invoices, ...invoicePuts]);
+      usedInvNos.add(invNo);
+      meta.nextInvId = Math.max(meta.nextInvId, id + 1, invNo + 1);
+      const orderIds = preview.hasItems ? buildOrders(record, invNo) : [];
+      invoicePuts.push(toInvoice(record, id, invNo, orderIds));
+    }
+
+    let updated = 0;
+    for (const conflict of plan.conflicts) {
+      if (choices[conflict.key] !== "file") continue;
+      const record = conflict.incoming;
+      const existing = conflict.existing;
+      let orderIds = existing.orderIds.slice();
+      if (preview.hasItems) {
+        for (const oid of existing.orderIds) {
+          if ((linkedElsewhere.get(oid) ?? 0) <= 1) orderDeletes.push(oid);
+        }
+        orderIds = buildOrders(record, existing.invNo);
+      }
+      invoicePuts.push(toInvoice(record, existing.id, existing.invNo, orderIds, existing));
+      updated++;
+    }
+
+    updateProgress({ step: "Menyimpan hasil import", percent: 55, stageIndex: 1 });
+    await this.inTransaction(["orders", "invoices", "images", "meta"], async () => {
+      if (orderPuts.length > 0) await this.putOrders(orderPuts);
+      for (const oid of orderDeletes) {
+        await this.ordersRepo.deleteRecordOnly(oid);
+        await this.imagesRepo.delete(oid);
+      }
+      for (const inv of invoicePuts) await this.invoicesRepo.put(inv);
+      await this.metaRepo.putMeta(meta);
+    });
+    const summary = {
+      added: plan.news.length,
+      updated,
+      skipped: plan.identical + (plan.conflicts.length - updated),
+    };
+    updateProgress({ step: "Selesai", percent: 100, stageIndex: 2 });
+    hideProgress();
+    await this.logActivity(
+      "data",
+      `Import invoice: ${summary.added} baru, ${summary.updated} diperbarui, ${summary.skipped} dilewati`,
+    );
+    return summary;
   }
 
   async clearAllData(): Promise<void> {

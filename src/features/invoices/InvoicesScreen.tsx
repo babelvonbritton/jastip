@@ -490,6 +490,8 @@ export default function InvoicesScreen({
             kursJual={kursJual}
             search={debouncedSearch}
             onView={(inv) => setConfirmId(inv.id)}
+            store={store}
+            onRefresh={onRefresh}
           />
         ) : (
           <>

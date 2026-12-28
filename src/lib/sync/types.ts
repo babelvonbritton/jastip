@@ -111,6 +111,18 @@ export interface SyncState {
   lastError: SyncLastError | null;
   pendingEpochBump: boolean;
   lastActivityPingAt: number;
+  everSynced: boolean;
+  lastKnownRole: SyncRole | null;
+}
+
+// Role that governs this device; a device that has synced keeps its role.
+export function effectiveRole(state: SyncState): SyncRole | null {
+  return state.account?.role ?? (state.everSynced ? state.lastKnownRole : null);
+}
+
+// Whether this device is governed by a read-only role.
+export function isEffectivelyReadOnly(state: SyncState): boolean {
+  return effectiveRole(state) === "read_only";
 }
 
 export const INITIAL_SYNC_STATE: SyncState = {
@@ -124,4 +136,6 @@ export const INITIAL_SYNC_STATE: SyncState = {
   lastError: null,
   pendingEpochBump: false,
   lastActivityPingAt: 0,
+  everSynced: false,
+  lastKnownRole: null,
 };
