@@ -1,4 +1,4 @@
 {
-  "version": "1.8.8",
-  "notes": "Kategori Legal kini tersedia di tab Operasional, di bawah Biaya Admin. Form pesanan kini punya Harga per Gram di samping Berat dengan pilihan ¥/Rp, dan Shipping JP-ID terhitung otomatis dari berat kali harga per gram."
+  "version": "1.8.9",
+  "notes": "Ikon kategori Legal di tab Operasional kini berupa dokumen. Baris Berat dan Harga per Gram di form pesanan kini sejajar simetris."
 }
