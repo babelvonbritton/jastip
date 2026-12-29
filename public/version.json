@@ -1,4 +1,4 @@
 {
-  "version": "1.8.9",
-  "notes": "Ikon kategori Legal di tab Operasional kini berupa dokumen. Baris Berat dan Harga per Gram di form pesanan kini sejajar simetris."
+  "version": "1.8.10",
+  "notes": "Form pesanan baru kini terisi Harga per Gram Rp250 secara default, dan Shipping JP-ID terhitung otomatis begitu Berat diisi."
 }
