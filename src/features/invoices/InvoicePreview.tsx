@@ -16,6 +16,7 @@ import {
   ledgerBadgeClass,
   weightGroups,
 } from "@/lib/invoices/totals";
+import { ScrollHint, useScrollEdges } from "@/components/ScrollHint";
 import InvoicePrintPaper, { invoiceFileName } from "./InvoicePrintPaper";
 
 const printBtn =
@@ -37,6 +38,7 @@ export default function InvoicePreview({
   onBack: () => void;
 }) {
   const printPaperRef = useRef<HTMLDivElement>(null);
+  const tableScroll = useScrollEdges();
   const [images, setImages] = useState<Map<number, string>>(new Map());
   const [capturing, setCapturing] = useState<"png" | "jpg" | null>(null);
 
@@ -243,7 +245,8 @@ export default function InvoicePreview({
           ) : null}
         </div>
 
-        <div className="mt-4 overflow-x-auto">
+        <div className="relative mt-4">
+          <div ref={tableScroll.scrollRef} className="overflow-x-auto">
           <table className="w-full min-w-[560px] border-collapse text-xs">
             <thead>
               <tr className="border-b border-line text-left text-muted">
@@ -315,6 +318,14 @@ export default function InvoicePreview({
               })}
             </tbody>
           </table>
+          </div>
+          <ScrollHint
+            fadeTo="var(--color-cream)"
+            atStart={tableScroll.atStart}
+            atEnd={tableScroll.atEnd}
+            flush
+            arrows={false}
+          />
         </div>
 
         <div className="mt-3 flex justify-end">

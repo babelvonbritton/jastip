@@ -30,6 +30,16 @@ describe("ScrollHint", () => {
     expect(getByTestId("scroll-hint-left").className).toContain("opacity-0");
   });
 
+  it("fade-only mode renders a wide fade without chevrons", () => {
+    const { getByTestId, container } = render(
+      <ScrollHint fadeTo="#fffcf5" atStart={false} atEnd={false} flush arrows={false} />,
+    );
+    expect(getByTestId("scroll-hint-right").className).toContain("w-14");
+    expect(getByTestId("scroll-hint-right").className).toContain("opacity-100");
+    expect(getByTestId("scroll-hint-left").className).toContain("opacity-100");
+    expect(container.querySelectorAll("svg")).toHaveLength(0);
+  });
+
   it("never blocks taps: the fades are pointer-events-none", () => {
     const { getByTestId } = render(
       <ScrollHint fadeTo="#faf7f0" atStart atEnd={false} />,
