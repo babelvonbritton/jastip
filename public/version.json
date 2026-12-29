@@ -1,4 +1,4 @@
 {
-  "version": "1.8.11",
-  "notes": "Preview invoice kini memberi fade di sisi tabel yang masih bisa digeser, supaya kolom yang tersembunyi terlihat perlu digeser."
+  "version": "1.8.12",
+  "notes": "Header preview invoice kini satu baris rapi: Kembali di kiri dan satu tombol Cetak / Bagikan di kanan yang membuka pilihan Cetak/PDF, PNG, JPG, dan Salin WA."
 }
