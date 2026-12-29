@@ -19,7 +19,12 @@ import {
   type Product,
 } from "@/lib/orders/types";
 import { orderToSaveInput } from "./saveInput";
-import { formatRate, rateFromShipping, shippingFromRate } from "@/lib/orders/shipping";
+import {
+  DEFAULT_SHIPPING_RATE_PER_GRAM,
+  formatRate,
+  rateFromShipping,
+  shippingFromRate,
+} from "@/lib/orders/shipping";
 import { useReadOnly } from "@/lib/sync/useReadOnly";
 
 export type OrderFormState =
@@ -140,11 +145,11 @@ export function initFormState(
     diskonModal: "",
     dibayar: "",
     prevPaid: 0,
-    extraFeeCurrency: "jpy",
+    extraFeeCurrency: "idr",
     extraFeeInput: "",
     weight: "",
-    shippingRateInput: "",
-    shippingRateCurrency: "jpy",
+    shippingRateInput: String(DEFAULT_SHIPPING_RATE_PER_GRAM),
+    shippingRateCurrency: "idr",
     status: "ORDERED",
     date: todayLocal(),
     invNo: "",
@@ -208,6 +213,9 @@ export function initFormState(
       hargaBeliInput: p.hargaBeli > 0 ? String(p.hargaBeli) : "",
       hargaBeliCurrency: "idr",
       weight: p.weight ? String(p.weight) : "",
+      extraFeeInput: p.weight
+        ? String(shippingFromRate(p.weight, DEFAULT_SHIPPING_RATE_PER_GRAM))
+        : "",
       productId: p.id,
     };
   }

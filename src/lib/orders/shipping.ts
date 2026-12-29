@@ -1,3 +1,6 @@
+// Template per-gram rate for a new order form.
+export const DEFAULT_SHIPPING_RATE_PER_GRAM = 250;
+
 // Shipping total from weight and per-gram rate.
 export function shippingFromRate(weight: number, rate: number): number {
   return weight > 0 && rate > 0 ? Math.round(weight * rate) : 0;

@@ -51,6 +51,15 @@ describe("shipping per gram", () => {
     expect(rateFromShipping(600, 0)).toBe(0);
   });
 
+  it("prefills a new order form with the template rate in rupiah", () => {
+    const init = initFormState({ mode: "add" }, [], { kursBeli: 150 });
+    expect(init.shippingRateInput).toBe("250");
+    expect(init.shippingRateCurrency).toBe("idr");
+    expect(init.extraFeeCurrency).toBe("idr");
+    expect(init.extraFeeInput).toBe("");
+    expect(shippingFromRate(300, parseFloat(init.shippingRateInput))).toBe(75000);
+  });
+
   it("derives the rate display for a legacy order without a stored rate", () => {
     const init = initFormState(
       { mode: "edit", order: order({ extraFeeJpy: 600 }) },
