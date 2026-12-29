@@ -822,8 +822,8 @@ function OrderFormInner({
         </div>
         <div className="sm:col-span-2">
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className={labelCls} htmlFor="o-weight">Berat (gram)</label>
+            <div className="min-w-0">
+              <label className={`${labelCls} flex h-8 items-center`} htmlFor="o-weight">Berat (gram)</label>
               <input
                 id="o-weight"
                 className={inputCls}
@@ -834,12 +834,10 @@ function OrderFormInner({
                 autoComplete="off"
               />
             </div>
-            <div>
-              <label className={labelCls} htmlFor="o-shipping-rate">
-                <span className="flex items-center justify-between gap-2">
-                  <span className="whitespace-nowrap text-[11px]">Harga per Gram</span>
-                  <CurrencySwitch value={shippingRateCurrency} onChange={changeExtraFeeCurrency} labels={["¥", "Rp"]} />
-                </span>
+            <div className="min-w-0">
+              <label className={`${labelCls} flex h-8 items-center justify-between gap-2`} htmlFor="o-shipping-rate">
+                <span className="whitespace-nowrap">Harga per Gram</span>
+                <CurrencySwitch value={shippingRateCurrency} onChange={changeExtraFeeCurrency} labels={["¥", "Rp"]} />
               </label>
               <input
                 id="o-shipping-rate"

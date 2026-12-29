@@ -42,6 +42,7 @@ export type IconName =
   | "minus"
   | "pin"
   | "balance"
+  | "document"
   | "chevron-left"
   | "chevron-right"
   | "chevron-down"
@@ -310,6 +311,15 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
   minus: <line x1="5" y1="12" x2="19" y2="12" />,
   balance: <path d="M12 3v18M3 9l9-6 9 6M5 15l7 4 7-4" />,
+  document: (
+    <>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <polyline points="14 2 14 8 20 8" />
+      <line x1="16" y1="13" x2="8" y2="13" />
+      <line x1="16" y1="17" x2="8" y2="17" />
+      <polyline points="10 9 9 9 8 9" />
+    </>
+  ),
   "chevron-left": <polyline points="15 18 9 12 15 6" />,
   "chevron-right": <polyline points="9 18 15 12 9 6" />,
   "chevron-down": <polyline points="6 9 12 15 18 9" />,

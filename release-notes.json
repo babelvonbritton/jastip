@@ -46,5 +46,6 @@
   "1.8.5": "Import invoice per batch menerima ZIP export format lama, termasuk foto itemnya yang bernama kode.",
   "1.8.6": "Menu Pesanan kini punya tombol Import Pesanan untuk akun akses penuh dan super admin: menerima ZIP, JSON, atau CSV export pesanan termasuk foto, dan meminta keputusanmu dulu untuk pesanan yang sudah ada sebelum apa pun berubah.",
   "1.8.7": "Template catatan invoice kini tersimpan di Pengaturan toko dan ikut tersinkron, tidak lagi tertanam di aplikasi.",
-  "1.8.8": "Kategori Legal kini tersedia di tab Operasional, di bawah Biaya Admin. Form pesanan kini punya Harga per Gram di samping Berat dengan pilihan ¥/Rp, dan Shipping JP-ID terhitung otomatis dari berat kali harga per gram."
+  "1.8.8": "Kategori Legal kini tersedia di tab Operasional, di bawah Biaya Admin. Form pesanan kini punya Harga per Gram di samping Berat dengan pilihan ¥/Rp, dan Shipping JP-ID terhitung otomatis dari berat kali harga per gram.",
+  "1.8.9": "Ikon kategori Legal di tab Operasional kini berupa dokumen. Baris Berat dan Harga per Gram di form pesanan kini sejajar simetris."
 }

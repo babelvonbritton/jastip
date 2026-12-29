@@ -1186,7 +1186,7 @@ const OPS_FIELDS: {
   { id: "subongkir", label: "Subsidi Ongkir", icon: "gift", valKey: "subsidiOngkir", curKey: "cur_subongkir" },
   { id: "logistik", label: "Logistik", icon: "logistics", valKey: "logistik", curKey: "cur_logistik" },
   { id: "admin", label: "Biaya Admin", icon: "payment", valKey: "biayaAdmin", curKey: "cur_admin" },
-  { id: "legal", label: "Legal", icon: "balance", valKey: "legal", curKey: "cur_legal" },
+  { id: "legal", label: "Legal", icon: "document", valKey: "legal", curKey: "cur_legal" },
   { id: "gantirugi", label: "Ganti Rugi", icon: "warn", valKey: "gantiRugi", curKey: "cur_gantirugi" },
   { id: "diskon", label: "Diskon", icon: "tag", valKey: "diskon", curKey: "cur_diskon" },
 ];
