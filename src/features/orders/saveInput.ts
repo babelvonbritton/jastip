@@ -28,6 +28,8 @@ export function orderToSaveInput(
     extraFeeInput:
       order.extraFeeCurrency === "idr" ? order.extraFeeIdr : order.extraFeeJpy,
     weight: order.weight,
+    shippingRatePerGram: order.shippingRatePerGram || 0,
+    shippingRateCurrency: order.shippingRateCurrency || order.extraFeeCurrency,
     reseller: order.reseller ?? "",
     status: order.status,
     date: order.date,

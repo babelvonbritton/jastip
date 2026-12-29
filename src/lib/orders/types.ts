@@ -102,6 +102,8 @@ export interface Order {
   extraFeeIdr: number;
   extraFeeCurrency: "jpy" | "idr";
   weight: number;
+  shippingRatePerGram?: number;
+  shippingRateCurrency?: "jpy" | "idr";
   status: OrderStatus;
   date: string;
   note: string;

@@ -16,6 +16,9 @@ export interface InvoiceBatchItem {
   unitSell: number;
   sell: number;
   extraFee: number;
+  weight: number;
+  shippingRatePerGram: number;
+  shippingRateCurrency: "jpy" | "idr";
   total: number;
   status: string;
   date: string;
@@ -117,6 +120,9 @@ export function buildInvoiceBatchRecord(
         unitSell: s.unitSell,
         sell: s.sell,
         extraFee: s.extra,
+        weight: o.weight || 0,
+        shippingRatePerGram: o.shippingRatePerGram || 0,
+        shippingRateCurrency: o.shippingRateCurrency || o.extraFeeCurrency || "jpy",
         total: s.sell + s.extra,
         status: o.status || "",
         date: o.date || "",
@@ -338,6 +344,9 @@ function validateItem(raw: unknown, index: number, at: number): InvoiceBatchItem
     unitSell: num(r, "unitSell", index),
     sell: num(r, "sell", index),
     extraFee: num(r, "extraFee", index),
+    weight: num(r, "weight", index),
+    shippingRatePerGram: num(r, "shippingRatePerGram", index),
+    shippingRateCurrency: (r.shippingRateCurrency === "idr" ? "idr" : "jpy") as "jpy" | "idr",
     total: num(r, "total", index),
     status: status as OrderStatus,
     date: str(r, "date", index, 32),

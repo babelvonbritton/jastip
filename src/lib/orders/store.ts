@@ -242,6 +242,8 @@ export interface SaveOrderInput {
   extraFeeCurrency: "jpy" | "idr";
   extraFeeInput: number;
   weight: number;
+  shippingRatePerGram?: number;
+  shippingRateCurrency?: "jpy" | "idr";
   reseller: string;
   status: OrderStatus;
   date: string;
@@ -607,6 +609,8 @@ export class OrdersStore {
       hargaBeli,
       diskonModal,
       weight: input.weight || 0,
+      shippingRatePerGram: input.shippingRatePerGram || 0,
+      shippingRateCurrency: input.shippingRateCurrency || input.extraFeeCurrency,
       kursBeli: kb,
       reseller: input.reseller.trim(),
       status: input.status,
@@ -2962,7 +2966,9 @@ export class OrdersStore {
           extraFeeJpy: 0,
           extraFeeIdr: item.extraFee,
           extraFeeCurrency: "idr",
-          weight: 0,
+          weight: item.weight || 0,
+          shippingRatePerGram: item.shippingRatePerGram || 0,
+          shippingRateCurrency: item.shippingRateCurrency,
           status: item.status as Order["status"],
           date: item.date,
           note: item.note,
@@ -3305,6 +3311,8 @@ export class OrdersStore {
         extraFeeIdr: record.extraFeeIdr,
         extraFeeCurrency: record.extraFeeCurrency,
         weight: preview.source === "csv" && existing ? existing.weight : record.weight,
+        shippingRatePerGram: record.shippingRatePerGram || 0,
+        shippingRateCurrency: record.shippingRateCurrency,
         status: record.status,
         date: record.date,
         note: preview.source === "csv" && existing ? existing.note : record.note,

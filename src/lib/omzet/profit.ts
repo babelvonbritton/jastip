@@ -183,11 +183,13 @@ export interface OpsEntry {
   logistik: number;
   gantiRugi: number;
   biayaAdmin: number;
+  legal: number;
   cur_hc: OpsCurrency;
   cur_ship: OpsCurrency;
   cur_subongkir: OpsCurrency;
   cur_logistik: OpsCurrency;
   cur_admin: OpsCurrency;
+  cur_legal: OpsCurrency;
   cur_gantirugi: OpsCurrency;
   cur_diskon: OpsCurrency;
 }
@@ -202,11 +204,13 @@ export function defaultOps(): OpsEntry {
     logistik: 0,
     gantiRugi: 0,
     biayaAdmin: 0,
+    legal: 0,
     cur_hc: "idr",
     cur_ship: "idr",
     cur_subongkir: "idr",
     cur_logistik: "idr",
     cur_admin: "idr",
+    cur_legal: "idr",
     cur_gantirugi: "idr",
     cur_diskon: "idr",
   };
@@ -220,6 +224,7 @@ const OPS_NUM_KEYS = [
   "logistik",
   "gantiRugi",
   "biayaAdmin",
+  "legal",
 ] as const;
 
 const OPS_CUR_KEYS = [
@@ -228,6 +233,7 @@ const OPS_CUR_KEYS = [
   "cur_subongkir",
   "cur_logistik",
   "cur_admin",
+  "cur_legal",
   "cur_gantirugi",
   "cur_diskon",
 ] as const;
@@ -261,7 +267,8 @@ export function buildOpsResult(ops: OpsEntry, omzet: number, isBatch: boolean): 
     (ops.diskon || 0) +
     (ops.logistik || 0) +
     (ops.gantiRugi || 0) +
-    (ops.biayaAdmin || 0);
+    (ops.biayaAdmin || 0) +
+    (ops.legal || 0);
   const profit = omzet - totalOps;
   const fee = isBatch ? Math.round(profit * 0.15) : 0;
   return { totalOps, profit, fee, net: profit - fee };

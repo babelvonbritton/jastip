@@ -19,6 +19,7 @@ import {
   type Product,
 } from "@/lib/orders/types";
 import { orderToSaveInput } from "./saveInput";
+import { formatRate, rateFromShipping, shippingFromRate } from "@/lib/orders/shipping";
 import { useReadOnly } from "@/lib/sync/useReadOnly";
 
 export type OrderFormState =
@@ -38,8 +39,8 @@ const SECTIONS: { key: SectionKey; title: string; sub: string }[] = [
   { key: "customer", title: "Customer", sub: "Pilih customer & kota pengiriman" },
   { key: "harga", title: "Produk & Harga Jual", sub: "Kode produk, harga jual, qty, kurs jual" },
   { key: "modal", title: "Modal Beli", sub: "Kurs beli, harga beli, diskon modal" },
-  { key: "bayar", title: "Pembayaran & Biaya", sub: "Dibayar & Shipping JP-ID" },
-  { key: "lain", title: "Pengiriman & Lainnya", sub: "Berat, status, tanggal, invoice, catatan, reseller" },
+  { key: "bayar", title: "Pembayaran & Biaya", sub: "Dibayar, berat & Shipping JP-ID" },
+  { key: "lain", title: "Pengiriman & Lainnya", sub: "Status, tanggal, invoice, catatan, reseller" },
 ];
 
 function Section({
@@ -107,6 +108,8 @@ type FormInit = {
   extraFeeCurrency: "jpy" | "idr";
   extraFeeInput: string;
   weight: string;
+  shippingRateInput: string;
+  shippingRateCurrency: "jpy" | "idr";
   status: OrderStatus;
   date: string;
   invNo: string;
@@ -140,6 +143,8 @@ export function initFormState(
     extraFeeCurrency: "jpy",
     extraFeeInput: "",
     weight: "",
+    shippingRateInput: "",
+    shippingRateCurrency: "jpy",
     status: "ORDERED",
     date: todayLocal(),
     invNo: "",
@@ -174,6 +179,15 @@ export function initFormState(
         o.extraFeeCurrency === "idr" ? o.extraFeeIdr || "" : o.extraFeeJpy || "",
       ),
       weight: o.weight ? String(o.weight) : "",
+      shippingRateInput: formatRate(
+        o.shippingRatePerGram && o.shippingRatePerGram > 0
+          ? o.shippingRatePerGram
+          : rateFromShipping(
+              o.extraFeeCurrency === "idr" ? o.extraFeeIdr || 0 : o.extraFeeJpy || 0,
+              o.weight || 0,
+            ),
+      ),
+      shippingRateCurrency: o.shippingRateCurrency || o.extraFeeCurrency || "jpy",
       status: o.status || "ORDERED",
       date: o.date || todayLocal(),
       invNo: o.invNo != null ? String(o.invNo) : "",
@@ -288,6 +302,8 @@ function OrderFormInner({
   const [extraFeeCurrency, setExtraFeeCurrency] = useState<"jpy" | "idr">(init.extraFeeCurrency);
   const [extraFeeInput, setExtraFeeInput] = useState(init.extraFeeInput);
   const [weight, setWeight] = useState(init.weight);
+  const [shippingRateInput, setShippingRateInput] = useState(init.shippingRateInput);
+  const [shippingRateCurrency, setShippingRateCurrency] = useState<"jpy" | "idr">(init.shippingRateCurrency);
   const [status, setStatus] = useState<OrderStatus>(init.status);
   const [date, setDate] = useState(init.date);
   const [invNo, setInvNo] = useState(init.invNo);
@@ -381,6 +397,10 @@ function OrderFormInner({
     setPriceCurrencyState(cur);
     setPriceInput(String(cur === "idr" ? p.idr || 0 : p.jpy || 0));
     setWeight(p.weight ? String(p.weight) : "");
+    const pickedRate = parseFloat(shippingRateInput) || 0;
+    if (pickedRate > 0 && p.weight) {
+      setExtraFeeInput(String(shippingFromRate(p.weight, pickedRate)));
+    }
     setKursJualCustom(p.kursJual ? String(p.kursJual) : "");
     prefillPurchasePrice(p);
     setSuggestions([]);
@@ -411,12 +431,39 @@ function OrderFormInner({
   function changeExtraFeeCurrency(cur: "jpy" | "idr") {
     if (cur === extraFeeCurrency) return;
     const raw = parseFloat(extraFeeInput) || 0;
+    const rate = parseFloat(shippingRateInput) || 0;
     const kjCustom = parseFloat(kursJualCustom) || 0;
     const kj = kjCustom > 0 ? kjCustom : settings.kursJual || 130;
     if (raw > 0) {
       setExtraFeeInput(String(cur === "jpy" ? Math.round(raw / kj) : Math.round(raw * kj)));
     }
+    if (rate > 0) {
+      setShippingRateInput(formatRate(cur === "jpy" ? rate / kj : rate * kj));
+    }
     setExtraFeeCurrency(cur);
+    setShippingRateCurrency(cur);
+  }
+
+  function onWeightChange(value: string) {
+    setWeight(value);
+    const rate = parseFloat(shippingRateInput) || 0;
+    const w = parseFloat(value) || 0;
+    if (rate > 0) setExtraFeeInput(w > 0 ? String(shippingFromRate(w, rate)) : "");
+  }
+
+  function onShippingRateChange(value: string) {
+    setShippingRateInput(value);
+    const rate = parseFloat(value) || 0;
+    const w = parseFloat(weight) || 0;
+    if (w > 0) setExtraFeeInput(rate > 0 ? String(shippingFromRate(w, rate)) : "");
+  }
+
+  function onExtraFeeChange(value: string) {
+    setExtraFeeInput(value);
+    const w = parseFloat(weight) || 0;
+    if (w > 0) {
+      setShippingRateInput(formatRate(rateFromShipping(parseFloat(value) || 0, w)));
+    }
   }
 
   async function onPhotoFile(file: File | undefined) {
@@ -535,6 +582,8 @@ function OrderFormInner({
       extraFeeCurrency,
       extraFeeInput: parseFloat(extraFeeInput) || 0,
       weight: parseFloat(weight) || 0,
+      shippingRatePerGram: parseFloat(shippingRateInput) || 0,
+      shippingRateCurrency,
       reseller: showReseller ? reseller : "",
       status,
       date: dateValue,
@@ -755,7 +804,7 @@ function OrderFormInner({
 
       <Section
         title="Pembayaran & Biaya"
-        sub="Dibayar & Shipping JP-ID"
+        sub="Dibayar, berat & Shipping JP-ID"
         open={sections.bayar}
         onToggle={() => setSections((s) => ({ ...s, bayar: !s.bayar }))}
       >
@@ -771,6 +820,39 @@ function OrderFormInner({
             autoComplete="off"
           />
         </div>
+        <div className="sm:col-span-2">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelCls} htmlFor="o-weight">Berat (gram)</label>
+              <input
+                id="o-weight"
+                className={inputCls}
+                value={weight}
+                onChange={(e) => onWeightChange(e.target.value)}
+                placeholder="0"
+                inputMode="numeric"
+                autoComplete="off"
+              />
+            </div>
+            <div>
+              <label className={labelCls} htmlFor="o-shipping-rate">
+                <span className="flex items-center justify-between gap-2">
+                  <span className="whitespace-nowrap text-[11px]">Harga per Gram</span>
+                  <CurrencySwitch value={shippingRateCurrency} onChange={changeExtraFeeCurrency} labels={["¥", "Rp"]} />
+                </span>
+              </label>
+              <input
+                id="o-shipping-rate"
+                className={inputCls}
+                value={shippingRateInput}
+                onChange={(e) => onShippingRateChange(e.target.value)}
+                placeholder="0"
+                inputMode="decimal"
+                autoComplete="off"
+              />
+            </div>
+          </div>
+        </div>
         <div>
           <label className={labelCls} htmlFor="o-extrafee">
             <span className="flex items-center justify-between gap-2">
@@ -782,7 +864,7 @@ function OrderFormInner({
             id="o-extrafee"
             className={inputCls}
             value={extraFeeInput}
-            onChange={(e) => setExtraFeeInput(e.target.value)}
+            onChange={(e) => onExtraFeeChange(e.target.value)}
             placeholder="0 = tidak ada shipping"
             inputMode="decimal"
             autoComplete="off"
@@ -792,22 +874,10 @@ function OrderFormInner({
 
       <Section
         title="Pengiriman & Lainnya"
-        sub="Berat, status, tanggal, invoice, catatan, reseller"
+        sub="Status, tanggal, invoice, catatan, reseller"
         open={sections.lain}
         onToggle={() => setSections((s) => ({ ...s, lain: !s.lain }))}
       >
-        <div className="sm:col-span-2">
-          <label className={labelCls} htmlFor="o-weight">Berat (gram)</label>
-          <input
-            id="o-weight"
-            className={inputCls}
-            value={weight}
-            onChange={(e) => setWeight(e.target.value)}
-            placeholder="0"
-            inputMode="numeric"
-            autoComplete="off"
-          />
-        </div>
         <div>
           <label className={labelCls} htmlFor="o-status">Status</label>
           <ModalPicker

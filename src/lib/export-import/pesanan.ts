@@ -47,6 +47,8 @@ export interface PesananRecord {
   hargaBeli: number;
   diskonModal: number;
   weight: number;
+  shippingRatePerGram: number;
+  shippingRateCurrency: "jpy" | "idr";
   kursBeli: number;
   reseller: string;
   status: OrderStatus;
@@ -229,6 +231,8 @@ export function validatePesananRecord(raw: unknown, index: number): PesananRecor
     hargaBeli: num(r, "hargaBeli", index),
     diskonModal: Math.min(100, Math.max(0, signedNum(r, "diskonModal", index))),
     weight: num(r, "weight", index),
+    shippingRatePerGram: num(r, "shippingRatePerGram", index),
+    shippingRateCurrency: currencyOf(r, "shippingRateCurrency", index),
     kursBeli: num(r, "kursBeli", index),
     reseller: str(r, "reseller", index, 500),
     status: status as OrderStatus,

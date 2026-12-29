@@ -237,7 +237,7 @@ describe("buildOpsResult", () => {
     expect(r.net).toBe(38250);
   });
 
-  it("sums all seven fields into totalOps", () => {
+  it("sums all eight fields into totalOps", () => {
     const ops = {
       ...defaultOps(),
       hc: 10000,
@@ -245,21 +245,24 @@ describe("buildOpsResult", () => {
       subsidiOngkir: 2000,
       logistik: 3000,
       biayaAdmin: 1000,
+      legal: 1500,
       gantiRugi: 4000,
       diskon: 500,
     };
     const r = buildOpsResult(ops, 45000, false);
-    expect(r.totalOps).toBe(25500);
-    expect(r.profit).toBe(19500);
-    expect(r.net).toBe(19500);
+    expect(r.totalOps).toBe(27000);
+    expect(r.profit).toBe(18000);
+    expect(r.net).toBe(18000);
   });
 
   it("normalizeOps coerces schemaless meta records to a full entry", () => {
     expect(normalizeOps(null)).toEqual(defaultOps());
-    expect(normalizeOps({ hc: "12000", cur_hc: "jpy", bogus: 1 })).toEqual({
+    expect(normalizeOps({ hc: "12000", cur_hc: "jpy", legal: "7000", cur_legal: "jpy", bogus: 1 })).toEqual({
       ...defaultOps(),
       hc: 12000,
       cur_hc: "jpy",
+      legal: 7000,
+      cur_legal: "jpy",
     });
   });
 });
