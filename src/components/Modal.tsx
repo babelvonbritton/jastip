@@ -12,6 +12,7 @@ export default function Modal({
   variant = "sheet",
   bodyClassName,
   scrollResetKey,
+  headerless = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -22,6 +23,7 @@ export default function Modal({
   variant?: "sheet" | "centered";
   bodyClassName?: string;
   scrollResetKey?: string;
+  headerless?: boolean;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -96,20 +98,26 @@ export default function Modal({
           : "modal-sheet mx-auto mb-0 mt-auto w-full max-w-[520px] rounded-t-[20px] border-0 bg-cream p-0 text-left shadow-2xl"
       }
     >
-      <div className="flex items-start justify-between gap-3 border-b border-line px-4 pb-2 pt-4">
-        <h1 id={titleId} className="font-serif text-lg font-semibold text-maroon-deep">
+      {headerless ? (
+        <h1 id={titleId} className="sr-only">
           {title}
         </h1>
-        <button
-          type="button"
-          aria-label="Tutup"
-          autoFocus={autofocusClose}
-          onClick={() => requestClose()}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-paper text-muted transition-colors duration-150 hover:bg-amber-pale hover:text-maroon motion-safe:active:scale-95"
-        >
-          ✕
-        </button>
-      </div>
+      ) : (
+        <div className="flex items-start justify-between gap-3 border-b border-line px-4 pb-2 pt-4">
+          <h1 id={titleId} className="font-serif text-lg font-semibold text-maroon-deep">
+            {title}
+          </h1>
+          <button
+            type="button"
+            aria-label="Tutup"
+            autoFocus={autofocusClose}
+            onClick={() => requestClose()}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-paper text-muted transition-colors duration-150 hover:bg-amber-pale hover:text-maroon motion-safe:active:scale-95"
+          >
+            ✕
+          </button>
+        </div>
+      )}
       <div ref={bodyRef} className={bodyClassName ?? "max-h-[calc(88vh-64px)] overflow-y-auto px-4 py-4"}>{children}</div>
     </dialog>
   );

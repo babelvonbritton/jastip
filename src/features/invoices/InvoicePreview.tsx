@@ -17,10 +17,11 @@ import {
   weightGroups,
 } from "@/lib/invoices/totals";
 import { ScrollHint, useScrollEdges } from "@/components/ScrollHint";
+import Modal from "@/components/Modal";
 import InvoicePrintPaper, { invoiceFileName } from "./InvoicePrintPaper";
 
 const printBtn =
-  "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-[10px] px-3 py-1.5 text-xs font-bold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] disabled:opacity-60";
+  "inline-flex items-center justify-center gap-1.5 rounded-[12px] px-4 py-2.5 text-sm font-bold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] disabled:opacity-60";
 
 export default function InvoicePreview({
   inv,
@@ -41,6 +42,7 @@ export default function InvoicePreview({
   const tableScroll = useScrollEdges();
   const [images, setImages] = useState<Map<number, string>>(new Map());
   const [capturing, setCapturing] = useState<"png" | "jpg" | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   const kj = settings.kursJual || 130;
   const t = invoiceTotals(inv, orders, kj);
@@ -102,42 +104,89 @@ export default function InvoicePreview({
 
   return (
     <div className="animate-screen-enter">
-      <div className="no-print mb-3 mt-3 flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => window.print()} className={`${printBtn} bg-maroon-dark text-white`}>
-          <AppIcon name="printer" size={18} />
-          Cetak/PDF
-        </button>
-        <button
-          type="button"
-          onClick={() => void capture("png")}
-          disabled={capturing !== null}
-          className={`${printBtn} bg-teal-brand text-white`}
-        >
-          <AppIcon name="image" size={18} />
-          {capturing === "png" ? "Memuat…" : "PNG"}
-        </button>
-        <button
-          type="button"
-          onClick={() => void capture("jpg")}
-          disabled={capturing !== null}
-          className={`${printBtn} bg-blue-brand text-white`}
-        >
-          <AppIcon name="camera" size={18} />
-          {capturing === "jpg" ? "Memuat…" : "JPG"}
-        </button>
-        <button type="button" onClick={() => void copyWa()} className={`${printBtn} bg-maroon text-white`}>
-          <AppIcon name="phone" size={18} />
-          Salin WA
-        </button>
+      <div className="no-print mb-3 mt-3 flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={onBack}
-          className={`${printBtn} ml-auto bg-paper text-ink2 ring-1 ring-line`}
+          className={`${printBtn} bg-paper text-ink2 ring-1 ring-line`}
         >
           <AppIcon name="back" size={18} />
           Kembali
         </button>
+        <button
+          type="button"
+          onClick={() => setPickerOpen(true)}
+          disabled={capturing !== null}
+          className={`${printBtn} bg-maroon text-white`}
+        >
+          <AppIcon name="printer" size={18} />
+          {capturing !== null ? "Memuat…" : "Cetak / Bagikan"}
+        </button>
       </div>
+
+      <Modal
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        title="Cetak / Bagikan Invoice"
+        headerless
+        autofocusClose={false}
+        bodyClassName="px-4 pb-5 pt-2.5"
+      >
+        <div className="mx-auto mb-3.5 h-[5px] w-11 rounded-full bg-line" aria-hidden="true" />
+        <h2 className="text-base font-bold text-ink">Cetak / Bagikan Invoice</h2>
+        <p className="mb-3 mt-0.5 text-xs text-muted">Pilih format keluaran untuk invoice ini.</p>
+        <div className="flex flex-col gap-2.5">
+          <PrintOption
+            icon="printer"
+            iconClass="bg-maroon-dark"
+            label="Cetak / PDF"
+            caption="Cetak langsung atau simpan sebagai PDF"
+            onClick={() => {
+              setPickerOpen(false);
+              window.setTimeout(() => window.print(), 240);
+            }}
+          />
+          <PrintOption
+            icon="image"
+            iconClass="bg-teal-brand"
+            label="PNG"
+            caption="Gambar tajam untuk dikirim sebagai foto"
+            disabled={capturing !== null}
+            onClick={() => {
+              setPickerOpen(false);
+              void capture("png");
+            }}
+          />
+          <PrintOption
+            icon="camera"
+            iconClass="bg-blue-brand"
+            label="JPG"
+            caption="Gambar lebih ringan untuk dikirim"
+            disabled={capturing !== null}
+            onClick={() => {
+              setPickerOpen(false);
+              void capture("jpg");
+            }}
+          />
+          <PrintOption
+            icon="phone"
+            iconClass="bg-maroon"
+            label="Salin WA"
+            caption="Salin teks invoice untuk ditempel di WhatsApp"
+            onClick={() => {
+              setPickerOpen(false);
+              void copyWa();
+            }}
+          />
+        </div>
+        <button
+          type="button"
+          onClick={() => setPickerOpen(false)}
+          className="mt-3.5 w-full py-2.5 text-sm font-bold text-maroon motion-safe:transition-transform motion-safe:active:scale-[0.98]"
+        >
+          Batal
+        </button>
+      </Modal>
 
       <div
         id="invoice-paper"
@@ -470,6 +519,42 @@ export default function InvoicePreview({
         paperRef={printPaperRef}
       />
     </div>
+  );
+}
+
+function PrintOption({
+  icon,
+  iconClass,
+  label,
+  caption,
+  disabled,
+  onClick,
+}: {
+  icon: "printer" | "image" | "camera" | "phone";
+  iconClass: string;
+  label: string;
+  caption: string;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="flex w-full items-center gap-3.5 rounded-[14px] border border-line bg-paper px-3.5 py-3 text-left motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.99] disabled:opacity-60"
+    >
+      <span className={`flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-[11px] text-white ${iconClass}`}>
+        <AppIcon name={icon} size={21} />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-sm font-bold text-ink">{label}</span>
+        <span className="block text-xs text-muted">{caption}</span>
+      </span>
+      <span className="ml-auto shrink-0 text-muted">
+        <AppIcon name="chevron-right" size={18} />
+      </span>
+    </button>
   );
 }
 
