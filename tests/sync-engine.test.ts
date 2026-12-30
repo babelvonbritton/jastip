@@ -61,6 +61,7 @@ class FakeServer {
         role: this.role,
         display_name: "Pemilik",
         avatar_url: null,
+        session_absolute_expires_at: "2027-03-30T00:00:00.000Z",
       });
     }
     if (url === "/api/prefs" && method === "GET") {
@@ -249,15 +250,38 @@ describe("sync engine", () => {
     expect(Number(meta!.nextOrderId)).toBeGreaterThanOrEqual(2);
   });
 
-  it("server disabled keeps switch off with a message", async () => {
+  it("server disabled is transient and never turns the switch off", async () => {
     const server = new FakeServer();
     server.enabled = false;
     const db = await freshDb();
+    await db.meta.put(META as never, "meta");
     const engine = new SyncEngine(server.fetch as typeof fetch);
     await engine.init(db);
     await engine.enable();
-    expect(engine.getState().phase).toBe("off");
+    expect(engine.getState().phase).toBe("error");
+    expect(engine.isOn()).toBe(true);
+    expect((await db.syncMeta.get("switchOn"))?.value).toBe(true);
     expect(engine.getState().message).toContain("belum diaktifkan");
+    server.enabled = true;
+    await engine.syncNow();
+    expect(engine.getState().phase).toBe("on");
+    expect(engine.getState().sessionAbsoluteExpiresAt).toBe(
+      "2027-03-30T00:00:00.000Z",
+    );
+  });
+
+  it("disabled server at startup keeps a synced switch on", async () => {
+    const server = new FakeServer();
+    server.enabled = false;
+    const db = await freshDb();
+    await db.syncMeta.put({ key: "switchOn", value: true });
+    await db.syncMeta.put({ key: "everSynced", value: true });
+    await db.syncMeta.put({ key: "initialDone", value: true });
+    const engine = new SyncEngine(server.fetch as typeof fetch);
+    await engine.init(db);
+    expect(engine.getState().phase).toBe("error");
+    expect(engine.isOn()).toBe(true);
+    expect((await db.syncMeta.get("switchOn"))?.value).toBe(true);
   });
 
   it("second device pulls records and preferences", async () => {

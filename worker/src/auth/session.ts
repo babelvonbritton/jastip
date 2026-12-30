@@ -10,6 +10,7 @@ export interface SessionUser {
   displayName: string | null;
   chipName: string | null;
   avatarUrl: string | null;
+  sessionAbsoluteExpiresAt: string;
 }
 
 export const SESSION_COOKIE = "byshu_session";
@@ -92,6 +93,7 @@ export async function lookupSession(
     displayName: row.display_name,
     chipName: row.chip_name,
     avatarUrl: row.avatar_url,
+    sessionAbsoluteExpiresAt: new Date(absolute).toISOString(),
   };
 }
 

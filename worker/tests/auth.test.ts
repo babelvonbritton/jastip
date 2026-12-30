@@ -33,6 +33,9 @@ describe("google oauth + allowlist", () => {
     const body = await jsonOf(me);
     expect(body.email).toBe("owner@example.com");
     expect(body.role).toBe("super_admin");
+    const absolute = Date.parse(String(body.session_absolute_expires_at));
+    expect(absolute).toBeGreaterThan(Date.parse("2026-12-21T00:00:00.000Z") + 89 * 24 * 3600_000);
+    expect(absolute).toBeLessThan(Date.parse("2026-12-21T00:00:00.000Z") + 91 * 24 * 3600_000);
   });
 
   it("rejects a Google account that is not allowlisted", async () => {

@@ -182,6 +182,7 @@ export function createSyncApi(
         display_name: string | null;
         chip_name: string | null;
         avatar_url: string | null;
+        session_absolute_expires_at?: string | null;
       }>(fetchImpl, "GET", "/api/auth/me"),
     logout: () => request<{ ok: boolean }>(fetchImpl, "POST", "/api/auth/logout", {}),
     push: (deviceId: string, epoch: number, items: PushItemWire[]) =>

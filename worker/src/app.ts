@@ -211,6 +211,7 @@ export function createApp(deps: Deps): {
       display_name: ctx.user.displayName,
       chip_name: ctx.user.chipName,
       avatar_url: ctx.user.avatarUrl,
+      session_absolute_expires_at: ctx.user.sessionAbsoluteExpiresAt,
     }),
   );
 

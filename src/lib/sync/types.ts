@@ -113,6 +113,7 @@ export interface SyncState {
   lastActivityPingAt: number;
   everSynced: boolean;
   lastKnownRole: SyncRole | null;
+  sessionAbsoluteExpiresAt: string | null;
 }
 
 // Role that governs this device; a device that has synced keeps its role.
@@ -138,4 +139,5 @@ export const INITIAL_SYNC_STATE: SyncState = {
   lastActivityPingAt: 0,
   everSynced: false,
   lastKnownRole: null,
+  sessionAbsoluteExpiresAt: null,
 };

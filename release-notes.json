@@ -51,5 +51,6 @@
   "1.8.10": "Form pesanan baru kini terisi Harga per Gram Rp250 secara default, dan Shipping JP-ID terhitung otomatis begitu Berat diisi.",
   "1.8.11": "Preview invoice kini memberi fade di sisi tabel yang masih bisa digeser, supaya kolom yang tersembunyi terlihat perlu digeser.",
   "1.8.12": "Header preview invoice kini satu baris rapi: Kembali di kiri dan satu tombol Cetak / Bagikan di kanan yang membuka pilihan Cetak/PDF, PNG, JPG, dan Salin WA.",
-  "1.8.13": "Perubahan saat sinkronisasi dimatikan sesudah pernah tersinkron kini tetap tercatat dan terkirim saat sinkronisasi diaktifkan lagi, termasuk customer, produk, invoice, folder, pengaturan, dan foto."
+  "1.8.13": "Perubahan saat sinkronisasi dimatikan sesudah pernah tersinkron kini tetap tercatat dan terkirim saat sinkronisasi diaktifkan lagi, termasuk customer, produk, invoice, folder, pengaturan, dan foto.",
+  "1.8.14": "Gangguan server sesaat tidak lagi mematikan sinkronisasi, dan banner mengingatkan untuk login ulang sebelum atau sesudah sesi 90 hari berakhir."
 }

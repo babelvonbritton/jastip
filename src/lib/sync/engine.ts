@@ -231,18 +231,25 @@ export class SyncEngine {
   }
 
   // Persists the verified account and its role for later gating.
-  private async recordAccount(account: SyncAccount): Promise<void> {
+  private async recordAccount(
+    account: SyncAccount,
+    sessionAbsoluteExpiresAt?: string | null,
+  ): Promise<void> {
     this.everSynced = true;
     this.lastKnownRole = account.role;
+    const expiry =
+      sessionAbsoluteExpiresAt ?? this.state.sessionAbsoluteExpiresAt;
     this.setState({
       account,
       everSynced: true,
       lastKnownRole: account.role,
+      sessionAbsoluteExpiresAt: expiry,
     });
     await Promise.all([
       this.metaSet("account", account),
       this.metaSet("everSynced", true),
       this.metaSet("lastKnownRole", account.role),
+      this.metaSet("sessionAbsoluteExpiresAt", expiry),
     ]);
   }
 
@@ -284,6 +291,10 @@ export class SyncEngine {
       if (this.lastKnownRole) await this.metaSet("lastKnownRole", this.lastKnownRole);
     }
     const lastSyncAt = await this.metaGet<string | null>("lastSyncAt", null);
+    const sessionAbsoluteExpiresAt = await this.metaGet<string | null>(
+      "sessionAbsoluteExpiresAt",
+      null,
+    );
     this.lastActivityPingAt = await this.metaGet("lastActivityPingAt", 0);
     this.pendingEpochBump = await this.metaGet("pendingEpochBump", false);
     this.epochBumpBlocked = await this.metaGet("epochBumpBlocked", null);
@@ -295,6 +306,7 @@ export class SyncEngine {
       lastSyncAt,
       pendingEpochBump: this.pendingEpochBump,
       lastActivityPingAt: this.lastActivityPingAt,
+      sessionAbsoluteExpiresAt,
     });
     this.setState({ message: this.messageOrPending(null) });
 
@@ -315,8 +327,6 @@ export class SyncEngine {
         );
       }
       if (error) {
-        this.switchOn = false;
-        await this.metaSet("switchOn", false);
         const err = new SyncApiError(
           403,
           error,
@@ -325,7 +335,8 @@ export class SyncEngine {
         );
         this.reportFailure("SYNC_AUTH", "sync.login", err);
         this.setState({
-          phase: "off",
+          phase: this.switchOn ? "needs-login" : "off",
+          account: null,
           message: syncErrorMessage(err, "SYNC_AUTH"),
         });
         return;
@@ -362,7 +373,7 @@ export class SyncEngine {
   private async verifySession(): Promise<void> {
     try {
       const me = await this.api.me();
-      await this.recordAccount(accountFromMe(me));
+      await this.recordAccount(accountFromMe(me), me.session_absolute_expires_at ?? null);
       this.setState({ phase: "on", message: null });
       await this.syncNow();
     } catch (err) {
@@ -376,10 +387,8 @@ export class SyncEngine {
         await this.metaSet("account", null);
       } else if (err instanceof SyncApiError && err.code === "sync_disabled") {
         this.reportFailure("SYNC_CONFIG", "sync.session", err, { background: true });
-        this.switchOn = false;
-        await this.metaSet("switchOn", false);
         this.setState({
-          phase: "off",
+          phase: "error",
           message: this.messageOrPending(syncErrorMessage(err, "SYNC_CONFIG")),
         });
       } else {
@@ -400,8 +409,10 @@ export class SyncEngine {
       if (!config.enabled) throw new SyncApiError(503, "sync_disabled");
     } catch (err) {
       this.reportFailure("SYNC_CONFIG", "sync.enable", err);
+      this.switchOn = true;
+      await this.metaSet("switchOn", true);
       this.setState({
-        phase: "off",
+        phase: "error",
         message: this.messageOrPending(syncErrorMessage(err, "SYNC_CONFIG")),
       });
       return;
@@ -440,6 +451,7 @@ export class SyncEngine {
     this.setState({
       phase: "off",
       account: null,
+      sessionAbsoluteExpiresAt: null,
       message: this.messageOrPending(null),
     });
   }
@@ -746,7 +758,11 @@ export class SyncEngine {
   }
 
   async syncNow(manual = false): Promise<void> {
-    if (!this.db || !this.switchOn || !this.state.account) return;
+    if (!this.db || !this.switchOn) return;
+    if (!this.state.account) {
+      await this.verifySession();
+      return;
+    }
     if (this.syncPromise) return this.syncPromise;
     const run = async () => {
       const locks = (
@@ -813,7 +829,7 @@ export class SyncEngine {
       const me = await this.api.me();
       const account = accountFromMe(me);
       const roleChanged = this.state.account?.role !== account.role;
-      await this.recordAccount(account);
+      await this.recordAccount(account, me.session_absolute_expires_at ?? null);
       this.pingActivity(manual);
       if (roleChanged && account.role === "read_only") {
         const held = await this.db!.outbox.count();
@@ -880,10 +896,8 @@ export class SyncEngine {
         });
         await this.metaSet("account", null);
       } else if (err instanceof SyncApiError && err.code === "sync_disabled") {
-        this.switchOn = false;
-        await this.metaSet("switchOn", false);
         this.setState({
-          phase: "off",
+          phase: "error",
           message: this.messageOrPending(syncErrorMessage(err, "SYNC_CONFIG")),
           progress: null,
         });
