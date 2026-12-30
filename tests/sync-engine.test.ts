@@ -704,7 +704,7 @@ describe("sync engine", () => {
       await engine.init(db);
       expect(await db.orders.get(1)).toBeUndefined();
       expect(await db.orders.get(9)).toBeDefined();
-      const image = await db.images.get("9");
+      const image = await db.images.get(9);
       expect(String(image)).toContain("data:image/jpeg;base64,");
       const hashes = (await db.syncMeta.get("imageHashes"))?.value as Record<
         string,
@@ -834,7 +834,7 @@ describe("sync engine", () => {
     expect(engine.getState().phase).toBe("error");
     expect(engine.getState().lastError?.code).toBe("SYNC_IMAGE");
     expect(engine.getState().lastError?.detail).toContain("image_hash_mismatch");
-    expect(await db.images.get("9")).toBeUndefined();
+    expect(await db.images.get(9)).toBeUndefined();
   });
 
 
@@ -975,6 +975,109 @@ describe("sync engine", () => {
     expect(payload._syncDirty).toBeUndefined();
     const row = (await db.buyers.get(9)) as unknown as Record<string, unknown>;
     expect(row._syncDirty).toBeUndefined();
+  });
+
+
+  it("edits while off after syncing are stamped and pushed on re-enable", async () => {
+    const server = new FakeServer();
+    const db = await freshDb();
+    await db.meta.put(META as never, "meta");
+    await db.orders.put({ id: 1, name: "Pesanan" } as never);
+    await db.buyers.put({ id: 1, name: "Customer" } as never);
+    await db.products.put({ id: 1, name: "Produk" } as never);
+    await db.invoices.put({ id: 1, invNo: 1 } as never);
+    await db.folders.put({ id: 1, name: "Folder" } as never);
+    const engine = new SyncEngine(server.fetch as typeof fetch);
+    await engine.init(db);
+    await engine.enable();
+    await engine.disable();
+    server.calls.length = 0;
+    await db.orders.update(1, { name: "Pesanan diubah" } as never);
+    await db.buyers.update(1, { name: "Customer diubah" } as never);
+    await db.products.update(1, { name: "Produk diubah" } as never);
+    await db.invoices.update(1, { invNo: 2 } as never);
+    await db.folders.update(1, { name: "Folder diubah" } as never);
+    await db.meta.update("meta", {
+      settings: { ...META.settings, name: "Toko Diubah" },
+    } as never);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(server.calls).toEqual([]);
+    expect(await db.outbox.count()).toBe(0);
+    for (const table of ["orders", "buyers", "products", "invoices", "folders"]) {
+      const row = (await db.table(table).get(1)) as Record<string, unknown>;
+      expect(typeof row._syncDirty).toBe("string");
+    }
+    await engine.enable();
+    expect((server.records.get("order:1")!.payload as Record<string, unknown>).name).toBe("Pesanan diubah");
+    expect((server.records.get("buyer:1")!.payload as Record<string, unknown>).name).toBe("Customer diubah");
+    expect((server.records.get("product:1")!.payload as Record<string, unknown>).name).toBe("Produk diubah");
+    expect((server.records.get("invoice:1")!.payload as Record<string, unknown>).invNo).toBe(2);
+    expect((server.records.get("folder:1")!.payload as Record<string, unknown>).name).toBe("Folder diubah");
+    expect(
+      ((server.records.get("settings:1")!.payload as Record<string, unknown>)
+        .settings as Record<string, unknown>).name,
+    ).toBe("Toko Diubah");
+    expect(await db.outbox.count()).toBe(0);
+  });
+
+  it("photo-only change while off after syncing stamps its owner", async () => {
+    const server = new FakeServer();
+    const db = await freshDb();
+    await db.meta.put(META as never, "meta");
+    await db.orders.put({ id: 1, name: "Pesanan" } as never);
+    const engine = new SyncEngine(server.fetch as typeof fetch);
+    await engine.init(db);
+    await engine.enable();
+    await engine.disable();
+    server.calls.length = 0;
+    await db.images.put(
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=",
+      1,
+    );
+    await new Promise((r) => setTimeout(r, 50));
+    expect(server.calls).toEqual([]);
+    expect(await db.outbox.count()).toBe(0);
+    const row = (await db.orders.get(1)) as unknown as Record<string, unknown>;
+    expect(typeof row._syncDirty).toBe("string");
+    await engine.enable();
+    expect(server.images.size).toBe(1);
+    expect(await db.outbox.count()).toBe(0);
+  });
+
+  it("never-synced device off: no stamps, no outbox, no api calls", async () => {
+    const server = new FakeServer();
+    const db = await freshDb();
+    await db.meta.put(META as never, "meta");
+    const engine = new SyncEngine(server.fetch as typeof fetch);
+    await engine.init(db);
+    await db.buyers.put({ id: 1, name: "Customer" } as never);
+    await db.products.put({ id: 1, name: "Produk" } as never);
+    await db.images.put("data:image/png;base64,AAAA", "prod-1");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(server.calls).toEqual([]);
+    expect(await db.outbox.count()).toBe(0);
+    const buyer = (await db.buyers.get(1)) as unknown as Record<string, unknown>;
+    const product = (await db.products.get(1)) as unknown as Record<string, unknown>;
+    expect(buyer._syncDirty).toBeUndefined();
+    expect(product._syncDirty).toBeUndefined();
+  });
+
+  it("read-only never stamps, even after syncing then switching off", async () => {
+    const server = new FakeServer();
+    server.role = "read_only";
+    const db = await freshDb();
+    await db.meta.put(META as never, "meta");
+    await db.syncMeta.put({ key: "initialDone", value: true });
+    const engine = new SyncEngine(server.fetch as typeof fetch);
+    await engine.init(db);
+    await engine.enable();
+    expect(engine.isReadOnly()).toBe(true);
+    await engine.disable();
+    await db.buyers.put({ id: 1, name: "Customer" } as never);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(await db.outbox.count()).toBe(0);
+    const buyer = (await db.buyers.get(1)) as unknown as Record<string, unknown>;
+    expect(buyer._syncDirty).toBeUndefined();
   });
 
   it("allocates a fresh id block before the counter reaches the block end", async () => {

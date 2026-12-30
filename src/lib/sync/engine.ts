@@ -485,8 +485,20 @@ export class SyncEngine {
       t.hook("updating", (mods, primKey, _obj, trans) => {
         const id = Number(primKey);
         if (id < 1) return;
+        if (Object.keys(mods).every((k) => k === "_syncDirty")) return;
         const stamp = this.stampDirty(mods as Record<string, unknown>);
-        this.defer(() => void this.enqueue(kind, id, false, null, stamp), trans);
+        this.defer(() => {
+          if (stamp) {
+            void t
+              .update(id, { _syncDirty: stamp } as never)
+              .catch((err: unknown) =>
+                this.reportFailure("SYNC_PUSH", "sync.stamp", err, {
+                  background: true,
+                }),
+              );
+          }
+          void this.enqueue(kind, id, false, null, stamp);
+        }, trans);
       });
       t.hook("deleting", (primKey, obj, trans) => {
         const id = Number(primKey);
@@ -518,30 +530,37 @@ export class SyncEngine {
       const after = obj as unknown as Record<string, unknown>;
       this.defer(() => this.onMetaChanged({}, after), trans);
     });
-    const imageChanged = (key: string | number) => {
+    const imageChanged = (key: string | number, record: boolean) => {
       delete this.imageHashes[String(key)];
       void this.metaSet("imageHashes", this.imageHashes).catch((err: unknown) =>
         this.reportFailure("SYNC_IMAGE", "sync.image.hash", err, { background: true }),
       );
       const owner = imageOwner(String(key));
-      if (owner) void this.enqueue(owner.kind, owner.id, false);
+      if (!owner || !record) return;
+      void this.stampOwnerDirty(owner).catch((err: unknown) =>
+        this.reportFailure("SYNC_IMAGE", "sync.image.stamp", err, { background: true }),
+      );
+      void this.enqueue(owner.kind, owner.id, false);
     };
-    db.images.hook("creating", (primKey, _obj, trans) =>
-      this.defer(() => imageChanged(primKey as string), trans),
-    );
-    db.images.hook("updating", (_mods, primKey, _obj, trans) =>
-      this.defer(() => imageChanged(primKey as string), trans),
-    );
-    db.images.hook("deleting", (primKey, _obj, trans) =>
-      this.defer(() => imageChanged(primKey as string), trans),
-    );
+    db.images.hook("creating", (primKey, _obj, trans) => {
+      const record = this.canStamp();
+      this.defer(() => imageChanged(primKey as string, record), trans);
+    });
+    db.images.hook("updating", (_mods, primKey, _obj, trans) => {
+      const record = this.canStamp();
+      this.defer(() => imageChanged(primKey as string, record), trans);
+    });
+    db.images.hook("deleting", (primKey, _obj, trans) => {
+      const record = this.canStamp();
+      this.defer(() => imageChanged(primKey as string, record), trans);
+    });
   }
 
   private onMetaChanged(
     before: Record<string, unknown>,
     after: Record<string, unknown>,
   ): void {
-    if (!this.switchOn || this.suppress > 0) return;
+    if (this.suppress > 0) return;
     const beforeSettings = (before.settings ?? {}) as Record<string, unknown>;
     const afterSettings: Record<string, unknown> = {
       ...beforeSettings,
@@ -562,24 +581,55 @@ export class SyncEngine {
       before._opsMode !== (after._opsMode ?? before._opsMode) ||
       before.logoData !== (after.logoData ?? before.logoData);
     if (shopChanged && !this.isReadOnly()) {
-      const stamp =
-        typeof after.settingsUpdatedAt === "string"
-          ? after.settingsUpdatedAt
-          : new Date().toISOString();
-      void this.enqueue("settings", 1, false, null, stamp);
+      if (this.switchOn) {
+        const stamp =
+          typeof after.settingsUpdatedAt === "string"
+            ? after.settingsUpdatedAt
+            : new Date().toISOString();
+        void this.enqueue("settings", 1, false, null, stamp);
+      } else if (this.everSynced && this.db) {
+        void this.db.meta
+          .update("meta", { settingsUpdatedAt: new Date().toISOString() } as never)
+          .catch((err: unknown) =>
+            this.reportFailure("SYNC_PUSH", "sync.settings.stamp", err, {
+              background: true,
+            }),
+          );
+      }
     }
     const prefsChanged = PREF_KEYS.some(
       (k) => beforeSettings[k] !== afterSettings[k],
     );
-    if (prefsChanged) this.schedulePrefsPush();
+    if (prefsChanged && this.switchOn) this.schedulePrefsPush();
+  }
+
+  // Dirty stamps continue while off once this device has synced.
+  private canStamp(): boolean {
+    return (
+      (this.switchOn || this.everSynced) &&
+      this.suppress === 0 &&
+      !this.isReadOnly()
+    );
   }
 
   // Marks a record dirty in the same write as the mutation itself.
   private stampDirty(target: Record<string, unknown>): string | undefined {
-    if (!this.canRecord()) return undefined;
+    if (!this.canStamp()) return undefined;
     const stamp = new Date().toISOString();
     target._syncDirty = stamp;
     return stamp;
+  }
+
+  // Marks a photo's owner dirty so reconcile queues it later.
+  private async stampOwnerDirty(owner: {
+    kind: SyncKind;
+    id: number;
+  }): Promise<void> {
+    if (!this.db || owner.kind === "settings") return;
+    const table = TABLE_FOR[owner.kind];
+    await this.db.table(table).update(owner.id, {
+      _syncDirty: new Date().toISOString(),
+    } as never);
   }
 
   // Re-queues mutations whose enqueue was lost, from dirty stamps.
@@ -1060,7 +1110,10 @@ export class SyncEngine {
   ): Promise<void> {
     const refs: Record<string, string> = {};
     const consider = async (refName: string, imageKey: string, inline: unknown) => {
-      const stored = (await this.db!.images.get(imageKey)) as string | undefined;
+      const stored = ((await this.db!.images.get(imageKey)) ??
+        (/^\d+$/.test(imageKey)
+          ? await this.db!.images.get(Number(imageKey))
+          : undefined)) as string | undefined;
       const dataUrl =
         stored ?? (typeof inline === "string" && inline.startsWith("data:") ? inline : "");
       if (!dataUrl) return;
@@ -1295,7 +1348,11 @@ export class SyncEngine {
             : String(id)
           : `pay-${id}-${refName.slice("proof:".length)}`;
       if (this.imageHashes[imageKey] === hash) continue;
-      const existing = await this.db!.images.get(imageKey);
+      const existing =
+        (await this.db!.images.get(imageKey)) ??
+        (/^\d+$/.test(imageKey)
+          ? await this.db!.images.get(Number(imageKey))
+          : undefined);
       if (existing) {
         const existingHash = await sha256Hex(
           await dataUrlToBlob(existing as string).arrayBuffer(),
@@ -1309,7 +1366,10 @@ export class SyncEngine {
       const dataUrl = await blobToDataUrl(
         await this.fetchImageBlob(download_url, hash),
       );
-      await this.db!.images.put(dataUrl as never, imageKey as never);
+      await this.db!.images.put(
+        dataUrl as never,
+        (/^\d+$/.test(imageKey) ? Number(imageKey) : imageKey) as never,
+      );
       this.imageHashes[imageKey] = hash;
     }
     await this.metaSet("imageHashes", this.imageHashes);
