@@ -20,16 +20,16 @@ describe("BottomNav unibody dome (v1.2.0)", () => {
   it("marks the active tab and reports tab selection", () => {
     const onSelectTab = vi.fn();
     render(<BottomNav activeTab="omzet" onSelectTab={onSelectTab} />);
-    expect(screen.getByRole("button", { name: "Omzet" }).className).toContain(
+    expect(screen.getByRole("button", { name: "Keuangan" }).className).toContain(
       "active",
     );
     fireEvent.click(screen.getByRole("button", { name: "Toko" }));
     expect(onSelectTab).toHaveBeenCalledWith("toko");
   });
 
-  it("keeps Setting rail-only and shows Beranda/Toko/Invoice/Omzet", () => {
+  it("keeps Setting rail-only and shows Beranda/Toko/Invoice/Keuangan", () => {
     render(<BottomNav activeTab="beranda" onSelectTab={() => {}} />);
-    for (const label of ["Beranda", "Toko", "Invoice", "Omzet"]) {
+    for (const label of ["Beranda", "Toko", "Invoice", "Keuangan"]) {
       expect(screen.getByRole("button", { name: label })).toBeTruthy();
     }
     expect(

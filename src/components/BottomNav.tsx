@@ -11,7 +11,7 @@ const tabs: { id: TabId; label: string; icon: IconName }[] = [
   { id: "beranda", label: "Beranda", icon: "home" },
   { id: "toko", label: "Toko", icon: "store" },
   { id: "invoice", label: "Invoice", icon: "invoice" },
-  { id: "omzet", label: "Omzet", icon: "chart" },
+  { id: "omzet", label: "Keuangan", icon: "chart" },
 ];
 const settingTab: { id: TabId; label: string; icon: IconName } = {
   id: "setting",

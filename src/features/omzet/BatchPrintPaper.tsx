@@ -103,7 +103,7 @@ function ChipsBlock({ bd }: { bd: BatchAggregate }) {
           label="Total ¥ / Modal"
           value={`¥${bd.tJPY.toLocaleString("id-ID")} / ${rp(bd.tModal)}`}
         />
-        <PaperChip label="Net Profit" value={rp(bd.tNet)} tone="net" />
+        <PaperChip label="Omzet" value={rp(bd.tNet)} tone="net" />
         <PaperChip label="Profit Kurs" value={rp(bd.tPK)} tone="kurs" />
         {bd.tOngkir > 0 ? <PaperChip label="Ongkir JP-ID" value={`+${rp(bd.tOngkir)}`} /> : null}
         {bd.tDiskon > 0 ? <PaperChip label="Diskon" value={`−${rp(bd.tDiskon)}`} /> : null}

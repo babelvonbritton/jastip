@@ -588,9 +588,30 @@ export default function InvoicesScreen({
             ) : null}
 
             {showFolderGrid ? (
+              sortedFolders.length === 0 ? (
+                <button data-mutation
+                  type="button"
+                  onClick={() => {
+                    setNewFolderName("");
+                    setCreateFolderOpen(true);
+                  }}
+                  className="mt-3 flex min-h-12 w-full items-center gap-2.5 rounded-xl border border-dashed border-line bg-cream px-3.5 text-left text-sm font-extrabold text-muted shadow-sm motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.99]"
+                >
+                  <AppIcon name="plus" size={20} />
+                  Buat Folder
+                  <span className="ml-auto text-xs font-semibold">Kelompokkan invoice</span>
+                </button>
+              ) : (
               <div className="mt-3 grid grid-cols-2 gap-2.5">
                 {sortedFolders.map((folder) => {
-                  const count = sorted.filter((iv) => iv.folderId === folder.id).length;
+                  const folderInvs = sorted.filter((iv) => iv.folderId === folder.id);
+                  const folderDue = folderInvs.reduce(
+                    (sum, iv) => sum + Math.max(0, invoiceTotals(iv, itemsFor(iv), kursJual).due),
+                    0,
+                  );
+                  const unpaid = folderInvs.filter(
+                    (iv) => invoiceTotals(iv, itemsFor(iv), kursJual).due > 0,
+                  ).length;
                   return (
                     <div
                       key={folder.id}
@@ -600,13 +621,21 @@ export default function InvoicesScreen({
                       onKeyDown={(e) => {
                         if (e.key === "Enter") setCurrentFolderId(folder.id);
                       }}
-                      className="relative cursor-pointer rounded-xl border border-line bg-cream p-3 shadow-sm motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.99]"
+                      className="relative flex min-h-[88px] cursor-pointer flex-col rounded-xl border border-line bg-cream p-3.5 shadow-sm motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.99]"
                     >
-                      <AppIcon name="folder" size={26} className="text-amber-brand" />
-                      <p className="mt-1.5 truncate pr-5 text-sm font-extrabold text-ink">
-                        {folder.name}
+                      <p className="flex items-center gap-2 truncate pr-6 text-[15px] font-extrabold text-maroon-deep">
+                        <AppIcon name="folder" size={18} className="shrink-0 text-amber-brand" />
+                        <span className="truncate">{folder.name}</span>
                       </p>
-                      <p className="mt-0.5 text-[11px] text-muted">{count} invoice</p>
+                      <p className="mt-0.5 text-xs font-semibold text-muted">
+                        {folderInvs.length} invoice · {unpaid > 0 ? `${unpaid} belum lunas` : "semua lunas"}
+                      </p>
+                      <p className="mt-auto pt-1 text-xs text-muted">
+                        Sisa{" "}
+                        <strong className={folderDue > 0 ? "text-sm text-maroon" : "text-sm text-green-brand"}>
+                          {rp(folderDue)}
+                        </strong>
+                      </p>
                       <button data-mutation
                         type="button"
                         aria-label={`Opsi folder ${folder.name}`}
@@ -614,7 +643,7 @@ export default function InvoicesScreen({
                           e.stopPropagation();
                           setFolderMenu(folder);
                         }}
-                        className="absolute right-1.5 top-1.5 inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+                        className="absolute right-0.5 top-0.5 inline-flex h-11 w-11 items-center justify-center rounded-lg text-muted motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
                       >
                         <AppIcon name="moreVertical" size={16} />
                       </button>
@@ -627,12 +656,13 @@ export default function InvoicesScreen({
                     setNewFolderName("");
                     setCreateFolderOpen(true);
                   }}
-                  className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line bg-cream p-3 text-muted shadow-sm motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.99]"
+                  className="flex min-h-[88px] flex-col items-center justify-center gap-0.5 rounded-xl border border-dashed border-line bg-transparent p-3 text-muted motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.99]"
                 >
                   <AppIcon name="plus" size={22} />
-                  <span className="mt-1.5 text-sm font-extrabold">Buat Folder</span>
+                  <span className="text-sm font-extrabold">Buat Folder</span>
                 </button>
               </div>
+              )
             ) : null}
 
             {shown.length === 0 ? (
@@ -662,6 +692,8 @@ export default function InvoicesScreen({
                       totals={t}
                       orders={items}
                       checked={checked.has(inv.id)}
+                      folderName={folders.find((f) => f.id === inv.folderId)?.name ?? null}
+                      foldersExist={folders.length > 0}
                       onToggleCheck={() => toggleCheck(inv.id)}
                       onView={() => setConfirmId(inv.id)}
                       onEdit={() => onEdit({ mode: "edit", invoice: inv })}

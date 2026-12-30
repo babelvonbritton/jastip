@@ -317,8 +317,8 @@ describe("Omzet view tabs", () => {
       ],
     };
     render(<OmzetScreen data={omzetData} store={store} onRefresh={async () => omzetData} onOpenTrash={noop} />);
-    const viewTabs = screen.getAllByRole("tab", { name: /Profit|Operasional|Mutasi/ });
-    expect(viewTabs.map((t) => t.textContent)).toEqual(["Profit", "Operasional", "Mutasi"]);
+    const viewTabs = screen.getAllByRole("tab", { name: /Omzet|Operasional|Mutasi/ });
+    expect(viewTabs.map((t) => t.textContent)).toEqual(["Omzet", "Operasional", "Mutasi"]);
     for (const tab of viewTabs) expect(tab.querySelector("svg")).not.toBeNull();
 
     for (const tab of screen.getAllByRole("tab", { name: /Invoice Ini|Per Batch|Per Bulan|Semua/ })) {

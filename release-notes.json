@@ -53,5 +53,6 @@
   "1.8.12": "Header preview invoice kini satu baris rapi: Kembali di kiri dan satu tombol Cetak / Bagikan di kanan yang membuka pilihan Cetak/PDF, PNG, JPG, dan Salin WA.",
   "1.8.13": "Perubahan saat sinkronisasi dimatikan sesudah pernah tersinkron kini tetap tercatat dan terkirim saat sinkronisasi diaktifkan lagi, termasuk customer, produk, invoice, folder, pengaturan, dan foto.",
   "1.8.14": "Gangguan server sesaat tidak lagi mematikan sinkronisasi, dan banner mengingatkan untuk login ulang sebelum atau sesudah sesi 90 hari berakhir.",
-  "1.8.15": "Banner pengingat login ulang kini satu bar ringkas di bawah bar backup, dengan teks berjalan dan tombol Login ulang di kanan."
+  "1.8.15": "Banner pengingat login ulang kini satu bar ringkas di bawah bar backup, dengan teks berjalan dan tombol Login ulang di kanan.",
+  "1.8.16": "Kartu invoice kini menonjolkan sisa tagihan dengan aksi utama Lihat Invoice dan menu aksi lain, folder menampilkan jumlah serta total sisa, dan menu Omzet menjadi Keuangan dengan tab Omzet, Operasional, dan Mutasi."
 }

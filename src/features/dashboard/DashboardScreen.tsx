@@ -426,7 +426,7 @@ export default function DashboardScreen({
               {rpCompact(stats.monthOmzet)}
             </span>
             <span className="mt-0.5 block text-xs capitalize text-muted">
-              Omzet {stats.monthLabel}
+              Total Tagihan {stats.monthLabel}
             </span>
           </button>
           <button type="button" onClick={onOpenOmzet} className={cardBtn}>
@@ -434,7 +434,7 @@ export default function DashboardScreen({
               {rpCompact(stats.monthProfit)}
             </span>
             <span className="mt-0.5 block text-xs capitalize text-muted">
-              Profit {stats.monthLabel}
+              Omzet {stats.monthLabel}
             </span>
           </button>
         </div>

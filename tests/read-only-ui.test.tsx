@@ -72,7 +72,7 @@ describe("BottomNav without FAB (read-only)", () => {
     expect(container.querySelector("nav.bottom-nav")?.className).toContain("no-fab");
     const items = [...container.querySelectorAll("nav.bottom-nav .nav-item")];
     expect(items.map((el) => el.textContent)).toEqual([
-      "Beranda", "Toko", "Invoice", "Omzet", "Setting",
+      "Beranda", "Toko", "Invoice", "Keuangan", "Setting",
     ]);
   });
 });

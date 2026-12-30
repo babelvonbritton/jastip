@@ -615,7 +615,7 @@ export default function SettingsView({
 
         <Section title="Arsip" icon="archive">
           <p className="text-sm leading-relaxed text-ink2">
-            Pesanan terarsip tidak muncul di daftar aktif. Invoice, profit, dan
+            Pesanan terarsip tidak muncul di daftar aktif. Invoice, keuangan, dan
             customer tetap utuh, dan arsip bisa dikembalikan kapan saja.
           </p>
           <p className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-amber-pale px-2 py-1 text-xs font-bold text-maroon-deep">

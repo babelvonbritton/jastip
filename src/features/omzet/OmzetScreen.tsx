@@ -264,9 +264,9 @@ export default function OmzetScreen({
     <section id="modul-omzet" aria-labelledby="judul-omzet" className="scroll-mt-28">
       <header className="sticky top-0 z-40 -mx-4 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur-sm">
         <h1 id="judul-omzet" className="font-serif text-lg font-bold leading-6 text-maroon-deep">
-          Omzet
+          Keuangan
         </h1>
-        <p className="text-xs leading-4 text-muted">Profit &amp; Operasional</p>
+        <p className="text-xs leading-4 text-muted">Omzet, Operasional &amp; Mutasi</p>
       </header>
       <BackupBar
         store={store}
@@ -279,10 +279,10 @@ export default function OmzetScreen({
         onOpenTrash={onOpenTrash}
       />
       <SessionBanner />
-      <div className={`mt-3 ${tabTrackCls}`} role="tablist" aria-label="Tampilan omzet">
+      <div className={`mt-3 ${tabTrackCls}`} role="tablist" aria-label="Tampilan keuangan">
         {(
           [
-            { value: "profit", label: "Profit", icon: "trending" as IconName },
+            { value: "profit", label: "Omzet", icon: "trending" as IconName },
             { value: "ops", label: "Operasional", icon: "layers" as IconName },
             { value: "mutation", label: "Mutasi", icon: "currency" as IconName },
           ] as const
@@ -391,7 +391,7 @@ function ProfitView({
 
   return (
     <div>
-      <div className={subtabTrackCls} role="tablist" aria-label="Jenis profit">
+      <div className={subtabTrackCls} role="tablist" aria-label="Jenis omzet">
         {subtabs.map((t) => (
           <button
             key={t.value}
@@ -521,9 +521,9 @@ function CurrentProfit({
       <div className={chipsGridCls}>
         <Chip label="Total ¥" value={`¥${p.tJPY.toLocaleString("id-ID")}`} />
         <Chip label="Profit Kurs" value={rp(p.tPK)} sub={`Kurs jual Rp${kursJual}`} tone="kurs" />
-        <Chip label="Net Profit" value={rp(p.net)} tone="net" />
+        <Chip label="Omzet" value={rp(p.net)} tone="net" />
       </div>
-      <ProfitBox rows={breakdown} totalLabel="Net Profit" totalValue={rp(p.net)} />
+      <ProfitBox rows={breakdown} totalLabel="Omzet" totalValue={rp(p.net)} />
       <Card className="mt-3">
         <div className="mb-2 text-sm font-bold text-maroon-deep">Detail per Item</div>
         <Ptbl head={["Kode", "¥ / KB", "Jual", "Modal", "Profit Kurs"]} widths={[170, 150, 120, 120, 120]} moneyFrom={2}>
@@ -793,7 +793,7 @@ function BatchProfit({
   return (
     <div>
       <div className={`mb-3 ${chipsGridCls}`}>
-        <Chip label="Total Net Profit" value={rp(gNet)} tone="net" />
+        <Chip label="Total Omzet" value={rp(gNet)} tone="net" />
       </div>
       {batchKeys.slice(0, shown).map((bk) => {
         const bd = byBatch[bk];
@@ -897,7 +897,7 @@ function BatchProfit({
                     label="Total ¥ / Modal"
                     value={`¥${bd.tJPY.toLocaleString("id-ID")} / ${rp(bd.tModal)}`}
                   />
-                  <Chip label="Net Profit" value={rp(bd.tNet)} tone="net" />
+                  <Chip label="Omzet" value={rp(bd.tNet)} tone="net" />
                   <Chip label="Profit Kurs" value={rp(bd.tPK)} tone="kurs" />
                   {bd.tOngkir > 0 ? <Chip label="Ongkir JP-ID" value={`+${rp(bd.tOngkir)}`} /> : null}
                   {bd.tDiskon > 0 ? <Chip label="Diskon" value={`−${rp(bd.tDiskon)}`} /> : null}
@@ -1050,7 +1050,7 @@ function MonthlyProfit({
             <div className={`mb-2 ${chipsGridCls}`}>
               <Chip label="Total ¥" value={`¥${md.tJPY.toLocaleString("id-ID")}`} />
               <Chip label="Profit Kurs" value={rp(md.tPK)} tone="kurs" />
-              <Chip label="Net Profit" value={rp(md.tNet)} tone="net" />
+              <Chip label="Omzet" value={rp(md.tNet)} tone="net" />
             </div>
             <div className="mb-1 text-[11px] font-extrabold uppercase tracking-wide text-muted">
               {md.batches.length} Batch Bulan Ini
@@ -1144,13 +1144,13 @@ function AllProfit({
       <div className={chipsGridCls}>
         <Chip label="Total ¥" value={`¥${gJPY.toLocaleString("id-ID")}`} />
         <Chip label="Profit Kurs" value={rp(gPK)} tone="kurs" />
-        <Chip label="Net Profit" value={rp(gNet)} tone="net" />
+        <Chip label="Omzet" value={rp(gNet)} tone="net" />
       </div>
-      <ProfitBox rows={[]} totalLabel="Total Net Profit" totalValue={rp(gNet)} />
+      <ProfitBox rows={[]} totalLabel="Total Omzet" totalValue={rp(gNet)} />
       <Card className="mt-3">
         <div className="mb-1 text-sm font-bold text-maroon-deep">Semua Invoice</div>
         {pager}
-        <Ptbl head={["No", "Customer", "Tgl", "Profit Kurs", "Net Profit"]} widths={[84, 150, 100, 120, 120]} moneyFrom={3}>
+        <Ptbl head={["No", "Customer", "Tgl", "Profit Kurs", "Omzet"]} widths={[84, 150, 100, 120, 120]} moneyFrom={3}>
           {pageInvs.map((inv) => {
             const p = profitById.get(inv.id);
             return (
