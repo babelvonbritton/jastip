@@ -602,7 +602,7 @@ export function createApp(deps: Deps): {
         sql: deps.sql,
         fetchImpl,
         now: now(),
-        user: { email: "", role: "read_only", displayName: null, chipName: null, avatarUrl: null },
+        user: { email: "", role: "read_only", displayName: null, chipName: null, avatarUrl: null, sessionAbsoluteExpiresAt: "" },
         params,
       };
       const clientIp =
