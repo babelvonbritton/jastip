@@ -48,7 +48,11 @@ function MarqueeLine({
     if (!probe) return;
     const range = document.createRange();
     range.selectNodeContents(probe);
-    setOverflow(range.getBoundingClientRect().width > outer.clientWidth + 1);
+    const width =
+      typeof range.getBoundingClientRect === "function"
+        ? range.getBoundingClientRect().width
+        : probe.scrollWidth;
+    setOverflow(width > outer.clientWidth + 1);
   }, []);
 
   useLayoutEffect(() => {
