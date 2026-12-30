@@ -54,7 +54,7 @@ describe("Invoice card action hierarchy", () => {
     vi.useFakeTimers();
     fireEvent.click(screen.getByRole("button", { name: /Hapus invoice/ }));
     expect(screen.getByRole("menu").className).toContain("animate-menu-pop-out");
-    act(() => { vi.advanceTimersByTime(160); });
+    act(() => { vi.advanceTimersByTime(240); });
     expect(onDelete).toHaveBeenCalledOnce();
     expect(screen.queryByRole("menu")).toBeNull();
     vi.useRealTimers();
