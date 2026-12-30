@@ -1,4 +1,4 @@
 {
-  "version": "1.8.14",
-  "notes": "Gangguan server sesaat tidak lagi mematikan sinkronisasi, dan banner mengingatkan untuk login ulang sebelum atau sesudah sesi 90 hari berakhir."
+  "version": "1.8.15",
+  "notes": "Banner pengingat login ulang kini satu bar ringkas di bawah bar backup, dengan teks berjalan dan tombol Login ulang di kanan."
 }
