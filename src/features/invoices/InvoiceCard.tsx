@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FadeMarquee } from "@/components/FadeMarquee";
 import { rp } from "@/lib/orders/money";
 import { AppIcon } from "@/components/icons";
@@ -10,7 +10,7 @@ import type { InvoiceTotals } from "@/lib/invoices/totals";
 const btn =
   "inline-flex min-h-12 items-center justify-center gap-1.5 rounded-[10px] px-3 text-sm font-extrabold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]";
 const menuBtn =
-  "flex min-h-12 w-full items-center gap-2.5 px-3.5 text-left text-sm font-semibold text-ink2 motion-safe:transition-colors hover:bg-amber-pale";
+  "flex min-h-12 w-full items-center gap-2.5 px-3.5 text-left text-sm font-semibold text-ink2 motion-safe:animate-menu-item-in motion-safe:transition-all motion-safe:duration-150 hover:bg-amber-pale hover:pl-4 active:bg-amber-pale active:scale-[0.99]";
 
 // Kartu invoice: sisa sebagai angka utama, aksi utama berlabel, aksi lain di menu.
 export default function InvoiceCard({
@@ -43,11 +43,49 @@ export default function InvoiceCard({
   onFolderMenu: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuClosing, setMenuClosing] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [menuUp, setMenuUp] = useState(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+  }, []);
+  // Menu menutup dengan animasi sebelum aksi dijalankan.
+  const pendingAction = useRef<(() => void) | undefined>(undefined);
+  const finishClose = () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    setMenuOpen(false);
+    setMenuClosing(false);
+    pendingAction.current?.();
+    pendingAction.current = undefined;
+  };
+  const closeMenu = (action?: () => void) => {
+    if (menuClosing) return;
+    pendingAction.current = action;
+    setMenuClosing(true);
+    closeTimer.current = setTimeout(finishClose, 220);
+  };
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!menuRef.current?.contains(t) && !triggerRef.current?.contains(t)) closeMenu();
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeMenu(); };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menuOpen, menuClosing]);
   const lunas = totals.due <= 0;
   const showStatus = orders.length > 0;
   const statusInMainRow = showStatus && !totals.hasOngkir;
   return (
-    <article id={`ivi-${inv.id}`} className="rounded-xl border border-line bg-cream p-3 shadow-sm">
+    <article id={`ivi-${inv.id}`} className={`relative rounded-xl border border-line bg-cream p-3 shadow-sm ${menuOpen ? "z-30" : ""}`}>
       <div className="flex items-start gap-1">
         <button
           type="button"
@@ -120,7 +158,7 @@ export default function InvoiceCard({
         </span>
       </div>
 
-      <div className="mt-2.5 flex gap-2">
+      <div className="relative mt-2.5 flex gap-2">
         <button
           type="button"
           aria-label={`Lihat invoice #INV${inv.invNo}`}
@@ -144,25 +182,40 @@ export default function InvoiceCard({
           </button>
         ) : null}
         <button data-mutation
+          ref={triggerRef}
           type="button"
           aria-label={`Aksi lain invoice #INV${inv.invNo}`}
+          aria-haspopup="menu"
           aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((v) => !v)}
-          className={`${btn} w-12 shrink-0 bg-paper px-0 text-ink2 ring-1 ring-line hover:bg-amber-pale`}
+          onClick={() => {
+            if (menuOpen) return closeMenu();
+            const r = triggerRef.current?.getBoundingClientRect();
+            setMenuUp(!!r && window.innerHeight - r.bottom < 210);
+            setMenuOpen(true);
+          }}
+          className={`${btn} w-12 shrink-0 px-0 ring-1 motion-safe:active:scale-90 ${
+            menuOpen
+              ? "bg-amber-pale text-maroon ring-amber-brand shadow-[0_0_0_3px_var(--color-amber-pale)]"
+              : "bg-paper text-ink2 ring-line hover:bg-amber-pale hover:text-maroon"
+          }`}
         >
-          <AppIcon name="moreVertical" size={18} />
+          <span className={`inline-flex motion-safe:transition-transform motion-safe:duration-200 ${menuOpen ? "rotate-90" : ""}`}>
+            <AppIcon name="moreVertical" size={18} />
+          </span>
         </button>
-      </div>
-
       {menuOpen ? (
-        <div className="mt-2 overflow-hidden rounded-[10px] border border-line bg-cream">
+        <div
+          ref={menuRef}
+          role="menu"
+          onAnimationEnd={(e) => { if (menuClosing && e.target === e.currentTarget) finishClose(); }}
+          className={`absolute right-0 z-20 w-60 ${menuUp ? "bottom-full mb-2 origin-bottom-right" : "top-full mt-2 origin-top-right"} overflow-hidden rounded-xl border border-line bg-cream shadow-xl ring-1 ring-black/5 ${
+            menuClosing ? "motion-safe:animate-menu-pop-out" : "motion-safe:animate-menu-pop-in"
+          }`}
+        >
           <button data-mutation
             type="button"
             aria-label={`Edit invoice #INV${inv.invNo}`}
-            onClick={() => {
-              setMenuOpen(false);
-              onEdit();
-            }}
+            onClick={() => closeMenu(onEdit)}
             className={menuBtn}
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16" aria-hidden="true">
@@ -173,10 +226,8 @@ export default function InvoiceCard({
           <button data-mutation
             type="button"
             aria-label={`Opsi folder invoice #INV${inv.invNo}`}
-            onClick={() => {
-              setMenuOpen(false);
-              onFolderMenu();
-            }}
+            onClick={() => closeMenu(onFolderMenu)}
+            style={{ animationDelay: "35ms" }}
             className={`${menuBtn} border-t border-line`}
           >
             <AppIcon name="folder" size={16} className="text-amber-brand" />
@@ -185,11 +236,9 @@ export default function InvoiceCard({
           <button data-mutation
             type="button"
             aria-label={`Hapus invoice #INV${inv.invNo}`}
-            onClick={() => {
-              setMenuOpen(false);
-              onDelete();
-            }}
-            className={`${menuBtn} border-t border-line text-red-600`}
+            onClick={() => closeMenu(onDelete)}
+            style={{ animationDelay: "70ms" }}
+            className={`${menuBtn} border-t border-line text-red-600 hover:bg-red-50 active:bg-red-50`}
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="15" height="15" aria-hidden="true">
               <polyline points="3 6 5 6 21 6" />
@@ -199,6 +248,7 @@ export default function InvoiceCard({
           </button>
         </div>
       ) : null}
+      </div>
 
       {totals.hasOngkir ? (
         <div className="mt-2 flex gap-2">

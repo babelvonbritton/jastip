@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import InvoiceCard from "@/features/invoices/InvoiceCard";
 import { invoiceTotals } from "@/lib/invoices/totals";
@@ -45,10 +45,18 @@ describe("Invoice card action hierarchy", () => {
     expect(screen.getByRole("button", { name: "Ubah Status" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Bayar Ongkir" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Hapus invoice/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Aksi lain invoice/ }));
+    const trigger = screen.getByRole("button", { name: /Aksi lain invoice/ });
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("menu").className).toContain("animate-menu-pop-in");
     expect(screen.getByRole("button", { name: /Edit invoice/ }).textContent).toContain("Edit Invoice");
     expect(screen.getByRole("button", { name: /Opsi folder invoice/ }).textContent).toContain("Pindah ke Folder");
+    vi.useFakeTimers();
     fireEvent.click(screen.getByRole("button", { name: /Hapus invoice/ }));
+    expect(screen.getByRole("menu").className).toContain("animate-menu-pop-out");
+    act(() => { vi.advanceTimersByTime(160); });
     expect(onDelete).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("menu")).toBeNull();
+    vi.useRealTimers();
   });
 });

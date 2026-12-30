@@ -580,7 +580,7 @@ export default function InvoicesScreen({
                   type="button"
                   aria-label={`Opsi folder ${currentFolder?.name ?? ""}`}
                   onClick={() => currentFolder && setFolderMenu(currentFolder)}
-                  className="inline-flex min-h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+                  className="inline-flex min-h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted motion-safe:transition-all motion-safe:duration-150 hover:bg-amber-pale hover:text-maroon motion-safe:active:scale-90 active:bg-amber-pale"
                 >
                   <AppIcon name="moreVertical" size={16} />
                 </button>
@@ -643,7 +643,7 @@ export default function InvoicesScreen({
                           e.stopPropagation();
                           setFolderMenu(folder);
                         }}
-                        className="absolute right-0.5 top-0.5 inline-flex h-11 w-11 items-center justify-center rounded-lg text-muted motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+                        className="absolute right-0.5 top-0.5 inline-flex h-11 w-11 items-center justify-center rounded-lg text-muted motion-safe:transition-all motion-safe:duration-150 hover:bg-amber-pale hover:text-maroon motion-safe:active:scale-90 active:bg-amber-pale"
                       >
                         <AppIcon name="moreVertical" size={16} />
                       </button>
