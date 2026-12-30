@@ -1,4 +1,4 @@
 {
-  "version": "1.8.16",
-  "notes": "Kartu invoice kini menonjolkan sisa tagihan dengan aksi utama Lihat Invoice dan menu aksi lain, folder menampilkan jumlah serta total sisa, dan menu Omzet menjadi Keuangan dengan tab Omzet, Operasional, dan Mutasi."
+  "version": "1.8.17",
+  "notes": "Menu aksi lain pada kartu invoice kini membuka dengan animasi meluncur dan sorotan sentuh, tanpa menggeser daftar di bawahnya."
 }
