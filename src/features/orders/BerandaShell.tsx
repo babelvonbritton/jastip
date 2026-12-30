@@ -15,7 +15,6 @@ import type { ActivityEntry } from "@/lib/activity";
 import { applyDarkMode } from "@/lib/settings";
 import BottomNav, { type TabId } from "@/components/BottomNav";
 import AppUpdateProvider from "@/components/AppUpdateProvider";
-import SessionBanner from "@/components/SessionBanner";
 import { MarqueeProvider } from "@/components/FadeMarquee";
 import ToastHost from "@/components/ToastHost";
 import BuyerModal, { type BuyerFormState } from "@/features/buyers/BuyerModal";
@@ -230,7 +229,6 @@ export default function BerandaShell() {
           </span>
         </div>
       ) : null}
-      <SessionBanner />
       <div className={activeTab === "beranda" && !calcOpen && !trashOpen && !archiveOpen && !activityOpen ? "animate-screen-enter" : "hidden"}>
         {data ? (
           <DashboardScreen

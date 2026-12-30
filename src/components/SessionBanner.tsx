@@ -1,6 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { syncEngine } from "@/lib/sync/engine";
 import type { SyncState } from "@/lib/sync/types";
 import { useSyncState } from "@/lib/sync/useSyncState";
@@ -20,6 +25,68 @@ export function sessionBannerKind(
   const expiry = Date.parse(state.sessionAbsoluteExpiresAt);
   if (Number.isNaN(expiry)) return null;
   return expiry > now && expiry - now <= WARN_WITHIN_MS ? "warning" : null;
+}
+
+// One running-text line; static unless it overflows or alwaysRun is set.
+function MarqueeLine({
+  text,
+  className,
+  alwaysRun = false,
+}: {
+  text: string;
+  className: string;
+  alwaysRun?: boolean;
+}) {
+  const outerRef = useRef<HTMLDivElement | null>(null);
+  const [overflow, setOverflow] = useState(false);
+  const [paused, setPaused] = useState(false);
+
+  const measure = useCallback(() => {
+    const outer = outerRef.current;
+    if (!outer) return;
+    const probe = outer.querySelector<HTMLElement>("[data-sb-probe]");
+    if (!probe) return;
+    const range = document.createRange();
+    range.selectNodeContents(probe);
+    setOverflow(range.getBoundingClientRect().width > outer.clientWidth + 1);
+  }, []);
+
+  useLayoutEffect(() => {
+    measure();
+    const outer = outerRef.current;
+    if (!outer || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(outer);
+    return () => ro.disconnect();
+  }, [measure, text]);
+
+  const running = alwaysRun || overflow;
+  return (
+    <div
+      ref={outerRef}
+      title={running ? "Ketuk untuk jeda" : undefined}
+      onClick={running ? () => setPaused((p) => !p) : undefined}
+      className={`sb-marquee ${className}${running ? " sb-running" : ""}${
+        paused ? " sb-paused" : ""
+      }`}
+    >
+      {running ? (
+        <span
+          className="sb-track"
+          style={{
+            animationDuration: `${Math.max(9, text.length * 0.3).toFixed(1)}s`,
+          }}
+        >
+          <span data-sb-probe>{text}</span>
+          <span aria-hidden="true">{text}</span>
+        </span>
+      ) : (
+        <span data-sb-probe className="sb-static">
+          {text}
+        </span>
+      )}
+    </div>
+  );
 }
 
 export default function SessionBanner() {
@@ -47,54 +114,59 @@ export default function SessionBanner() {
       )
     : 0;
 
+  const title =
+    kind === "expired"
+      ? "Sesi berakhir, perlu login ulang"
+      : "Sesi segera berakhir";
+  const caption =
+    kind === "expired"
+      ? `Login berakhir otomatis setelah 90 hari. Data tetap aman di perangkat ini${state.queueCount > 0 ? `, ${state.queueCount} perubahan tertahan akan terkirim setelah login` : ""}.`
+      : `Login berakhir otomatis dalam ${daysLeft} hari (batas 90 hari). Login ulang untuk memperpanjang.`;
+
   return (
     <div
       role="status"
       data-testid="session-banner"
-      className="mx-4 mt-2 rounded-xl border border-amber-brand bg-amber-pale p-3"
+      className="mx-4 mt-2 flex min-h-[54px] items-center gap-[9px] rounded-xl border border-amber-brand bg-amber-pale px-2.5 py-2"
     >
-      <div className="flex items-start gap-2.5">
-        <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-maroon text-white">
-          <AppIcon name="cloud" size={15} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-bold leading-5 text-maroon-deep">
-            {kind === "expired"
-              ? "Sesi berakhir, perlu login ulang"
-              : "Sesi segera berakhir"}
-          </p>
-          <p className="mt-0.5 text-xs leading-relaxed text-ink2">
-            {kind === "expired"
-              ? `Login berakhir otomatis setelah 90 hari. Data tetap aman di perangkat ini${state.queueCount > 0 ? `, ${state.queueCount} perubahan tertahan akan terkirim setelah login` : ""}.`
-              : `Login berakhir otomatis dalam ${daysLeft} hari (batas 90 hari). Login ulang untuk memperpanjang.`}
-          </p>
-        </div>
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-maroon text-white">
+        <AppIcon name="cloud" size={15} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <MarqueeLine
+          text={title}
+          className="text-[13px] font-extrabold leading-[1.25] text-maroon-deep"
+        />
+        <MarqueeLine
+          text={caption}
+          alwaysRun
+          className="text-[11.5px] leading-[1.35] text-ink2"
+        />
       </div>
-      <div className="mt-2.5 flex gap-2">
+      <button
+        type="button"
+        onClick={() => syncEngine.login()}
+        className="inline-flex min-h-9 shrink-0 items-center justify-center rounded-[10px] bg-maroon px-3 py-1.5 text-xs font-bold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+      >
+        Login ulang
+      </button>
+      {kind === "warning" ? (
         <button
           type="button"
-          onClick={() => syncEngine.login()}
-          className="inline-flex min-h-10 flex-1 items-center justify-center rounded-lg bg-maroon px-4 py-2 text-sm font-bold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+          aria-label="Nanti"
+          onClick={() => {
+            setDismissed(dismissStamp);
+            try {
+              localStorage.setItem(DISMISS_KEY, dismissStamp);
+            } catch {
+              // Dismissal simply will not persist.
+            }
+          }}
+          className="shrink-0 p-1 leading-none text-amber-brand"
         >
-          Login ulang
+          <AppIcon name="close" size={15} />
         </button>
-        {kind === "warning" ? (
-          <button
-            type="button"
-            onClick={() => {
-              setDismissed(dismissStamp);
-              try {
-                localStorage.setItem(DISMISS_KEY, dismissStamp);
-              } catch {
-                // Dismissal simply will not persist.
-              }
-            }}
-            className="inline-flex min-h-10 flex-1 items-center justify-center rounded-lg bg-cream px-4 py-2 text-sm font-bold text-ink2 ring-1 ring-line motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
-          >
-            Nanti
-          </button>
-        ) : null}
-      </div>
+      ) : null}
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import BackupBar, { downloadBlob } from "@/components/BackupBar";
+import SessionBanner from "@/components/SessionBanner";
 import EmptyState from "@/components/EmptyState";
 import Modal from "@/components/Modal";
 import ModalPicker from "@/components/ModalPicker";
@@ -331,6 +332,7 @@ export default function OrdersScreen({
         onRefresh={onRefresh}
         onOpenTrash={onOpenTrash}
       />
+      <SessionBanner />
 
       <div className="mt-3 flex gap-2" role="tablist" aria-label="Tampilan utama">
         {(

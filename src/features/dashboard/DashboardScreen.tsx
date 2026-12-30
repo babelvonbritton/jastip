@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import BackupBar from "@/components/BackupBar";
+import SessionBanner from "@/components/SessionBanner";
 import { AppIcon } from "@/components/icons";
 import { ScrollHint, useScrollEdges } from "@/components/ScrollHint";
 import { relativeTimeId, type ActivityEntry } from "@/lib/activity";
@@ -252,6 +253,7 @@ export default function DashboardScreen({
           onRefresh={onRefresh}
           onOpenTrash={onOpenTrash}
         />
+        <SessionBanner />
 
         <h2 className={sectionTitle}>Perlu perhatian</h2>
         <div data-tour="attention" className="grid grid-cols-2 gap-2.5">

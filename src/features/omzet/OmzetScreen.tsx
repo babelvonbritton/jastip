@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import BackupBar, { downloadBlob } from "@/components/BackupBar";
+import SessionBanner from "@/components/SessionBanner";
 import { FadeMarquee } from "@/components/FadeMarquee";
 import Lightbox from "@/components/Lightbox";
 import { ScrollHint, useScrollEdges } from "@/components/ScrollHint";
@@ -277,6 +278,7 @@ export default function OmzetScreen({
         }}
         onOpenTrash={onOpenTrash}
       />
+      <SessionBanner />
       <div className={`mt-3 ${tabTrackCls}`} role="tablist" aria-label="Tampilan omzet">
         {(
           [

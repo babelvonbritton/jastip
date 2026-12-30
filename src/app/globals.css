@@ -214,6 +214,24 @@ html.dark .fab { background: #0f766e; }
   .fm-inner { animation: none !important; }
 }
 
+.sb-marquee { overflow: hidden; white-space: nowrap; }
+.sb-static { display: block; overflow: hidden; text-overflow: ellipsis; }
+.sb-running {
+  cursor: pointer;
+  -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent);
+  mask-image: linear-gradient(90deg, #000 88%, transparent);
+}
+.sb-track { display: inline-flex; white-space: nowrap; will-change: transform; animation: sb-run 14s linear infinite; }
+.sb-track > span { padding-right: 44px; }
+.sb-running:hover .sb-track, .sb-paused .sb-track { animation-play-state: paused; }
+@keyframes sb-run { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) {
+  .sb-track { animation: none; }
+  .sb-running { -webkit-mask-image: none; mask-image: none; }
+  .sb-track > span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .sb-track > span + span { display: none; }
+}
+
 .ptbl { table-layout: fixed; }
 .ptbl th, .ptbl td { white-space: nowrap; vertical-align: middle; }
 .ptbl-m2 th:nth-child(n+3), .ptbl-m2 td:nth-child(n+3) { text-align: right; }

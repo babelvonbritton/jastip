@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import BackupBar from "@/components/BackupBar";
+import SessionBanner from "@/components/SessionBanner";
 import { ScrollHint, useScrollEdges } from "@/components/ScrollHint";
 import { AppIcon } from "@/components/icons";
 import Modal from "@/components/Modal";
@@ -444,6 +445,7 @@ export default function InvoicesScreen({
           }}
           onOpenTrash={onOpenTrash}
         />
+        <SessionBanner />
 
         <div className={`mt-3 ${tabTrackCls}`} role="tablist" aria-label="Tampilan invoice">
           {(
