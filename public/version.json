@@ -1,4 +1,4 @@
 {
-  "version": "1.8.15",
-  "notes": "Banner pengingat login ulang kini satu bar ringkas di bawah bar backup, dengan teks berjalan dan tombol Login ulang di kanan."
+  "version": "1.8.16",
+  "notes": "Kartu invoice kini menonjolkan sisa tagihan dengan aksi utama Lihat Invoice dan menu aksi lain, folder menampilkan jumlah serta total sisa, dan menu Omzet menjadi Keuangan dengan tab Omzet, Operasional, dan Mutasi."
 }
