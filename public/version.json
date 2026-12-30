@@ -1,4 +1,4 @@
 {
-  "version": "1.8.13",
-  "notes": "Perubahan saat sinkronisasi dimatikan sesudah pernah tersinkron kini tetap tercatat dan terkirim saat sinkronisasi diaktifkan lagi, termasuk customer, produk, invoice, folder, pengaturan, dan foto."
+  "version": "1.8.14",
+  "notes": "Gangguan server sesaat tidak lagi mematikan sinkronisasi, dan banner mengingatkan untuk login ulang sebelum atau sesudah sesi 90 hari berakhir."
 }
