@@ -1,4 +1,4 @@
 {
-  "version": "1.8.12",
-  "notes": "Header preview invoice kini satu baris rapi: Kembali di kiri dan satu tombol Cetak / Bagikan di kanan yang membuka pilihan Cetak/PDF, PNG, JPG, dan Salin WA."
+  "version": "1.8.13",
+  "notes": "Perubahan saat sinkronisasi dimatikan sesudah pernah tersinkron kini tetap tercatat dan terkirim saat sinkronisasi diaktifkan lagi, termasuk customer, produk, invoice, folder, pengaturan, dan foto."
 }
