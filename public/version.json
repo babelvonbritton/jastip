@@ -1,4 +1,4 @@
 {
-  "version": "1.8.18",
-  "notes": "Form pesanan kini punya navigasi bagian dan bar total serta Simpan yang selalu terlihat saat digulir, dengan pengingat langsung bila nama customer belum diisi."
+  "version": "1.8.19",
+  "notes": "Bar navigasi bagian dan bar total pada form pesanan kini rapat tanpa celah, dan tombol Simpan tidak lagi tertutup bilah browser di HP."
 }
