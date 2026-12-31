@@ -1,4 +1,4 @@
 {
-  "version": "1.8.17",
-  "notes": "Menu aksi lain pada kartu invoice kini membuka dengan animasi meluncur dan sorotan sentuh, tanpa menggeser daftar di bawahnya."
+  "version": "1.8.18",
+  "notes": "Form pesanan kini punya navigasi bagian dan bar total serta Simpan yang selalu terlihat saat digulir, dengan pengingat langsung bila nama customer belum diisi."
 }
