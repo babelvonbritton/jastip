@@ -106,7 +106,7 @@ describe("Order form as detail view", () => {
       />,
     );
     await waitFor(() => expect(screen.getByText("Detail Pesanan")).toBeTruthy());
-    expect(screen.getByText("Simpan Pesanan").closest("button")?.hasAttribute("data-mutation")).toBe(true);
+    expect(screen.getByText("Simpan").closest("button")?.hasAttribute("data-mutation")).toBe(true);
     expect(document.querySelector("form.mutation-form")).not.toBeNull();
   });
 

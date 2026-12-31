@@ -35,8 +35,6 @@ export type OrderFormState =
 const inputCls =
   "min-h-11 w-full rounded-lg border border-line bg-cream px-3 py-2 text-sm text-ink outline-none motion-safe:transition-all motion-safe:duration-150 focus:border-maroon focus:shadow-[0_0_0_3px_rgba(124,45,18,0.15)]";
 const labelCls = "mb-1 block text-xs font-semibold text-ink2";
-const primaryBtn =
-  "min-h-11 w-full rounded-full bg-maroon px-4 py-2.5 text-sm font-semibold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:bg-maroon-dark";
 
 type SectionKey = "customer" | "harga" | "modal" | "bayar" | "lain";
 
@@ -49,12 +47,14 @@ const SECTIONS: { key: SectionKey; title: string; sub: string }[] = [
 ];
 
 function Section({
+  id,
   title,
   sub,
   open,
   onToggle,
   children,
 }: {
+  id?: string;
   title: string;
   sub: string;
   open: boolean;
@@ -62,7 +62,7 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-line bg-paper">
+    <div id={id} data-order-section={id} className="scroll-mt-24 rounded-xl border border-line bg-paper">
       <button
         type="button"
         aria-expanded={open}
@@ -346,6 +346,8 @@ function OrderFormInner({
     lain: false,
   });
   const [saving, setSaving] = useState(false);
+  const [nameError, setNameError] = useState(false);
+  const [activeSection, setActiveSection] = useState<string>("customer");
 
   useEffect(() => {
     if (form.mode !== "edit") return;
@@ -568,6 +570,16 @@ function OrderFormInner({
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
+    if (!buyerName.trim()) {
+      setNameError(true);
+      setSections((s) => ({ ...s, customer: true }));
+      window.setTimeout(() => {
+        const input = document.getElementById("o-buyer-manual");
+        input?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+        input?.focus({ preventScroll: true });
+      }, 60);
+      return;
+    }
     const dateInput = formRef.current?.querySelector(
       'input[name="order-date"]',
     ) as HTMLInputElement | null;
@@ -617,26 +629,91 @@ function OrderFormInner({
     }
   }
 
-  const allOpen = Object.values(sections).every(Boolean);
+  const filled: Record<string, boolean> = {
+    customer: buyerName.trim().length > 0,
+    harga: code.trim().length > 0 || (parseFloat(priceInput) || 0) > 0,
+    modal: (parseFloat(hargaBeliInput) || 0) > 0 || (parseFloat(diskonModal) || 0) > 0,
+    bayar:
+      (parseFloat(dibayar) || 0) > 0 ||
+      (parseFloat(weight) || 0) > 0 ||
+      (parseFloat(extraFeeInput) || 0) > 0,
+    lain:
+      invNo.trim().length > 0 ||
+      note.trim().length > 0 ||
+      reseller.trim().length > 0 ||
+      status !== "ORDERED" ||
+      date !== todayLocal(),
+    foto: photoPreview.length > 0,
+  };
+  const completeness = ["customer", "harga", "modal", "bayar", "lain"].filter(
+    (k) => filled[k],
+  ).length;
+  const totalTagihan = calc ? calc.sell + calc.extra : 0;
+  const sisaTagihan = totalTagihan - (parseFloat(dibayar) || 0);
+  const chips: { key: string; label: string }[] = [
+    { key: "customer", label: "Customer" },
+    { key: "harga", label: "Produk" },
+    { key: "modal", label: "Modal" },
+    { key: "bayar", label: "Bayar" },
+    { key: "lain", label: "Lainnya" },
+    { key: "foto", label: "Foto" },
+  ];
+  function jumpTo(key: string) {
+    if (key !== "foto") {
+      setSections((s) => ({ ...s, [key]: true }));
+    }
+    setActiveSection(key);
+    window.setTimeout(() => {
+      document
+        .getElementById(`order-section-${key}`)
+        ?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    }, 60);
+  }
   const sortedBuyers = [...buyers].sort((a, b) => (a.name || "").localeCompare(b.name || "", "id"));
 
   return (
   <form ref={formRef} onSubmit={(event) => void handleSave(event)} className="mutation-form space-y-3">
-      <button
-        type="button"
-        aria-expanded={allOpen}
-        onClick={() =>
-          setSections((current) => {
-            const next = !Object.values(current).every(Boolean);
-            return { customer: next, harga: next, modal: next, bayar: next, lain: next };
-          })
-        }
-        className="text-xs font-bold text-maroon motion-safe:transition-colors motion-safe:duration-150 hover:text-maroon-deep"
-      >
-        {allOpen ? "Tutup semua" : "Buka semua"}
-      </button>
-
+      <div className="sticky top-0 z-20 -mx-4 border-b border-line bg-cream/95 px-4 pb-2 pt-1 backdrop-blur-sm">
+          <div className="flex gap-1.5 overflow-x-auto pb-1" role="navigation" aria-label="Bagian form pesanan">
+            {chips.map((chip) => (
+              <button
+                key={chip.key}
+                type="button"
+                onClick={() => jumpTo(chip.key)}
+                aria-current={activeSection === chip.key ? "true" : undefined}
+                className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.97] ${
+                  activeSection === chip.key
+                    ? "bg-maroon text-white"
+                    : "bg-paper text-ink2 ring-1 ring-line"
+                }`}
+              >
+                {filled[chip.key] ? (
+                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-green-500" />
+                ) : null}
+                {chip.label}
+                {filled[chip.key] ? <span className="sr-only">(terisi)</span> : null}
+              </button>
+            ))}
+          </div>
+          <div
+            className="mt-1 h-1 overflow-hidden rounded-full bg-line"
+            role="progressbar"
+            aria-label="Kelengkapan isian form"
+            aria-valuemin={0}
+            aria-valuemax={5}
+            aria-valuenow={completeness}
+          >
+            <div
+              className="h-full rounded-full bg-teal-brand motion-safe:transition-all motion-safe:duration-300"
+              style={{ width: `${(completeness / 5) * 100}%` }}
+            />
+          </div>
+          <p className="mt-1 text-[11px] text-muted">
+            Kelengkapan isian {completeness}/5 · hanya nama customer yang wajib
+          </p>
+        </div>
       <Section
+        id="order-section-customer"
         title="Customer"
         sub="Pilih customer & kota pengiriman"
         open={sections.customer}
@@ -665,10 +742,20 @@ function OrderFormInner({
             id="o-buyer-manual"
             className={inputCls}
             value={buyerName}
-            onChange={(e) => setBuyerName(e.target.value)}
+            onChange={(e) => {
+              setBuyerName(e.target.value);
+              if (e.target.value.trim()) setNameError(false);
+            }}
+            aria-invalid={nameError || undefined}
+            aria-describedby={nameError ? "o-buyer-error" : undefined}
             placeholder="Ketik nama jika tidak ada di list"
             autoComplete="off"
           />
+          {nameError ? (
+            <p id="o-buyer-error" role="alert" className="mt-1 text-xs font-semibold text-red-600">
+              Nama customer wajib diisi
+            </p>
+          ) : null}
         </div>
         <div className="sm:col-span-2">
           <label className={labelCls} htmlFor="o-city">Kota Customer</label>
@@ -684,6 +771,7 @@ function OrderFormInner({
       </Section>
 
       <Section
+        id="order-section-harga"
         title="Produk & Harga Jual"
         sub="Kode produk, harga jual, qty, kurs jual"
         open={sections.harga}
@@ -760,6 +848,7 @@ function OrderFormInner({
       </Section>
 
       <Section
+        id="order-section-modal"
         title="Modal Beli"
         sub="Kurs beli, harga beli, diskon modal"
         open={sections.modal}
@@ -811,6 +900,7 @@ function OrderFormInner({
       </Section>
 
       <Section
+        id="order-section-bayar"
         title="Pembayaran & Biaya"
         sub="Dibayar, berat & Shipping JP-ID"
         open={sections.bayar}
@@ -879,6 +969,7 @@ function OrderFormInner({
       </Section>
 
       <Section
+        id="order-section-lain"
         title="Pengiriman & Lainnya"
         sub="Status, tanggal, invoice, catatan, reseller"
         open={sections.lain}
@@ -996,8 +1087,10 @@ function OrderFormInner({
         </div>
       ) : null}
 
-      <div>
-        <span className={labelCls}>Foto Pesanan (opsional)</span>
+      <div id="order-section-foto" data-order-section="order-section-foto" className="scroll-mt-24">
+        <span className={labelCls}>
+          Foto <span className="font-normal text-muted">· Opsional</span>
+        </span>
         <input
           ref={fileRef}
           type="file"
@@ -1019,7 +1112,20 @@ function OrderFormInner({
             )}
           </button>
           <div>
-            <p data-mutation className="text-[11px] text-muted">Klik untuk upload foto pesanan</p>
+            {photoPreview ? null : (
+              <p data-mutation className="text-[11px] text-muted">
+                Ketuk untuk menambahkan foto
+              </p>
+            )}
+            {photoPreview ? (
+              <button data-mutation
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className="mr-1.5 inline-flex min-h-9 items-center gap-1 rounded-md bg-paper px-2.5 py-1 text-[11px] font-semibold text-maroon ring-1 ring-line motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98]"
+              >
+                Ganti Foto
+              </button>
+            ) : null}
             {photoPreview ? (
               <button data-mutation
                 type="button"
@@ -1039,9 +1145,23 @@ function OrderFormInner({
         </div>
       </div>
 
-      <button data-mutation type="submit" disabled={saving} className={primaryBtn}>
-        {saving ? "Menyimpan..." : "Simpan Pesanan"}
-      </button>
+      <div className="sticky bottom-0 z-20 -mx-4 flex items-center gap-3 border-t border-line bg-cream/95 px-4 py-2.5 backdrop-blur-sm">
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Total Tagihan</p>
+            <p className="truncate text-base font-bold leading-5 text-maroon-deep">{rp(totalTagihan)}</p>
+            <p className={`text-xs font-semibold ${totalTagihan > 0 && sisaTagihan <= 0 ? "text-green-600" : "text-amber-brand"}`}>
+              {totalTagihan > 0 && sisaTagihan <= 0 ? "Lunas" : `Sisa ${rp(Math.max(0, sisaTagihan))}`}
+            </p>
+          </div>
+          <button
+            data-mutation
+            type="submit"
+            disabled={saving}
+            className="min-h-[52px] shrink-0 rounded-full bg-maroon px-6 py-3 text-sm font-bold text-white motion-safe:transition-all motion-safe:duration-150 motion-safe:active:scale-[0.98] hover:bg-maroon-dark disabled:opacity-60"
+          >
+            {saving ? "Menyimpan..." : "Simpan"}
+          </button>
+      </div>
   </form>
   );
 }
