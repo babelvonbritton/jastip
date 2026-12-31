@@ -94,8 +94,8 @@ export default function Modal({
       style={{ "--mx-out-dur": `${exitMs}ms` } as React.CSSProperties}
       className={
         variant === "centered"
-          ? "m-auto w-[min(92vw,420px)] rounded-[16px] border-0 bg-cream p-0 text-left shadow-2xl"
-          : "modal-sheet mx-auto mb-0 mt-auto w-full max-w-[520px] rounded-t-[20px] border-0 bg-cream p-0 text-left shadow-2xl"
+          ? "m-auto max-h-[94dvh] w-[min(92vw,420px)] flex-col rounded-[16px] border-0 bg-cream p-0 text-left shadow-2xl open:flex"
+          : "modal-sheet mx-auto mb-0 mt-auto max-h-[94dvh] w-full max-w-[520px] flex-col rounded-t-[20px] border-0 bg-cream p-0 text-left shadow-2xl open:flex"
       }
     >
       {headerless ? (
@@ -103,7 +103,7 @@ export default function Modal({
           {title}
         </h1>
       ) : (
-        <div className="flex items-start justify-between gap-3 border-b border-line px-4 pb-2 pt-4">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 pb-2 pt-4">
           <h1 id={titleId} className="font-serif text-lg font-semibold text-maroon-deep">
             {title}
           </h1>
@@ -118,7 +118,7 @@ export default function Modal({
           </button>
         </div>
       )}
-      <div ref={bodyRef} className={bodyClassName ?? "max-h-[calc(88vh-64px)] overflow-y-auto px-4 py-4"}>{children}</div>
+      <div ref={bodyRef} className={`min-h-0 flex-1 overflow-y-auto ${bodyClassName ?? "px-4 py-4"}`}>{children}</div>
     </dialog>
   );
 }

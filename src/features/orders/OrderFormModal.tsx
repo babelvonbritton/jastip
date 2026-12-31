@@ -258,7 +258,7 @@ export default function OrderFormModal({
         ? `↻ Pesan Ulang: ${shownForm.product.name || shownForm.product.code || "Produk"}`
         : "Tambah Pesanan";
   return (
-    <Modal open={form !== null} onClose={onClose} title={title} exitMs={140}>
+    <Modal open={form !== null} onClose={onClose} title={title} exitMs={140} bodyClassName="px-4">
       {session ? (
         <OrderFormInner
           key={session.nonce}
@@ -673,7 +673,7 @@ function OrderFormInner({
 
   return (
   <form ref={formRef} onSubmit={(event) => void handleSave(event)} className="mutation-form space-y-3">
-      <div className="sticky top-0 z-20 -mx-4 border-b border-line bg-cream/95 px-4 pb-2 pt-1 backdrop-blur-sm">
+      <div className="sticky top-0 z-20 -mx-4 border-b border-line bg-cream px-4 pb-2 pt-3">
           <div className="flex gap-1.5 overflow-x-auto pb-1" role="navigation" aria-label="Bagian form pesanan">
             {chips.map((chip) => (
               <button
@@ -1145,7 +1145,7 @@ function OrderFormInner({
         </div>
       </div>
 
-      <div className="sticky bottom-0 z-20 -mx-4 flex items-center gap-3 border-t border-line bg-cream/95 px-4 py-2.5 backdrop-blur-sm">
+      <div className="sticky bottom-0 z-20 -mx-4 flex items-center gap-3 border-t border-line bg-cream px-4 pb-[calc(env(safe-area-inset-bottom,0px)+10px)] pt-2.5">
           <div className="min-w-0 flex-1">
             <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Total Tagihan</p>
             <p className="truncate text-base font-bold leading-5 text-maroon-deep">{rp(totalTagihan)}</p>

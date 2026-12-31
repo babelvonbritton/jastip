@@ -43,6 +43,23 @@ describe("compact order form", () => {
     expect(screen.getByText("Ketuk untuk menambahkan foto")).toBeTruthy();
   });
 
+  it("sticky bars sit flush in a dvh-bounded sheet without content bleed", async () => {
+    await renderForm();
+    const dialog = document.querySelector("dialog");
+    expect(dialog?.className).toContain("max-h-[94dvh]");
+    const body = dialog?.querySelector(":scope > div:last-child");
+    expect(body?.className).toContain("overflow-y-auto");
+    expect(body?.className).not.toContain("py-4");
+    const chipBar = screen.getByRole("navigation", { name: "Bagian form pesanan" }).parentElement;
+    expect(chipBar?.className).toContain("sticky top-0");
+    expect(chipBar?.className).toContain("bg-cream");
+    expect(chipBar?.className).not.toContain("bg-cream/95");
+    const saveBar = screen.getByRole("button", { name: "Simpan" }).parentElement;
+    expect(saveBar?.className).toContain("sticky bottom-0");
+    expect(saveBar?.className).toContain("safe-area-inset-bottom");
+    expect(saveBar?.className).not.toContain("bg-cream/95");
+  });
+
   it("inline validation when customer name is empty", async () => {
     await renderForm();
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));

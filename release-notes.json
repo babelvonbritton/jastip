@@ -56,5 +56,6 @@
   "1.8.15": "Banner pengingat login ulang kini satu bar ringkas di bawah bar backup, dengan teks berjalan dan tombol Login ulang di kanan.",
   "1.8.16": "Kartu invoice kini menonjolkan sisa tagihan dengan aksi utama Lihat Invoice dan menu aksi lain, folder menampilkan jumlah serta total sisa, dan menu Omzet menjadi Keuangan dengan tab Omzet, Operasional, dan Mutasi.",
   "1.8.17": "Menu aksi lain pada kartu invoice kini membuka dengan animasi meluncur dan sorotan sentuh, tanpa menggeser daftar di bawahnya.",
-  "1.8.18": "Form pesanan kini punya navigasi bagian dan bar total serta Simpan yang selalu terlihat saat digulir, dengan pengingat langsung bila nama customer belum diisi."
+  "1.8.18": "Form pesanan kini punya navigasi bagian dan bar total serta Simpan yang selalu terlihat saat digulir, dengan pengingat langsung bila nama customer belum diisi.",
+  "1.8.19": "Bar navigasi bagian dan bar total pada form pesanan kini rapat tanpa celah, dan tombol Simpan tidak lagi tertutup bilah browser di HP."
 }
